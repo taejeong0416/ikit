@@ -1,0 +1,575 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>I-KIT 브랜드보드</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wanteddev/wanted-sans@v1.0.3/packages/wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.min.css">
+<style>
+  :root {
+    --canvas: #BDBDBD;
+    --stage: #9E9E9E;
+    --ink: #141414;
+    --muted: #3F3F3F;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--canvas); color: var(--ink); font-family: Pretendard, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 40px 16px 72px; }
+  .top h1 { margin: 0 0 6px; font-size: 24px; letter-spacing: -0.02em; }
+  .top p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; word-break: keep-all; }
+
+  /* 시안 하나가 한 열이다 */
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 16px; margin-top: 20px; }
+  .col-head { display: flex; align-items: center; gap: 10px; }
+  .col-head b { font-family: Manrope, sans-serif; font-size: 13px; background: var(--ink); color: #fff; border-radius: 6px; padding: 2px 8px; }
+  .col-head h2 { margin: 0; font-size: 18px; letter-spacing: -0.02em; }
+  .col-head code { margin-left: auto; font-family: Manrope, sans-serif; font-size: 12px; font-weight: 700; color: var(--muted); }
+  .col-desc { margin: 6px 0 12px; color: var(--muted); font-size: 13px; line-height: 1.5; word-break: keep-all; min-height: 58px; }
+  .col-head + .stage { margin-top: 10px; }
+  .stage { background: var(--stage); border-radius: 14px; display: flex; align-items: center; justify-content: center; gap: 16px; margin-bottom: 10px; }
+  .stage.big { padding: 28px 12px; }
+  .stage.home { padding: 24px 12px 0; overflow: hidden; }
+  .tile { border-radius: 22.37%; overflow: hidden; flex: none; display: block; }
+  .tile svg { display: block; width: 100%; height: 100%; }
+
+  /* 홈 화면 목업: 휴대폰 윗부분만 보이고 아래는 잘린다 */
+  .mock { width: 264px; height: 170px; overflow: hidden; }
+  .mock-screen { height: 300px; border: 9px solid #1D2023; border-bottom: 0; border-radius: 42px 42px 0 0;
+    background: linear-gradient(160deg, #8EA9C8 0%, #C9B6CF 55%, #EDC3A6 100%); }
+  .mock-status { display: flex; justify-content: space-between; padding: 12px 22px 0; font-size: 11px; font-weight: 700; color: #fff; }
+  .mock-grid { display: flex; padding: 20px 22px 0; }
+  .app { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 11px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.25); }
+
+  .sec { margin: 56px 0 4px; font-size: 20px; letter-spacing: -0.02em; }
+  .row-head { margin: 28px 0 0; font-size: 16px; letter-spacing: -0.02em; }
+  .row-head code { margin-left: 6px; font-family: Manrope, sans-serif; font-size: 12px; color: var(--muted); }
+  .sec-desc { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; word-break: keep-all; }
+
+  /* 앱 화면: ui-design-portfolio의 모바일 화면을 같은 크기로 넓게 그린다 */
+  .wrap.wide { max-width: none; padding-top: 0; }
+  #app-dir { overflow: hidden; }
+  .switch { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 20px; }
+  .switch button { padding: 8px 14px; border: 1px solid #7A7A7A; border-radius: 8px; background: transparent; color: var(--ink);
+    font: 600 14px Pretendard, sans-serif; letter-spacing: -0.01em; cursor: pointer; }
+  .switch button[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: #FFFFFF; }
+  .switch button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin: -8px 0 20px; font-size: 14px; font-weight: 600; }
+  .controls label { display: inline-flex; align-items: center; gap: 8px; }
+  .controls input[type="color"] { width: 40px; height: 32px; padding: 0; border: 1px solid #7A7A7A; border-radius: 6px; background: none; cursor: pointer; }
+  .controls input[type="checkbox"], .controls input[type="range"] { accent-color: var(--ink); }
+  .controls input[type="range"] { width: 160px; }
+  .controls [data-off] { opacity: .4; pointer-events: none; }
+  #c-angle-v { min-width: 44px; font-variant-numeric: tabular-nums; }
+
+  .dir { width: max-content; display: flex; align-items: flex-start; gap: 40px; padding: 24px; border: 1px solid var(--line); border-radius: 24px;
+    background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5; letter-spacing: -0.01em; }
+  .dir * { word-break: keep-all; overflow-wrap: break-word; }
+  .dir button { font: inherit; letter-spacing: inherit; cursor: pointer; }
+  .dir button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .logo { display: flex; align-items: center; }
+  .logo svg { display: block; }
+  .brand-lockup { display: flex; align-items: center; gap: 16px; }
+  .brand { flex: none; display: flex; gap: 32px; padding-top: 4px; }
+  .brand-col { width: 260px; display: flex; flex-direction: column; gap: 24px; }
+  .brand-id { display: flex; flex-direction: column; gap: 24px; }
+  .brand-label { margin: 0; color: var(--sub); font-size: 13px; }
+  .brand-name { margin: 0; font-size: 17px; font-weight: 700; }
+  .brand h2 { margin: 0; font-family: "Wanted Sans Variable", sans-serif; font-size: 32px; font-weight: 700; line-height: 1.2; letter-spacing: -0.03em; }
+  .brand-sub { margin: 0; color: var(--sub); font-size: 15px; line-height: 1.6; }
+  .swatches { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+  .swatches li { display: grid; grid-template-columns: 36px 1fr auto; align-items: center; gap: 12px; font-size: 14px; }
+  .chip { width: 36px; height: 36px; border-radius: 8px; border: 1px solid var(--line); }
+  .swatches .hex { color: var(--sub); font-variant-numeric: tabular-nums; font-size: 13px; }
+  .brand-note { margin: 0; color: var(--sub); font-size: 13px; line-height: 1.6; }
+  .tints-label { margin: 0 0 8px; display: flex; justify-content: space-between; color: var(--sub); font-size: 13px; }
+  .tints ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+  .tints li { display: grid; grid-template-columns: 24px 36px 1fr auto; align-items: center; gap: 10px; color: var(--sub); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .tints .chip { width: 24px; height: 24px; border-radius: 6px; }
+  .tints .cur { color: var(--text); font-weight: 700; }
+
+  .screens { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; }
+  .shot { margin: 0; display: flex; flex-direction: column; gap: 12px; }
+  .shot figcaption { display: flex; align-items: baseline; gap: 8px; min-height: 20px; font-size: 13px; }
+  .shot figcaption b { color: var(--sub); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .shot figcaption .name { font-weight: 700; }
+  .shot figcaption .sub { margin-left: 4px; }
+
+  .frame { border: 1px solid var(--line); background: var(--surface); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 4px 12px;
+    border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--text); font-size: 13px; font-weight: 600; }
+  .btn-primary { border-color: transparent; background: var(--accent-fill); color: var(--on-accent); }
+  .sub { color: var(--sub); }
+  .num { font-variant-numeric: tabular-nums; }
+  .flag { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-weight: 700; }
+  .flag::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+
+  .phone { width: 300px; height: 680px; position: relative; display: flex; flex-direction: column; border-radius: 36px; overflow: hidden; }
+  .phone-top { display: flex; justify-content: space-between; align-items: center; padding: 20px 20px 0; }
+  .bell { width: 32px; height: 32px; display: grid; place-items: center; border: 0; background: transparent; color: var(--sub); }
+  .phone-title { padding: 12px 20px; }
+  .phone-title h3, .phone-head h3 { margin: 0; font-family: "Wanted Sans Variable", sans-serif; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+  .phone-title p { margin: 0; display: flex; justify-content: space-between; color: var(--sub); font-size: 13px; }
+  .phone-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 24px 20px 12px; }
+  .phone-head p { margin: 0; color: var(--sub); font-size: 13px; }
+  .phone-body { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 0 12px 12px; overflow: hidden; }
+  .card { padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); font-size: 12px; }
+  .card h4 { margin: 0 0 2px; font-size: 14px; font-weight: 700; }
+  .card-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .card-row .btn { flex: none; }
+  .draft { margin: 8px 0; padding: 8px 12px; border-radius: 10px; background: var(--raise); font-size: 12px; line-height: 1.55; }
+  .draft-label { display: block; margin-bottom: 2px; font-weight: 700; }
+  .actions { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 4px; }
+  .actions .btn { padding: 4px 8px; font-size: 12px; }
+  .tabbar { display: grid; grid-template-columns: repeat(5, 1fr); padding: 8px 8px 16px; border-top: 1px solid var(--line); background: var(--surface); }
+  .tabbar span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 36px; color: var(--sub); font-size: 12px; }
+  .tabbar span::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: transparent; }
+  .tabbar .on { color: var(--text); font-weight: 700; }
+  .tabbar .on::before { background: var(--accent); }
+
+  .phone.home { width: 360px; height: 888px; }
+  .home .phone-title h3 { font-size: 26px; }
+  .home .phone-title p { font-size: 14px; }
+  .home .phone-body { gap: 12px; padding: 0 16px 16px; }
+  .home .card { padding: 16px; font-size: 13px; }
+  .home .card h4 { margin-bottom: 4px; font-size: 15px; }
+  .home .draft { margin: 12px 0; padding: 12px; font-size: 13px; }
+  .home .actions { gap: 8px; }
+  .home .actions .btn { min-height: 36px; font-size: 13px; }
+  .home .tabbar span { font-size: 13px; }
+
+  .stages { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+  .stages button { display: flex; flex-direction: column; align-items: center; gap: 0; min-height: 44px; padding: 4px 0;
+    border: 0; border-radius: 10px; background: transparent; color: var(--sub); font-size: 12px; line-height: 1.4; letter-spacing: -0.02em; }
+  .stages b { color: var(--sub); font-size: 14px; font-weight: 700; }
+  .stages .on { background: var(--raise); color: var(--text); font-weight: 700; }
+  .stages .on b { color: var(--text); }
+  .stage-head { display: flex; justify-content: space-between; margin-top: 8px; padding: 0 4px; color: var(--sub); font-size: 12px; }
+  .deal-m { display: flex; flex-direction: column; gap: 4px; }
+  .deal-m .card-row { align-items: baseline; }
+  .deal-m h4 { margin: 0; }
+  .deal-m .fee { font-size: 14px; font-weight: 700; }
+  .deal-m .meta { color: var(--sub); line-height: 1.5; }
+  .deal-m .card-row + .card-row { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+  .plan { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; padding: 0 4px; }
+  .plan-label { font-size: 12px; font-weight: 700; }
+  .plan .checks { gap: 8px; }
+  .plan .checks li { justify-content: flex-start; gap: 12px; }
+  .plan .checks .sub { flex: none; width: 64px; white-space: nowrap; }
+  .money { margin-top: auto; padding: 12px; border-radius: 14px; background: var(--raise); font-size: 12px; color: var(--sub); }
+  .money b { color: var(--text); font-weight: 700; }
+
+  .ask { align-self: flex-end; max-width: 85%; padding: 8px 12px; border-radius: 14px 14px 4px 14px; background: var(--raise); font-size: 13px; }
+  .ai-line { color: var(--sub); font-size: 12px; }
+  .stories { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .story { position: relative; aspect-ratio: 9 / 16; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px;
+    padding: 8px; border-radius: 10px; overflow: hidden; background: linear-gradient(180deg, #3A3A3A 0%, #262626 55%, #141414 100%);
+    color: #FFFFFF; font-size: 11px; line-height: 1.35; }
+  .story .ph { position: absolute; top: 40%; left: 0; right: 0; text-align: center; color: #BDBDBD; font-size: 11px; }
+  .story .ad { position: absolute; top: 8px; left: 8px; padding: 0 4px; border-radius: 4px; background: rgba(0,0,0,.72); font-size: 10px; font-weight: 700; }
+  .story b { font-size: 12px; }
+  .ttabs { display: flex; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--sub); }
+  .ttabs .on { color: var(--text); font-weight: 700; box-shadow: inset 0 -2px 0 var(--text); padding-bottom: 4px; }
+  .checks { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 12px; }
+  .checks li { display: flex; justify-content: space-between; gap: 8px; }
+  .linked { margin-top: 4px; }
+  .make-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; }
+  .make-actions .btn { min-height: 40px; font-size: 14px; }
+
+  .perf-body { gap: 12px; padding: 0 20px 12px; }
+  .metrics { margin: 0; padding: 0; list-style: none; display: grid; }
+  .metrics li { display: grid; grid-template-columns: 1fr auto 48px; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .metrics .v { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+  .metrics .d { color: var(--sub); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+  .metrics .main .v { font-size: 18px; }
+  .chart-head { display: flex; justify-content: space-between; gap: 8px; color: var(--sub); font-size: 12px; }
+  .legend { display: flex; gap: 8px; }
+  .legend i { display: inline-block; width: 12px; height: 0; margin-right: 4px; vertical-align: middle; border-top: 2px solid var(--sub); }
+  .legend .ig i { border-color: var(--accent); }
+  .legend .yt i { border-top-style: dashed; }
+  .chart svg { display: block; width: 100%; height: auto; margin-top: 4px; }
+  .insight { padding: 12px; border-radius: 12px; background: var(--raise); font-size: 12px; line-height: 1.55; }
+  .insight b { font-size: 13px; }
+  .insight p { margin: 4px 0; }
+  .linkbtn { padding: 0; border: 0; background: none; color: var(--text); font-size: 12px; font-weight: 700; min-height: 24px; }
+  .report { margin-top: auto; padding: 12px; border: 1px solid var(--line); border-radius: 14px; font-size: 12px; }
+
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>I-KIT 브랜드보드</h1>
+    <p>앱 아이콘은 획이 둥근 대문자 I-KIT 스티커다. 이 보드에서는 바탕 보라 세 톤과 스티커 표현 세 가지를 비교하고, 둘을 맞춘 조합 아홉 개와 강조색을 바꿔 보는 앱 화면을 함께 본다.</p>
+  </div>
+  <div id="boards"></div>
+</div>
+<div class="wrap wide" id="appview"></div>
+
+<script>
+// 심볼은 1024×1024 기준. icon(c, id)는 배경까지 그린 앱 아이콘, mark(fill)은 단색 실루엣, logo(c, id)는 바탕 없이 스티커만 그린다
+// gradient, filter, clipPath id에는 렌더마다 받은 접두어 id를 붙인다
+
+// 대문자 I-KIT 낱글자. 획이 살짝 휘고 글자마다 기울기와 높이를 엇갈린다. [획, 회전, 회전 중심 x, 세로 이동]
+const ROUND = [
+  ['M236 386Q230 510 238 636', -5, 236, 8], ['M318 524Q335 512 352 520', 0, 335, 4],
+  ['M434 384Q428 510 436 636M552 384Q498 440 442 512Q500 572 558 636', 4, 495, -10],
+  ['M634 386Q640 510 632 636', -4, 634, 6], ['M712 392Q768 368 824 384M768 384Q774 510 766 636', 6, 768, -8]];
+const parts = (stroke, w, attr = '') => `<g ${attr}>${ROUND.map(([d, r, cx, dy]) =>
+  `<path d="${d}" transform="translate(0 ${dy}) rotate(${r} ${cx} 510)" stroke="${stroke}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`).join('')}</g>`;
+// 대문자 높이 380-640을 캔버스 가운데에 맞춘다
+const up = (inner) => `<g transform="translate(-15 -10)">${inner}</g>`;
+const center = (inner, rot = -4, k = 1) => `<g transform="rotate(${rot} 512 512) translate(512 512) scale(${k}) translate(-512 -512) translate(-3 12)">${inner}</g>`;
+const blur = (id, sd) => `<defs><filter id="${id}b" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="${sd}"/></filter></defs>`;
+// c.angle이 있으면 CSS linear-gradient와 같은 방향(0도가 위쪽, 시계 방향)으로 그라디언트를 놓는다
+const gradAxis = (deg) => {
+  if (deg === undefined) return 'x1="0" y1="0" x2="1" y2="1"';
+  const r = deg * Math.PI / 180, sx = Math.sin(r) / 2, cy = Math.cos(r) / 2;
+  return `x1="${0.5 - sx}" y1="${0.5 + cy}" x2="${0.5 + sx}" y2="${0.5 - cy}"`;
+};
+const bgRect = (c, id) => c.bg2
+  ? `<defs><linearGradient id="${id}g" ${gradAxis(c.angle)}><stop offset="0" stop-color="${c.bg}"/><stop offset="1" stop-color="${c.bg2}"/></linearGradient></defs><rect width="1024" height="1024" fill="url(#${id}g)"/>`
+  : `<rect width="1024" height="1024" fill="${c.bg}"/>`;
+
+// AI가 먼저 처리한다는 뜻의 네 갈래 반짝이 스티커. T 가로획 오른쪽 위에 겹쳐 붙는다
+const STAR = 'M0 -68C6 -20 20 -6 68 0C20 6 6 20 0 68C-6 20 -20 6 -68 0C-20 -6 -6 -20 0 -68Z';
+const STAR_AT = 'translate(868 292) rotate(10)';
+const star = (c, id) => `<g transform="${STAR_AT}">
+  <path d="${STAR}" fill="${c.shadow}" stroke="${c.shadow}" stroke-width="44" stroke-linejoin="round" opacity=".45" filter="url(#${id}b)" transform="translate(4 12)"/>
+  <path d="${STAR}" fill="${c.edge}" stroke="${c.edge}" stroke-width="44" stroke-linejoin="round"/>
+  <path d="${STAR}" fill="${c.accent || c.bg}"/></g>`;
+
+// 홀로그램 테두리. 흰색에서 라벤더, 하늘, 분홍으로 넘어간다
+const holo = (id) => `<defs><linearGradient id="${id}h" gradientUnits="userSpaceOnUse" x1="170" y1="330" x2="880" y2="700">
+  <stop offset="0" stop-color="#FFFFFF"/><stop offset=".3" stop-color="#DCC8FF"/><stop offset=".5" stop-color="#C6ECFF"/>
+  <stop offset=".72" stop-color="#FFD0EC"/><stop offset="1" stop-color="#FFFFFF"/></linearGradient></defs>`;
+
+// 스티커 한 장. 테두리 140, 글자 66. o로 홀로그램 테두리와 반짝이를 더한다
+function stickerLayers(c, id, o = {}) {
+  const edge = o.holo ? `url(#${id}h)` : c.edge;
+  return up(`${o.holo ? holo(id) : ''}
+    ${parts(c.shadow, 140, `opacity="${o.so || '.45'}" filter="url(#${id}b)" transform="rotate(3 186 520) translate(0 12)"`)}
+    ${parts(edge, 140)}
+    ${parts(c.ink, 66)}
+    ${o.star ? star(c, id) : ''}`);
+}
+
+function variant(o = {}) {
+  const k = o.k || 1.1;
+  return {
+    icon: (c, id) => `${blur(id, 14)}${bgRect(c, id)}${center(stickerLayers(c, id, o), -4, k)}`,
+    logo: (c, id) => `${blur(id, 14)}${center(stickerLayers(c, id, { ...o, so: '.3' }), -4)}`,
+    mark: (fill) => center(up(`<mask id="mk">${parts('#fff', 140)}${parts('#000', 66)}
+      ${o.star ? `<g transform="${STAR_AT}"><path d="${STAR}" fill="#fff" stroke="#fff" stroke-width="44" stroke-linejoin="round"/><path d="${STAR}" fill="#000"/></g>` : ''}</mask>
+      <rect x="-200" y="-200" width="1424" height="1424" fill="${fill}" mask="url(#mk)"/>`), -4, k),
+  };
+}
+
+const SYMBOLS = {
+  round: variant(),
+  holo:  variant({ holo: true }),
+  spark: variant({ star: true, k: 1.04 }),
+};
+
+// 바탕 보라 톤. accent는 반짝이 스티커의 안쪽 색이고 비워 두면 bg를 쓴다
+const STICKER = { edge: '#FAF6FF', ink: '#121212', mono: '#FAF6FF' };
+const THEME = {
+  p2: { ...STICKER, bg: '#8A3FFC', shadow: '#2B0B66' },
+  p4: { ...STICKER, bg: '#5B21B6', shadow: '#1A0645' },
+  p7: { ...STICKER, bg: '#7C3AFF', bg2: '#D46CFF', shadow: '#3A1478', accent: '#9B4DFF' },
+  light: { mono: '#8A3FFC' },
+};
+
+const TONES = [
+  { id: 'P2', theme: 'p2', name: '일렉트릭 퍼플', desc: '채도 높은 보라에 파란 기가 조금 섞였다. 흰 글씨를 올려도 읽힐 만큼 어두워 버튼 색으로 쓰기 쉽다' },
+  { id: 'P4', theme: 'p4', name: '딥 바이올렛', desc: '바탕이 짙어 흰 스티커가 가장 또렷하다. 톤이 차분해서 업무 도구처럼 보인다' },
+  { id: 'P7', theme: 'p7', name: '보라 그라디언트', desc: '왼쪽 위 보라에서 오른쪽 아래 핑크빛 보라로 넘어간다. 세 톤 가운데 가장 화려하다' },
+];
+
+const STYLES = [
+  { id: 'S1', key: 'round', name: '기준 스티커', desc: '흰 테두리와 검정 글자로 된 다이컷 스티커이고, 오른쪽 끝이 살짝 들려 있다' },
+  { id: 'S2', key: 'holo', name: '홀로그램 테두리', desc: '흰 테두리가 라벤더, 하늘, 분홍으로 비쳐서 꾸미기용 홀로그램 스티커처럼 보인다' },
+  { id: 'S7', key: 'spark', name: 'AI 반짝이', desc: 'T 위에 네 갈래 반짝이 스티커를 겹쳐 붙여 AI가 먼저 처리한다는 뜻을 더한다' },
+];
+
+let uid = 0;
+const iconSvg = (key, t, size) =>
+  `<svg viewBox="0 0 1024 1024" width="${size}" height="${size}">${SYMBOLS[key].icon(t, 's' + (uid++) + '-')}</svg>`;
+const tile = (key, t, size) => `<div class="tile" style="width:${size}px;height:${size}px">${iconSvg(key, t, size)}</div>`;
+
+// 홈 화면 목업: 첫 칸에 시안 아이콘을 놓는다
+const APP_NAME = 'I-KIT';
+const home = (key, t) => `<div class="mock"><div class="mock-screen"><div class="mock-status"><span>9:41</span><span>●●●</span></div>
+  <div class="mock-grid"><div class="app">${tile(key, t, 64)}${APP_NAME}</div></div></div></div>`;
+
+// 시안 하나를 한 열에: 앱 아이콘, 홈 화면
+const hexOf = (T) => `${T.bg}${T.bg2 ? ' → ' + T.bg2 : ''}`;
+function column(c) {
+  const key = c.key || 'round', T = THEME[c.theme];
+  return `<section>
+    <div class="col-head"><b>${c.id}</b><h2>${c.name}</h2>${c.hex ? `<code>${hexOf(T)}</code>` : ''}</div>
+    ${c.desc ? `<p class="col-desc">${c.desc}</p>` : ''}
+    <div class="stage big">${tile(key, T, 180)}</div>
+    <div class="stage home">${home(key, T)}</div>
+  </section>`;
+}
+
+// 앱 화면: ui-design-portfolio의 모바일 화면 네 개를 그대로 그리고, 버튼으로 강조색 안을 바꾼다
+// 화면 바탕과 회색은 모든 안이 같고, 강조색은 아이콘 바탕 보라를 그대로 쓰며 그 위 글자는 흰색이다
+const BASE = { bg: '#0A0A0A', surface: '#151515', raise: '#1E1E1E', line: '#3A3A3A', text: '#F5F5F5', sub: '#ABABAB' };
+// 프리셋. 버튼을 누르면 아래 색 조절 값이 이 값으로 바뀐다
+const APP_PRESETS = [
+  { id: 'P2', name: '일렉트릭 퍼플', base: '#8A3FFC' },
+  { id: 'P4', name: '딥 바이올렛', base: '#5B21B6' },
+  { id: 'P7', name: '보라 그라디언트, 단색 강조색', base: '#7C3AFF' },
+  { id: 'P7G', name: '보라 그라디언트, 그라디언트 강조색', base: '#7C3AFF', grad: true, end: '#B70AFF', angle: 135 },
+];
+const app = { preset: 0, base: '#8A3FFC', grad: false, end: '#B70AFF', angle: 135 };
+
+const lum = (hex) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+  .map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+  .reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+// 틴트 단계: 50-400은 강조색에 흰색을, 600-900은 검정을 섞는다. 500이 강조색 그대로다
+const mix = (hex, to, t) => '#' + [1, 3, 5].map(i => {
+  const a = parseInt(hex.slice(i, i + 2), 16), b = parseInt(to.slice(i, i + 2), 16);
+  return Math.round(a + (b - a) * t).toString(16).padStart(2, '0');
+}).join('').toUpperCase();
+const TINT_STEPS = [[50, '#FFFFFF', 0.92], [100, '#FFFFFF', 0.84], [200, '#FFFFFF', 0.68], [300, '#FFFFFF', 0.5], [400, '#FFFFFF', 0.25],
+  [500, '#FFFFFF', 0], [600, '#000000', 0.15], [700, '#000000', 0.32], [800, '#000000', 0.5], [900, '#000000', 0.68]];
+const tints = (base) => TINT_STEPS.map(([step, to, t]) => [step, mix(base, to, t)]);
+
+let appTheme = THEME.p2;
+const logo = (h) => `<span class="logo" role="img" aria-label="I-KIT"><svg viewBox="150 260 740 500" height="${h}" width="${Math.round(h * 740 / 500)}" aria-hidden="true">${SYMBOLS.round.logo(appTheme, 'a' + (uid++) + '-')}</svg></span>`;
+
+const COLS = [
+  { name: '제안', sum: '50만 원', deals: [
+    ['그린데이 선케어', '50만 원', '릴스 1, 스토리 1<br>회신 기한 11월 30일', '인스타 DM', '답장 필요'],
+    ['카페 온도', '제품 제공', '방문 12월 3일<br>원고료 확인 필요', '체험단 URL', ''] ] },
+  { name: '협의 중', sum: '80만 원', deals: [['모노룸 리빙', '80만 원', '릴스 2<br>조건 협의 중', '전용 메일', '']] },
+  { name: '제작 중', sum: '60만 원', deals: [['데일리핏', '60만 원', '게시 12월 1일<br>게시 전 점검 통과', '제안 폼', '']] },
+  { name: '게시 완료', sum: '120만 원', deals: [['루미 코스메틱', '120만 원', '11월 23일 게시<br>7일 보고서 준비됨', 'Outlook', '']] },
+  { name: '정산 완료', sum: '30만 원', deals: [['오롯 베이커리', '30만 원', '11월 18일 입금<br>3.3% 원천징수', '제안 폼', '']] },
+];
+const TABS = ['오늘', '협찬', '만들기', '소통', '성과'];
+const tabbar = (on) => `<nav class="tabbar">${TABS.map(t => t === on ? `<span class="on">${t}</span>` : `<span>${t}</span>`).join('')}</nav>`;
+const shot = (no, name, body, note = '') => `<figure class="shot">
+  <figcaption><b>${no}</b><span class="name">${name}</span>${note ? `<span class="sub">${note}</span>` : ''}</figcaption>${body}</figure>`;
+
+function today() {
+  return `<section class="phone home frame" aria-label="오늘 할 일 모바일 화면">
+    <div class="phone-top">${logo(24)}<button class="bell" type="button" aria-label="알림">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></button></div>
+    <div class="phone-title"><h3>오늘 할 일</h3><p><span>11월 29일 일요일</span><span>5건</span></p></div>
+    <div class="phone-body">
+      <div class="card">
+        <span class="sub">협찬, 인스타 DM</span>
+        <h4>그린데이 선케어 제안 답장</h4>
+        <span class="sub">원고료 50만 원 제안, 릴스 1편과 스토리 1편, 마감 12월&nbsp;10일</span>
+        <div class="draft"><span class="draft-label">AI 답장 초안</span>안녕하세요, 제안 감사합니다. 릴스 1편과 스토리 1편 기준 원고료는 80만 원이고, 12월 10일 게시는 가능합니다.</div>
+        <div class="actions"><button class="btn btn-primary" type="button">보내기</button><button class="btn" type="button">고쳐서 보내기</button><button class="btn" type="button">거절</button></div>
+      </div>
+      <div class="card card-row"><div><h4>데일리핏 릴스 게시 대기</h4><span class="sub">게시 전 점검 통과, 12월 1일 20:00</span></div><button class="btn" type="button">미리보기</button></div>
+      <div class="card card-row"><div><h4>칭찬 댓글 답장 12건</h4><span class="sub">AI가 쓴 짧은 답장 초안</span></div><button class="btn" type="button">한 번에 승인</button></div>
+      <div class="card"><h4>다음 콘텐츠 기획</h4><span class="sub">어제 릴스 저장 수가 평소의 2.1배였어요. 같은 구성으로 주제 3개를 제안해요.</span></div>
+      <div class="card card-row"><div><h4>스팸과 사칭 의심 3건</h4><span class="sub">지우지 않고 따로 모아 뒀어요</span></div></div>
+    </div>
+    ${tabbar('오늘')}
+  </section>`;
+}
+
+function deals() {
+  const [first] = COLS;
+  return `<section class="phone frame" aria-label="협찬 모바일 화면">
+    <div class="phone-head"><h3>협찬</h3><button class="btn" type="button">제안 추가</button></div>
+    <div class="phone-body">
+      <div class="stages" role="tablist" aria-label="협찬 단계">${COLS.map((c, i) =>
+        `<button type="button" role="tab" aria-selected="${i === 0}" class="${i === 0 ? 'on' : ''}"><span>${c.name}</span><b class="num">${c.deals.length}</b></button>`).join('')}</div>
+      <div class="stage-head"><span>${first.name} ${first.deals.length}건</span><span class="num">합계 ${first.sum}</span></div>
+      ${first.deals.map(([b, f, m, src, flag]) => `
+        <div class="card deal-m">
+          <div class="card-row"><h4>${b}</h4><span class="fee num">${f}</span></div>
+          <span class="meta">${m}</span>
+          <div class="card-row"><span class="sub">${src}</span>${flag ? `<span class="flag">${flag}</span>` : ''}</div>
+        </div>`).join('')}
+      <div class="plan">
+        <span class="plan-label">다가오는 일정</span>
+        <ul class="checks">
+          <li><span class="sub num">11월 30일</span><span>그린데이 선케어 회신 기한</span></li>
+          <li><span class="sub num">12월 1일</span><span>데일리핏 릴스 게시</span></li>
+          <li><span class="sub num">12월 3일</span><span>카페 온도 방문</span></li>
+        </ul>
+      </div>
+      <div class="money">입금 예정 <b class="num">120만 원</b>, 이번 달 입금 <b class="num">30만 원</b></div>
+    </div>
+    ${tabbar('협찬')}
+  </section>`;
+}
+
+function make() {
+  return `<section class="phone frame" aria-label="템플릿 만들기 모바일 화면">
+    <div class="phone-head"><div><h3>만들기</h3><p>스토리 템플릿 3장</p></div></div>
+    <div class="phone-body">
+      <div class="ask">카페 온도 협찬 스토리 3장 만들어줘</div>
+      <span class="ai-line">맛집 템플릿으로 사진과 문구를 채웠어요. 첫 장에 광고 표시를 넣었어요.</span>
+      <div class="stories">
+        <div class="story"><span class="ad">#광고</span><span class="ph">사진 1</span><b>카페 온도 겨울 신메뉴</b><span>상수역 2번 출구</span></div>
+        <div class="story"><span class="ph">사진 2</span><b>밤 크림 라떼</b><span>6,500원</span></div>
+        <div class="story"><span class="ph">사진 3</span><b>창가 자리 추천</b><span>12월 31일까지</span></div>
+      </div>
+      <div class="ttabs"><span class="on">맛집</span><span>브이로그</span><span>GRWM</span><span>제품 리뷰</span><span>OOTD</span></div>
+      <ul class="checks">
+        <li><span class="sub">광고 표시</span><span>첫 장 상단</span></li>
+        <li><span class="sub">자막과 폰트</span><span>무료 12종</span></li>
+        <li><span class="sub">브랜드 가이드</span><span>필수 멘션 포함</span></li>
+      </ul>
+      <div class="card card-row linked"><div><span class="sub">연결된 협찬</span><h4>카페 온도</h4><span class="sub">제품 제공, 방문 12월 3일</span></div><button class="btn" type="button">딜 보기</button></div>
+      <div class="make-actions"><button class="btn" type="button">편집하기</button><button class="btn btn-primary" type="button">저장</button></div>
+    </div>
+    ${tabbar('만들기')}
+  </section>`;
+}
+
+function perf() {
+  // 일별 조회수(만) 11/23-11/29
+  const ig = [8.1, 9.0, 9.6, 10.8, 11.5, 13.9, 19.5];
+  const yt = [6.2, 6.5, 6.4, 6.9, 7.0, 7.1, 7.0];
+  const tt = [2.6, 2.9, 3.1, 3.0, 3.3, 3.4, 3.6];
+  const W = 260, H = 100, x0 = 24, y0 = 8, ch = 84, max = 20;
+  const pt = (a) => a.map((v, i) => `${(x0 + i * (W - x0 - 16) / 6).toFixed(1)},${(y0 + ch - v / max * ch).toFixed(1)}`).join(' ');
+  const days = ['11/23', '11/24', '11/25', '11/26', '11/27', '11/28', '11/29'];
+  return `<section class="phone frame" aria-label="성과 분석 모바일 화면">
+    <div class="phone-head"><h3>성과 분석</h3><button class="btn" type="button">최근 7일</button></div>
+    <div class="phone-body perf-body">
+      <ul class="metrics">
+        <li class="main"><span>인스타그램 조회</span><span class="v">82.4만</span><span class="d">+32%</span></li>
+        <li><span>유튜브 조회</span><span class="v">47.1만</span><span class="d">+18%</span></li>
+        <li><span>틱톡 조회</span><span class="v">21.9만</span><span class="d">+6%</span></li>
+      </ul>
+      <div class="chart">
+        <div class="chart-head"><span>일별 조회수, 만</span><span class="legend"><span class="ig"><i></i>인스타</span><span class="yt"><i></i>유튜브</span><span><i></i>틱톡</span></span></div>
+        <svg viewBox="0 0 ${W} ${H + 16}" role="img" aria-label="최근 7일 일별 조회수. 인스타그램이 11월 29일 19.5만으로 가장 높다">
+          ${[0, 10, 20].map(v => { const y = y0 + ch - v / max * ch; return `<line x1="${x0}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="0" y="${y + 4}" fill="var(--sub)" font-size="10">${v}</text>`; }).join('')}
+          <polyline points="${pt(tt)}" fill="none" stroke="var(--sub)" stroke-width="1.5"/>
+          <polyline points="${pt(yt)}" fill="none" stroke="var(--sub)" stroke-width="1.5" stroke-dasharray="4 3"/>
+          <polyline points="${pt(ig)}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>
+          ${days.map((d, i) => `<text x="${x0 + i * (W - x0 - 16) / 6}" y="${H + 12}" fill="var(--sub)" font-size="10" text-anchor="middle">${d}</text>`).join('')}
+        </svg>
+      </div>
+      <div class="insight"><b>AI 인사이트</b>
+        <p>저장이 가장 많은 릴스는 '자취방 수납 전후 비교'예요. 첫 3초에 결과물을 먼저 보여 준 구성 덕분에 저장 수가 계정 평균의 2.1배가 됐어요.</p>
+        <button class="linkbtn" type="button">같은 구성으로 기획하기</button></div>
+      <div class="report card-row"><div><b>루미 코스메틱 7일 보고서</b><br><span class="sub">브랜드에 보낼 지표를 골라&nbsp;주세요</span></div><button class="btn" type="button">보내기 전 확인</button></div>
+    </div>
+    ${tabbar('성과')}
+  </section>`;
+}
+
+// 강조색과 그라디언트는 앱 아이콘 바탕과 앱 화면 강조색에 똑같이 쓴다. 그림자는 강조색에 검정을 섞은 값이다
+function renderApp() {
+  const pr = APP_PRESETS[app.preset];
+  const T = { ...STICKER, bg: app.base, shadow: mix(app.base, '#000000', 0.62), accent: app.base,
+    ...(app.grad ? { bg2: app.end, angle: app.angle } : {}) };
+  appTheme = T;
+  const ui = app.base, on = '#FFFFFF';
+  const fill = app.grad ? `linear-gradient(${app.angle}deg, ${app.base}, ${app.end})` : ui;
+  const accentHex = app.grad ? `${app.base} → ${app.end}` : ui;
+  const ratio = Math.min(...(app.grad ? [app.base, app.end] : [ui]).map(c => contrast(c, on))).toFixed(1);
+  const vars = Object.entries({ ...BASE, accent: ui, 'accent-fill': fill, 'on-accent': on }).map(([k, val]) => `--${k}:${val}`).join(';');
+  const sw = [['배경', BASE.bg], ['표면', BASE.surface], ['선', BASE.line], ['글자', BASE.text], ['강조색', accentHex, fill], ['강조색 위 글자', on]];
+  const label = pr ? pr.id : '직접 고른 색', name = pr ? pr.name : (app.grad ? `그라디언트 ${app.angle}도` : '단색');
+  document.getElementById('app-dir').innerHTML = `<article class="dir" style="${vars}">
+    <section class="brand" aria-label="${label} ${name}"><div class="brand-col">
+      <div class="brand-id"><div><p class="brand-label">${label}</p><p class="brand-name">${name}</p></div>
+      <span class="brand-lockup">${tile('round', T, 56)}${logo(48)}</span></div>
+      <h2>크리에이터의 모든 업무를 AI와 한곳에서</h2>
+      <p class="brand-sub">기획, 제작, 게시, 팬 소통, 협찬, 성과 분석마다 도구를 골라 쓰고, 할 일은 오늘 목록 하나로 이어져요. 크리에이터는 확인하고 승인만 하면 돼요.</p>
+      <p class="brand-note">강조색과 그 위 흰 글자의 대비는 ${ratio}:1이고, 글자가 잘 읽히는 기준은 4.5:1 이상이다. 강조색은 주요 버튼, 탭 표시, 그래프의 인스타그램 선에만 쓴다.</p>
+      </div><div class="brand-col">
+      <ul class="swatches">${sw.map(([n, h, paint]) =>
+        `<li><span class="chip" style="background:${paint || h}"></span><span>${n}</span><span class="hex">${h}</span></li>`).join('')}</ul>
+      <div class="tints"><p class="tints-label"><span>강조색 틴트 단계</span><span>흰 글자 대비</span></p>
+        <ul>${tints(ui).map(([step, h]) =>
+          `<li class="${step === 500 ? 'cur' : ''}"><span class="chip" style="background:${h}"></span><span>${step}</span><span>${h}</span><span>${contrast(h, '#FFFFFF').toFixed(1)}:1</span></li>`).join('')}</ul></div>
+    </div></section>
+    <div class="screens">
+      ${shot('01', '오늘 할 일', today(), '앱을 열면 처음 보는 홈 화면')}
+      ${shot('02', '협찬', deals())}
+      ${shot('03', '만들기', make())}
+      ${shot('04', '성과', perf())}
+    </div></article>`;
+  document.querySelectorAll('.switch button').forEach((b, j) => b.setAttribute('aria-pressed', String(app.preset === j)));
+  document.getElementById('c-base').value = app.base.toLowerCase();
+  document.getElementById('c-end').value = app.end.toLowerCase();
+  document.getElementById('c-grad').checked = app.grad;
+  document.getElementById('c-angle').value = app.angle;
+  document.getElementById('c-angle-v').textContent = `${app.angle}도`;
+  document.querySelectorAll('.grad-only').forEach(el => el.toggleAttribute('data-off', !app.grad));
+  fitApp();
+}
+
+// 조절 칸과 앱 화면 전체가 창 하나에 들어오도록 앱 화면을 축소한다
+function fitApp() {
+  const dir = document.querySelector('#app-dir .dir');
+  if (!dir) return;
+  dir.style.zoom = 1;
+  const availW = document.getElementById('app-dir').clientWidth;
+  const availH = innerHeight - document.querySelector('.app-head').offsetHeight - 24;
+  dir.style.zoom = Math.min(1, availW / dir.offsetWidth, availH / dir.offsetHeight);
+}
+
+// ?only=<key>&part=icon|mark&theme=<name>이면 SVG 하나만 1024px로 그린다. 내보내기 스크립트가 쓴다
+const q = new URLSearchParams(location.search);
+if (q.get('only')) {
+  const key = q.get('only'), s = SYMBOLS[key];
+  const t = THEME[q.get('theme') || 'p2'];
+  document.body.style.cssText = 'margin:0;background:transparent';
+  document.body.innerHTML = `<svg viewBox="0 0 1024 1024" width="1024" height="1024" style="display:block">${
+    q.get('part') === 'mark' ? s.mark(t.mono || '#ffffff') : s.icon(t, 'x-')}</svg>`;
+} else {
+  document.getElementById('boards').innerHTML = `
+    <h2 class="sec">보라 톤</h2>
+    <p class="sec-desc">같은 기준 스티커를 보라 세 톤 위에 올렸다. 그림자는 톤마다 같은 hue에서 명도만 낮춘 값이다.</p>
+    <div class="cols">${TONES.map(t => column({ ...t, hex: true })).join('')}</div>
+    <h2 class="sec">스티커 표현</h2>
+    <p class="sec-desc">세 가지 스티커 표현을 세 톤 위에 하나씩 올려 조합 아홉 개를 만들었다. 한 줄이 한 톤이고 한 열이 한 표현이다.</p>
+    ${TONES.map((t, i) => `<h3 class="row-head">${t.id} ${t.name} <code>${hexOf(THEME[t.theme])}</code></h3>
+    <div class="cols">${STYLES.map(st => column({ ...st, desc: i ? '' : st.desc, theme: t.theme })).join('')}</div>`).join('')}`;
+  document.getElementById('appview').innerHTML = `
+    <div class="app-head">
+    <h2 class="sec">앱 화면에 넣은 색</h2>
+    <p class="sec-desc">프리셋 버튼이나 아래 입력 칸에서 강조색과 그라디언트를 고르면 앱 아이콘 바탕과 앱 화면 강조색이 함께 바뀐다. 화면 바탕과 회색은 그대로 두고 강조색 위 글자는 흰색으로 쓴다.</p>
+    <div class="switch" role="group" aria-label="프리셋">${APP_PRESETS.map((v, i) =>
+      `<button type="button" data-i="${i}" aria-pressed="false">${v.id} ${v.name}</button>`).join('')}</div>
+    <div class="controls">
+      <label>강조색 <input type="color" id="c-base"></label>
+      <label><input type="checkbox" id="c-grad"> 그라디언트</label>
+      <label class="grad-only">끝색 <input type="color" id="c-end"></label>
+      <label class="grad-only">방향 <input type="range" id="c-angle" min="0" max="360" step="5"> <span id="c-angle-v"></span></label>
+    </div>
+    </div>
+    <div id="app-dir"></div>`;
+  document.querySelector('.switch').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const p = APP_PRESETS[Number(b.dataset.i)];
+    Object.assign(app, { preset: Number(b.dataset.i), base: p.base, grad: !!p.grad }, p.grad ? { end: p.end, angle: p.angle } : {});
+    renderApp();
+  });
+  // 색이나 그라디언트를 직접 바꾸면 프리셋 선택은 풀린다
+  document.querySelector('.controls').addEventListener('input', (e) => {
+    const id = e.target.id;
+    if (id === 'c-base') app.base = e.target.value.toUpperCase();
+    if (id === 'c-end') app.end = e.target.value.toUpperCase();
+    if (id === 'c-grad') app.grad = e.target.checked;
+    if (id === 'c-angle') app.angle = Number(e.target.value);
+    app.preset = -1;
+    renderApp();
+  });
+  renderApp();
+  addEventListener('resize', fitApp);
+}
+</script>
+</body>
+</html>

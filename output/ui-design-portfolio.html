@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>i-kit 제품 디자인 방향</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wanteddev/wanted-sans@v1.0.3/packages/wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.min.css">
+<style>
+* { box-sizing: border-box; word-break: keep-all; overflow-wrap: break-word; }
+html, body { margin: 0; }
+body {
+  background: #060606; color: #F2F2F2;
+  font-family: "Pretendard", sans-serif; font-size: 14px; line-height: 1.5; letter-spacing: -0.01em;
+}
+button { font: inherit; letter-spacing: inherit; cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent, #F2F2F2); outline-offset: 2px; }
+
+.page { max-width: 1760px; margin: 0 auto; padding: 40px 32px 64px; }
+.page-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-bottom: 24px; }
+.page-head h1 { margin: 0; font-family: "Wanted Sans Variable", sans-serif; font-size: 28px; font-weight: 800; letter-spacing: -0.03em; }
+.page-head p { margin: 0; color: #A6A6A6; font-size: 15px; }
+
+/* 방향별 토큰 */
+.theme-a { --bg:#121212; --surface:#1A1A1A; --raise:#232323; --line:#2F2F2F; --text:#F2F2F2; --sub:#ABABAB; --accent:#B06CFF; --on-accent:#12081F; --glow:rgba(176,108,255,.45); --glow-far:rgba(176,108,255,.18); }
+.theme-b { --bg:#000000; --surface:#0F0F0F; --raise:#181818; --line:#2A2A2A; --text:#FFFFFF; --sub:#A6A6A6; --accent:#FF4F9A; --on-accent:#1F0010; --glow:rgba(255,79,154,.5); --glow-far:rgba(255,79,154,.22); }
+.theme-c { --bg:#0A0A0A; --surface:#151515; --raise:#1E1E1E; --line:#3A3A3A; --text:#F5F5F5; --sub:#ABABAB; --accent:#F59CE5; --on-accent:#200A1D; --glow:transparent; --glow-far:transparent; }
+.theme-d { --bg:#0A0A0A; --surface:#151515; --raise:#1E1E1E; --line:#3A3A3A; --text:#F5F5F5; --sub:#ABABAB; --accent:#C9A8FF; --on-accent:#160E24; --glow:transparent; --glow-far:transparent; }
+.theme-e { --bg:#0A0A0A; --surface:#151515; --raise:#1E1E1E; --line:#3A3A3A; --text:#F5F5F5; --sub:#ABABAB; --accent:#FF6B2C; --on-accent:#1A0800; --glow:transparent; --glow-far:transparent; }
+.theme-g { --bg:#0A0A0A; --surface:#151515; --raise:#1E1E1E; --line:#3A3A3A; --text:#F5F5F5; --sub:#ABABAB; --accent:#9E2B45; --on-accent:#FFFFFF; --glow:transparent; --glow-far:transparent; }
+
+.dir {
+  display: flex; align-items: flex-start; gap: 40px;
+  margin-bottom: 24px; padding: 24px; border: 1px solid var(--line); border-radius: 24px;
+  background: var(--bg); color: var(--text);
+}
+
+/* 네온: 포인트 요소에만 빛번짐 */
+.neon .glow-box { box-shadow: 0 0 10px var(--glow-far), 0 0 2px var(--glow); }
+.neon .glow-text { text-shadow: 0 0 8px var(--glow-far); }
+.neon .glow-line { filter: drop-shadow(0 0 4px var(--glow)); }
+
+.logo { display: flex; align-items: center; }
+.logo svg { display: block; }
+.app-icon { display: block; flex: none; border-radius: 22.37%; overflow: hidden; }
+.brand-lockup { display: flex; align-items: center; gap: 16px; }
+
+/* 브랜드 패널 */
+.brand { width: 280px; flex: none; display: flex; flex-direction: column; gap: 24px; padding-top: 4px; }
+.brand-id { display: flex; flex-direction: column; gap: 24px; }
+.brand-label { margin: 0; color: var(--sub); font-size: 13px; }
+.brand-name { margin: 0; font-size: 17px; font-weight: 700; }
+.brand h2 { margin: 0; font-family: "Wanted Sans Variable", sans-serif; font-size: 32px; font-weight: 700; line-height: 1.2; letter-spacing: -0.03em; }
+.brand-sub { margin: 0; color: var(--sub); font-size: 15px; line-height: 1.6; }
+.swatches { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.swatches li { display: grid; grid-template-columns: 36px 1fr auto; align-items: center; gap: 12px; font-size: 14px; }
+.chip { width: 36px; height: 36px; border-radius: 8px; border: 1px solid var(--line); }
+.swatches .hex { color: var(--sub); font-variant-numeric: tabular-nums; font-size: 13px; }
+.brand-note { margin: 0; color: var(--sub); font-size: 13px; line-height: 1.6; }
+
+/* 화면 줄과 캡션 */
+.screens { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; }
+.shot { margin: 0; display: flex; flex-direction: column; gap: 12px; }
+.shot figcaption { display: flex; align-items: baseline; gap: 8px; min-height: 20px; font-size: 13px; }
+.shot figcaption b { color: var(--sub); font-weight: 700; font-variant-numeric: tabular-nums; }
+.shot figcaption .name { font-weight: 700; }
+.shot figcaption .sub { margin-left: 4px; }
+
+/* 공통 화면 틀 */
+.frame { border: 1px solid var(--line); background: var(--surface); }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 4px 12px;
+  border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--text); font-size: 13px; font-weight: 600;
+}
+.btn-primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.sub { color: var(--sub); }
+.num { font-variant-numeric: tabular-nums; }
+/* 포인트색은 면과 점에만 쓴다. 표시 글자는 흰 글자에 포인트색 점을 붙인다 */
+.flag { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-weight: 700; }
+.flag::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.neon .flag::before, .neon .tabbar .on::before { box-shadow: 0 0 6px var(--glow); }
+
+
+/* 모바일 */
+.phone {
+  width: 300px; height: 680px; position: relative; display: flex; flex-direction: column;
+  border-radius: 36px; overflow: hidden;
+}
+.phone-top { display: flex; justify-content: space-between; align-items: center; padding: 20px 20px 0; }
+.bell { width: 32px; height: 32px; display: grid; place-items: center; border: 0; background: transparent; color: var(--sub); }
+.phone-title { padding: 12px 20px; }
+.phone-title h3, .phone-head h3 { margin: 0; font-family: "Wanted Sans Variable", sans-serif; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+.phone-title p { margin: 0; display: flex; justify-content: space-between; color: var(--sub); font-size: 13px; }
+.phone-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 24px 20px 12px; }
+.phone-head p { margin: 0; color: var(--sub); font-size: 13px; }
+.phone-head > .sub { font-size: 13px; }
+.phone-body { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 0 12px 12px; overflow: hidden; }
+.card { padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); font-size: 12px; }
+.card h4 { margin: 0 0 2px; font-size: 14px; font-weight: 700; }
+.card-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.card-row .btn { flex: none; }
+.draft { margin: 8px 0; padding: 8px 12px; border-radius: 10px; background: var(--raise); font-size: 12px; line-height: 1.55; }
+.draft-label { display: block; margin-bottom: 2px; font-weight: 700; }
+.actions { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 4px; }
+.actions .btn { padding: 4px 8px; font-size: 12px; }
+.tabbar { display: grid; grid-template-columns: repeat(5, 1fr); padding: 8px 8px 16px; border-top: 1px solid var(--line); background: var(--surface); }
+.tabbar span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 36px; color: var(--sub); font-size: 12px; }
+.tabbar span::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: transparent; }
+.tabbar .on { color: var(--text); font-weight: 700; }
+.tabbar .on::before { background: var(--accent); }
+
+/* 오늘 할 일(홈) */
+.phone.home { width: 360px; height: 888px; }
+.home .phone-title h3 { font-size: 26px; }
+.home .phone-title p { font-size: 14px; }
+.home .phone-body { gap: 12px; padding: 0 16px 16px; }
+.home .card { padding: 16px; font-size: 13px; }
+.home .card h4 { margin-bottom: 4px; font-size: 15px; }
+.home .draft { margin: 12px 0; padding: 12px; font-size: 13px; }
+.home .actions { gap: 8px; }
+.home .actions .btn { min-height: 36px; font-size: 13px; }
+.home .tabbar span { font-size: 13px; }
+
+/* 협찬 */
+.stages { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.stages button {
+  display: flex; flex-direction: column; align-items: center; gap: 0; min-height: 44px; padding: 4px 0;
+  border: 0; border-radius: 10px; background: transparent; color: var(--sub); font-size: 12px; line-height: 1.4; letter-spacing: -0.02em;
+}
+.stages b { color: var(--sub); font-size: 14px; font-weight: 700; }
+.stages .on { background: var(--raise); color: var(--text); font-weight: 700; }
+.stages .on b { color: var(--text); }
+.stage-head { display: flex; justify-content: space-between; margin-top: 8px; padding: 0 4px; color: var(--sub); font-size: 12px; }
+.deal-m { display: flex; flex-direction: column; gap: 4px; }
+.deal-m .card-row { align-items: baseline; }
+.deal-m h4 { margin: 0; }
+.deal-m .fee { font-size: 14px; font-weight: 700; }
+.deal-m .meta { color: var(--sub); line-height: 1.5; }
+.deal-m .card-row + .card-row { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+.plan { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; padding: 0 4px; }
+.plan-label { font-size: 12px; font-weight: 700; }
+.plan .checks { gap: 8px; }
+.plan .checks li { justify-content: flex-start; gap: 12px; }
+.plan .checks .sub { flex: none; width: 64px; white-space: nowrap; }
+.money { margin-top: auto; padding: 12px; border-radius: 14px; background: var(--raise); font-size: 12px; color: var(--sub); }
+.money b { color: var(--text); font-weight: 700; }
+
+/* 만들기 */
+.ask { align-self: flex-end; max-width: 85%; padding: 8px 12px; border-radius: 14px 14px 4px 14px; background: var(--raise); font-size: 13px; }
+.ai-line { color: var(--sub); font-size: 12px; }
+.stories { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.story {
+  position: relative; aspect-ratio: 9 / 16; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px;
+  padding: 8px; border-radius: 10px; overflow: hidden;
+  background: linear-gradient(180deg, #3A3A3A 0%, #262626 55%, #141414 100%);
+  color: #FFFFFF; font-size: 11px; line-height: 1.35;
+}
+.story .ph { position: absolute; top: 40%; left: 0; right: 0; text-align: center; color: #BDBDBD; font-size: 11px; }
+.story .ad { position: absolute; top: 8px; left: 8px; padding: 0 4px; border-radius: 4px; background: rgba(0,0,0,.72); font-size: 10px; font-weight: 700; }
+.story b { font-size: 12px; }
+.ttabs { display: flex; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--sub); }
+.ttabs .on { color: var(--text); font-weight: 700; box-shadow: inset 0 -2px 0 var(--text); padding-bottom: 4px; }
+.checks { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 12px; }
+.checks li { display: flex; justify-content: space-between; gap: 8px; }
+.linked { margin-top: 4px; }
+.make-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; }
+.make-actions .btn { min-height: 40px; font-size: 14px; }
+
+/* 성과 분석 */
+.perf-body { gap: 12px; padding: 0 20px 12px; }
+.metrics { margin: 0; padding: 0; list-style: none; display: grid; }
+.metrics li { display: grid; grid-template-columns: 1fr auto 48px; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.metrics .v { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+.metrics .d { color: var(--sub); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+.metrics .main .v { font-size: 18px; }
+.chart-head { display: flex; justify-content: space-between; gap: 8px; color: var(--sub); font-size: 12px; }
+.legend { display: flex; gap: 8px; }
+.legend i { display: inline-block; width: 12px; height: 0; margin-right: 4px; vertical-align: middle; border-top: 2px solid var(--sub); }
+.legend .ig i { border-color: var(--accent); }
+.legend .yt i { border-top-style: dashed; }
+.chart svg { display: block; width: 100%; height: auto; margin-top: 4px; }
+.insight { padding: 12px; border-radius: 12px; background: var(--raise); font-size: 12px; line-height: 1.55; }
+.insight b { font-size: 13px; }
+.insight p { margin: 4px 0; }
+.linkbtn { padding: 0; border: 0; background: none; color: var(--text); font-size: 12px; font-weight: 700; min-height: 24px; text-decoration: none; }
+.report { margin-top: auto; padding: 12px; border: 1px solid var(--line); border-radius: 14px; font-size: 12px; }
+
+/* 테마 비교: 한 줄에 진한 안과 연한 안을 절반 크기로 */
+.pair-title { margin: 32px 0 12px; font-family: "Wanted Sans Variable", sans-serif; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+.pair-title span { margin-left: 8px; color: #A6A6A6; font-family: "Pretendard", sans-serif; font-size: 14px; font-weight: 500; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-bottom: 24px; }
+.pair .dir { zoom: 0.48; margin-bottom: 0; }
+@media (max-width: 1100px) { .pair { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+@media (max-width: 1759px) {
+  .dir { flex-direction: column; gap: 32px; }
+  .brand {
+    width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 280px;
+    grid-template-areas: "id sub sw" "h2 note sw"; gap: 24px 40px; padding-top: 0;
+  }
+  .brand-id { grid-area: id; }
+  .brand h2 { grid-area: h2; }
+  .brand-sub { grid-area: sub; }
+  .brand-note { grid-area: note; }
+  .swatches { grid-area: sw; margin: 0; }
+}
+@media (max-width: 1100px) {
+  .brand { display: flex; flex-direction: column; max-width: 640px; }
+}
+@media (max-width: 720px) {
+  .page { padding: 24px 16px 48px; }
+  .dir { padding: 20px; }
+  .screens, .shot { width: 100%; }
+  .phone, .phone.home { width: 100%; max-width: 352px; height: auto; min-height: 680px; }
+}
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="page-head">
+    <h1>i-kit</h1>
+    <p>제품 디자인 방향 여섯 가지. 한 줄에 두 안씩 나란히 두고 절반 크기로 줄였다</p>
+  </header>
+  <div id="dirs"></div>
+</main>
+
+<script>
+const DIRS = [
+  { cls: 'theme-a neon', label: 'A안', name: '다크 네온 바이올렛',
+    sw: [['배경','#121212'],['표면','#1A1A1A'],['선','#2F2F2F'],['글자','#F2F2F2'],['포인트','#B06CFF']],
+    note: '포인트색은 버튼, 로고, 그래프 선에만 쓰고 네온관처럼 빛이 번지게 했어요.' },
+  { cls: 'theme-b neon', label: 'B안', name: '블랙 네온 핫핑크',
+    sw: [['배경','#000000'],['표면','#0F0F0F'],['선','#2A2A2A'],['글자','#FFFFFF'],['포인트','#FF4F9A']],
+    note: '완전한 검정 위에 핫핑크 빛번짐을 A안보다 조금 더 강하게 줬어요.' },
+  { cls: 'theme-c', label: 'C안', name: '블랙 핑크 라일락',
+    sw: [['배경','#0A0A0A'],['표면','#151515'],['선','#3A3A3A'],['글자','#F5F5F5'],['포인트','#F59CE5']],
+    note: '빛번짐 없이 평평하게 두고 라일락 포인트만 남겼어요.' },
+  { cls: 'theme-d', label: 'D안', name: '블랙 라벤더',
+    sw: [['배경','#0A0A0A'],['표면','#151515'],['선','#3A3A3A'],['글자','#F5F5F5'],['포인트','#C9A8FF']],
+    note: 'C안과 같은 배경과 회색에 빛번짐 없이 라벤더 포인트만 바꿨어요.' },
+  { cls: 'theme-e', label: 'E안', name: '블랙 탠저린 오렌지',
+    sw: [['배경','#0A0A0A'],['표면','#151515'],['선','#3A3A3A'],['글자','#F5F5F5'],['포인트','#FF6B2C']],
+    note: 'C안과 같은 배경과 회색에 오렌지 포인트를 줬어요. 흰 스티커 로고가 오렌지 앱 아이콘 위에서 가장 또렷하게 떠요.' },
+  { cls: 'theme-g', label: 'G안', name: '블랙 버건디',
+    sw: [['배경','#0A0A0A'],['표면','#151515'],['선','#3A3A3A'],['글자','#F5F5F5'],['포인트','#9E2B45']],
+    note: 'C안과 같은 배경과 회색에 짙은 버건디를 포인트로 줬어요. 짙은 색이라 버튼 글자만 흰색이에요.' },
+];
+
+const COLS = [
+  { name: '제안', sum: '50만 원', deals: [
+    ['그린데이 선케어', '50만 원', '릴스 1, 스토리 1<br>회신 기한 11월 30일', '인스타 DM', '답장 필요'],
+    ['카페 온도', '제품 제공', '방문 12월 3일<br>원고료 확인 필요', '체험단 URL', ''] ] },
+  { name: '협의 중', sum: '80만 원', deals: [
+    ['모노룸 리빙', '80만 원', '릴스 2<br>조건 협의 중', '전용 메일', ''] ] },
+  { name: '제작 중', sum: '60만 원', deals: [
+    ['데일리핏', '60만 원', '게시 12월 1일<br>게시 전 점검 통과', '제안 폼', ''] ] },
+  { name: '게시 완료', sum: '120만 원', deals: [
+    ['루미 코스메틱', '120만 원', '11월 23일 게시<br>7일 보고서 준비됨', 'Outlook', ''] ] },
+  { name: '정산 완료', sum: '30만 원', deals: [
+    ['오롯 베이커리', '30만 원', '11월 18일 입금<br>3.3% 원천징수', '제안 폼', ''] ] },
+];
+
+const TABS = ['오늘', '협찬', '만들기', '소통', '성과'];
+const tabbar = (on) => `<nav class="tabbar">${TABS.map(t =>
+  t === on ? `<span class="on">${t}</span>` : `<span>${t}</span>`).join('')}</nav>`;
+
+// i-kit 로고: 둥근 획 대문자 I-KIT 다이컷 스티커. 글자마다 기울기와 높이를 엇갈렸고 오른쪽 끝이 살짝 들려 있다(브랜드보드 B1U3)
+const UP_ROUND = [
+  ['M236 386Q230 510 238 636', -5, 236, 8], ['M318 524Q335 512 352 520', 0, 335, 4],
+  ['M434 384Q428 510 436 636M552 384Q498 440 442 512Q500 572 558 636', 4, 495, -10],
+  ['M634 386Q640 510 632 636', -4, 634, 6], ['M712 392Q768 368 824 384M768 384Q774 510 766 636', 6, 768, -8]];
+let svgId = 0;
+const stickerArt = (k = 1) => {
+  const id = 'st' + (svgId++);
+  const parts = (stroke, w, attr = '') => `<g ${attr}>${UP_ROUND.map(([d, r, cx, dy]) =>
+    `<path d="${d}" transform="translate(0 ${dy}) rotate(${r} ${cx} 510)" stroke="${stroke}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`).join('')}</g>`;
+  return `<defs><filter id="${id}" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="14"/></filter></defs>
+    <g transform="rotate(-4 512 512) translate(512 512) scale(${k}) translate(-512 -512) translate(-3 12) translate(-15 -10)">
+      ${parts('#000', 140, `opacity=".35" filter="url(#${id})" transform="rotate(3 186 520) translate(0 12)"`)}${parts('#FAF6FF', 140)}${parts('#121212', 66)}</g>`;
+};
+const logo = (h) => `<span class="logo" role="img" aria-label="i-kit"><svg viewBox="150 260 740 500" height="${h}" width="${Math.round(h * 740 / 500)}" aria-hidden="true">${stickerArt()}</svg></span>`;
+const appIcon = (size) => `<svg class="app-icon glow-box" viewBox="0 0 1024 1024" width="${size}" height="${size}" role="img" aria-label="i-kit 앱 아이콘"><rect width="1024" height="1024" style="fill:var(--accent)"/>${stickerArt(1.1)}</svg>`;
+
+const shot = (no, name, body, note = '') => `<figure class="shot">
+  <figcaption><b>${no}</b><span class="name">${name}</span>${note ? `<span class="sub">${note}</span>` : ''}</figcaption>
+  ${body}</figure>`;
+
+function brand(d) {
+  return `<section class="brand" aria-label="${d.label} ${d.name}">
+    <div class="brand-id"><div><p class="brand-label">${d.label}</p><p class="brand-name">${d.name}</p></div>
+    <span class="brand-lockup">${appIcon(56)}${logo(48)}</span></div>
+    <h2>크리에이터의 모든 업무를 AI와 한곳에서</h2>
+    <p class="brand-sub">기획, 제작, 게시, 팬 소통, 협찬, 성과 분석마다 도구를 골라 쓰고, 할 일은 오늘 목록 하나로 이어져요. 크리에이터는 확인하고 승인만 하면 돼요.</p>
+    <ul class="swatches">${d.sw.map(([n,h], i) =>
+      `<li><span class="chip ${i === 4 ? 'glow-box' : ''}" style="background:${h}"></span><span>${n}</span><span class="hex">${h}</span></li>`).join('')}</ul>
+    <p class="brand-note">${d.note}</p>
+  </section>`;
+}
+
+function today() {
+  return `<section class="phone home frame" aria-label="오늘 할 일 모바일 화면">
+    <div class="phone-top">${logo(24)}<button class="bell" type="button" aria-label="알림">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></button></div>
+    <div class="phone-title"><h3>오늘 할 일</h3><p><span>11월 29일 일요일</span><span>5건</span></p></div>
+    <div class="phone-body">
+      <div class="card">
+        <span class="sub">협찬, 인스타 DM</span>
+        <h4>그린데이 선케어 제안 답장</h4>
+        <span class="sub">원고료 50만 원 제안, 릴스 1편과 스토리 1편, 마감 12월&nbsp;10일</span>
+        <div class="draft"><span class="draft-label">AI 답장 초안</span>안녕하세요, 제안 감사합니다. 릴스 1편과 스토리 1편 기준 원고료는 80만 원이고, 12월 10일 게시는 가능합니다.</div>
+        <div class="actions"><button class="btn btn-primary glow-box" type="button">보내기</button><button class="btn" type="button">고쳐서 보내기</button><button class="btn" type="button">거절</button></div>
+      </div>
+      <div class="card card-row"><div><h4>데일리핏 릴스 게시 대기</h4><span class="sub">게시 전 점검 통과, 12월 1일 20:00</span></div><button class="btn" type="button">미리보기</button></div>
+      <div class="card card-row"><div><h4>칭찬 댓글 답장 12건</h4><span class="sub">AI가 쓴 짧은 답장 초안</span></div><button class="btn" type="button">한 번에 승인</button></div>
+      <div class="card"><h4>다음 콘텐츠 기획</h4><span class="sub">어제 릴스 저장 수가 평소의 2.1배였어요. 같은 구성으로 주제 3개를 제안해요.</span></div>
+      <div class="card card-row"><div><h4>스팸과 사칭 의심 3건</h4><span class="sub">지우지 않고 따로 모아 뒀어요</span></div></div>
+    </div>
+    ${tabbar('오늘')}
+  </section>`;
+}
+
+function deals() {
+  const [first] = COLS;
+  return `<section class="phone frame" aria-label="협찬 모바일 화면">
+    <div class="phone-head"><h3>협찬</h3><button class="btn" type="button">제안 추가</button></div>
+    <div class="phone-body">
+      <div class="stages" role="tablist" aria-label="협찬 단계">${COLS.map((c, i) =>
+        `<button type="button" role="tab" aria-selected="${i === 0}" class="${i === 0 ? 'on' : ''}"><span>${c.name}</span><b class="num">${c.deals.length}</b></button>`).join('')}</div>
+      <div class="stage-head"><span>${first.name} ${first.deals.length}건</span><span class="num">합계 ${first.sum}</span></div>
+      ${first.deals.map(([b,f,m,src,flag]) => `
+        <div class="card deal-m">
+          <div class="card-row"><h4>${b}</h4><span class="fee num">${f}</span></div>
+          <span class="meta">${m}</span>
+          <div class="card-row"><span class="sub">${src}</span>${flag ? `<span class="flag">${flag}</span>` : ''}</div>
+        </div>`).join('')}
+      <div class="plan">
+        <span class="plan-label">다가오는 일정</span>
+        <ul class="checks">
+          <li><span class="sub num">11월 30일</span><span>그린데이 선케어 회신 기한</span></li>
+          <li><span class="sub num">12월 1일</span><span>데일리핏 릴스 게시</span></li>
+          <li><span class="sub num">12월 3일</span><span>카페 온도 방문</span></li>
+        </ul>
+      </div>
+      <div class="money">입금 예정 <b class="num">120만 원</b>, 이번 달 입금 <b class="num">30만 원</b></div>
+    </div>
+    ${tabbar('협찬')}
+  </section>`;
+}
+
+function make() {
+  return `<section class="phone frame" aria-label="템플릿 만들기 모바일 화면">
+    <div class="phone-head"><div><h3>만들기</h3><p>스토리 템플릿 3장</p></div></div>
+    <div class="phone-body">
+      <div class="ask">카페 온도 협찬 스토리 3장 만들어줘</div>
+      <span class="ai-line">맛집 템플릿으로 사진과 문구를 채웠어요. 첫 장에 광고 표시를 넣었어요.</span>
+      <div class="stories">
+        <div class="story"><span class="ad">#광고</span><span class="ph">사진 1</span><b>카페 온도 겨울 신메뉴</b><span>상수역 2번 출구</span></div>
+        <div class="story"><span class="ph">사진 2</span><b>밤 크림 라떼</b><span>6,500원</span></div>
+        <div class="story"><span class="ph">사진 3</span><b>창가 자리 추천</b><span>12월 31일까지</span></div>
+      </div>
+      <div class="ttabs"><span class="on">맛집</span><span>브이로그</span><span>GRWM</span><span>제품 리뷰</span><span>OOTD</span></div>
+      <ul class="checks">
+        <li><span class="sub">광고 표시</span><span>첫 장 상단</span></li>
+        <li><span class="sub">자막과 폰트</span><span>무료 12종</span></li>
+        <li><span class="sub">브랜드 가이드</span><span>필수 멘션 포함</span></li>
+      </ul>
+      <div class="card card-row linked"><div><span class="sub">연결된 협찬</span><h4>카페 온도</h4><span class="sub">제품 제공, 방문 12월 3일</span></div><button class="btn" type="button">딜 보기</button></div>
+      <div class="make-actions"><button class="btn" type="button">편집하기</button><button class="btn btn-primary glow-box" type="button">저장</button></div>
+    </div>
+    ${tabbar('만들기')}
+  </section>`;
+}
+
+function perf() {
+  // 일별 조회수(만) 11/23-11/29
+  const ig = [8.1, 9.0, 9.6, 10.8, 11.5, 13.9, 19.5];
+  const yt = [6.2, 6.5, 6.4, 6.9, 7.0, 7.1, 7.0];
+  const tt = [2.6, 2.9, 3.1, 3.0, 3.3, 3.4, 3.6];
+  const W = 260, H = 100, x0 = 24, y0 = 8, ch = 84, max = 20;
+  const pt = (a) => a.map((v, i) => `${(x0 + i * (W - x0 - 16) / 6).toFixed(1)},${(y0 + ch - v / max * ch).toFixed(1)}`).join(' ');
+  const days = ['11/23','11/24','11/25','11/26','11/27','11/28','11/29'];
+  return `<section class="phone frame" aria-label="성과 분석 모바일 화면">
+    <div class="phone-head"><h3>성과 분석</h3><button class="btn" type="button">최근 7일</button></div>
+    <div class="phone-body perf-body">
+      <ul class="metrics">
+        <li class="main"><span>인스타그램 조회</span><span class="v">82.4만</span><span class="d">+32%</span></li>
+        <li><span>유튜브 조회</span><span class="v">47.1만</span><span class="d">+18%</span></li>
+        <li><span>틱톡 조회</span><span class="v">21.9만</span><span class="d">+6%</span></li>
+      </ul>
+      <div class="chart">
+        <div class="chart-head"><span>일별 조회수, 만</span><span class="legend"><span class="ig"><i></i>인스타</span><span class="yt"><i></i>유튜브</span><span><i></i>틱톡</span></span></div>
+        <svg viewBox="0 0 ${W} ${H + 16}" role="img" aria-label="최근 7일 일별 조회수. 인스타그램이 11월 29일 19.5만으로 가장 높다">
+          ${[0,10,20].map(v => { const y = y0 + ch - v / max * ch; return `<line x1="${x0}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="0" y="${y + 4}" fill="var(--sub)" font-size="10">${v}</text>`; }).join('')}
+          <polyline points="${pt(tt)}" fill="none" stroke="var(--sub)" stroke-width="1.5"/>
+          <polyline points="${pt(yt)}" fill="none" stroke="var(--sub)" stroke-width="1.5" stroke-dasharray="4 3"/>
+          <polyline class="glow-line" points="${pt(ig)}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>
+          ${days.map((d, i) => `<text x="${x0 + i * (W - x0 - 16) / 6}" y="${H + 12}" fill="var(--sub)" font-size="10" text-anchor="middle">${d}</text>`).join('')}
+        </svg>
+      </div>
+      <div class="insight"><b>AI 인사이트</b>
+        <p>저장이 가장 많은 릴스는 '자취방 수납 전후 비교'예요. 첫 3초에 결과물을 먼저 보여 준 구성 덕분에 저장 수가 계정 평균의 2.1배가 됐어요.</p>
+        <button class="linkbtn" type="button">같은 구성으로 기획하기</button></div>
+      <div class="report card-row"><div><b>루미 코스메틱 7일 보고서</b><br><span class="sub">브랜드에 보낼 지표를 골라&nbsp;주세요</span></div><button class="btn" type="button">보내기 전 확인</button></div>
+    </div>
+    ${tabbar('성과')}
+  </section>`;
+}
+
+const dirHtml = (d) => `<article class="dir ${d.cls}">${brand(d)}<div class="screens">
+    ${shot('01', '오늘 할 일', today(), '앱을 열면 처음 보는 홈 화면')}
+    ${shot('02', '협찬', deals())}
+    ${shot('03', '만들기', make())}
+    ${shot('04', '성과', perf())}
+  </div></article>`;
+// 색 계열마다 한 줄에 진한 안과 연한 안을 나란히 둔다
+const PAIRS = [['보라', 'A안', 'D안', '진한 안과 연한 안'], ['핑크', 'B안', 'C안', '진한 안과 연한 안'], ['오렌지와 버건디', 'E안', 'G안', '진한 안 두 개']];
+const byLabel = (l) => DIRS.find(d => d.label === l);
+document.getElementById('dirs').innerHTML = PAIRS.map(([name, a, b, sub]) =>
+  `<h2 class="pair-title">${name} <span>${sub}</span></h2><div class="pair" data-ui-ok="pills: 테마 비교용으로 절반 축소해서 둥근 카드가 알약 비율로 재진다">${dirHtml(byLabel(a))}${dirHtml(byLabel(b))}</div>`).join('');
+</script>
+</body>
+</html>
