@@ -1,0 +1,4 @@
+#!/bin/sh
+# stagegate 하네스: 하네스 파일 커밋을 따로 두고 접두어를 검사한다
+cd "$(git rev-parse --show-toplevel)" || exit 1
+python -X utf8 .gate/gate.py git-commit-msg "$1"

@@ -1,0 +1,38 @@
+{
+  "bugfix": {
+    "version": 1,
+    "origin": "library",
+    "hash": "69123264a174",
+    "from": "69123264a174"
+  },
+  "chore": {
+    "version": 1,
+    "origin": "library",
+    "hash": "93da90378962",
+    "from": "93da90378962"
+  },
+  "diff-review": {
+    "version": 1,
+    "origin": "library",
+    "hash": "df482f40f70b",
+    "from": "df482f40f70b"
+  },
+  "doc-review": {
+    "version": 1,
+    "origin": "library",
+    "hash": "c0118793c8f9",
+    "from": "c0118793c8f9"
+  },
+  "feature": {
+    "version": 1,
+    "origin": "library",
+    "hash": "2a7272a6f310",
+    "from": "2a7272a6f310"
+  },
+  "test-first": {
+    "version": 1,
+    "origin": "library",
+    "hash": "fbf72d4a2c17",
+    "from": "fbf72d4a2c17"
+  }
+}
