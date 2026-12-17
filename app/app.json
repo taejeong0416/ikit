@@ -26,7 +26,15 @@
       "expo-font",
       "expo-asset",
       "expo-media-library",
-      "react-native-webgpu"
+      "react-native-webgpu",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 28
+          }
+        }
+      ]
     ]
   }
 }
