@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "canvas": { "width": 1080, "height": 1920, "fps": [30, 1] },
+  "x-note": "앱이 모르는 최상위 필드",
+  "assets": [
+    {
+      "id": "placeholder-photo",
+      "kind": "image",
+      "uri": "file:///sample/placeholder.jpg",
+      "version": 1,
+      "license": "user",
+      "x-asset-note": "앱이 모르는 에셋 필드"
+    }
+  ],
+  "pages": [
+    {
+      "id": "page-1",
+      "duration": 5000000,
+      "tracks": [
+        {
+          "id": "track-photo",
+          "kind": "video",
+          "clips": [
+            {
+              "id": "clip-photo1",
+              "assetId": "placeholder-photo",
+              "start": 0,
+              "duration": 5000000,
+              "trimStart": 0,
+              "transform": { "x": 0, "y": 0, "scale": 1, "rotation": 0, "opacity": 1 },
+              "slot": { "id": "photo1", "accepts": ["image"], "fit": "cover" },
+              "locks": { "removable": false, "movable": false, "contentEditable": true, "styleEditable": false }
+            }
+          ]
+        },
+        {
+          "id": "track-text",
+          "kind": "text",
+          "clips": [
+            {
+              "id": "clip-headline",
+              "start": 0,
+              "duration": 5000000,
+              "transform": { "x": 0, "y": -0.45, "scale": 1, "rotation": 0, "opacity": 1 },
+              "slot": { "id": "headline", "accepts": ["text"], "maxLength": 20, "x-slot-note": "앱이 모르는 슬롯 필드" },
+              "locks": { "removable": false, "movable": true, "contentEditable": true, "styleEditable": true },
+              "text": {
+                "content": "제목 문구",
+                "rangeUnit": "utf16",
+                "styles": [{ "range": [0, 5], "font": "Pretendard-Bold", "size": 88, "color": "#FFFFFF" }],
+                "x-text-note": "앱이 모르는 text 필드"
+              },
+              "x-clip-note": "앱이 모르는 클립 필드"
+            },
+            {
+              "id": "clip-body",
+              "start": 0,
+              "duration": 5000000,
+              "transform": { "x": 0, "y": 0.4, "scale": 1, "rotation": 0, "opacity": 1 },
+              "slot": { "id": "body", "accepts": ["text"], "maxLength": 60 },
+              "locks": { "removable": false, "movable": true, "contentEditable": true, "styleEditable": true },
+              "text": {
+                "content": "본문 문구",
+                "rangeUnit": "utf16",
+                "styles": [{ "range": [0, 5], "font": "Pretendard-Regular", "size": 48, "color": "#FFFFFF" }]
+              }
+            },
+            {
+              "id": "clip-ad",
+              "start": 0,
+              "duration": 5000000,
+              "transform": { "x": 0, "y": 0.85, "scale": 1, "rotation": 0, "opacity": 1 },
+              "locks": { "removable": false, "movable": false, "contentEditable": false, "styleEditable": false },
+              "text": {
+                "content": "#광고",
+                "rangeUnit": "utf16",
+                "styles": [{ "range": [0, 3], "font": "Pretendard-Bold", "size": 36, "color": "#FFFFFF" }]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

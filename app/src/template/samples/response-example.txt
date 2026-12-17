@@ -1,0 +1,11 @@
+아래와 같이 슬롯을 채웠습니다.
+```json
+{
+  "fills": [
+    { "slotId": "photo1", "assetUri": "file:///sample/lip-closeup.jpg" },
+    { "slotId": "headline", "text": "하루 종일 촉촉한 입술" },
+    { "slotId": "body", "text": "립밤 하나로 건조한 입술을 가볍게 채워 보세요" }
+  ]
+}
+```
+사진은 바르는 장면이 드러나는 클로즈업을 골랐습니다.
