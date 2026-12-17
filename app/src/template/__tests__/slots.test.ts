@@ -437,9 +437,10 @@ describe('validateFills', () => {
 
   test('중복 슬롯', () => {
     const f = goodFills();
-    f[2] = { slotId: 'headline', text: BODY };
+    f[2] = { slotId: 'headline', text: '촉촉한 하루' };
     const errors = run(f);
-    expect(errors.some((e) => e.includes('headline'))).toBe(true);
+    expect(errors.some((e) => e.includes('headline') && e.includes('두 번'))).toBe(true);
+    expect(errors.some((e) => e.includes('최대'))).toBe(false);
   });
 
   test('텍스트 슬롯에 넣은 assetUri', () => {

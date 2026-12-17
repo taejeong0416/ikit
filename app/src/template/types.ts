@@ -83,7 +83,7 @@ export interface Page {
 
 export interface Template {
   schemaVersion: number;
-  canvas: { width: number; height: number; fps: [number, number] };
+  canvas: { width: number; height: number; fps: [number, number]; [key: string]: unknown };
   assets: Asset[];
   pages: Page[];
   [key: string]: unknown;
