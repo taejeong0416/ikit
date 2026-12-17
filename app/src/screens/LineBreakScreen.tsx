@@ -88,7 +88,7 @@ export default function LineBreakScreen() {
   const canvasHeight = (p: typeof original) => Math.max(1, Math.ceil(p ? p.getHeight() : 0));
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={styles.safe} edges={['bottom', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <TextInput
           style={styles.input}
