@@ -1,1 +1,8 @@
 output/
+
+# stagegate 엔진 복사본과 상태 파일. 엔진은 플러그인 setup update로 다시 받는다
+/.gate/gatekit/
+/.gate/library/
+/.gate/gate.py
+/.gate/GATE.md
+/.gate/state.json
