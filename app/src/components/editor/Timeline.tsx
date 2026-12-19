@@ -240,7 +240,7 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     backgroundColor: colors.raised,
   },
-  adBlock: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  adBlock: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: space.sm },
   blockText: { color: colors.text, fontFamily: fonts.regular, fontSize: fontSize.body },
   emptyText: { color: colors.sub },
   selected: { borderColor: colors.text },

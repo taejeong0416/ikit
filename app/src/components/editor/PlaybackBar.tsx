@@ -40,7 +40,7 @@ export default function PlaybackBar({
         accessibilityLabel={playing ? '일시정지' : '재생'}
         accessibilityState={{ disabled: !canPlay }}
       >
-        {playing ? <Pause size={28} color={colors.text} /> : <Play size={28} color={colors.text} />}
+        {playing ? <Pause size={24} color={colors.text} fill={colors.text} /> : <Play size={24} color={colors.text} fill={colors.text} />}
       </Pressable>
       <View style={[styles.side, styles.right]}>
         <Pressable

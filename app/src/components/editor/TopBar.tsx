@@ -3,6 +3,9 @@ import { EllipsisVertical } from 'lucide-react-native';
 
 import { colors, disabledOpacity, fonts, fontSize, hitArea, radius, size, space } from '../../theme';
 
+// 내보내기 버튼을 피해 이름을 가운데 두는 좌우 여백
+const NAME_SIDE = 112;
+
 type Props = {
   name: string;
   canExport: boolean;
@@ -25,13 +28,15 @@ export default function TopBar({ name, canExport, onMenu, onExport }: Props) {
         {name}
       </Text>
       <Pressable
-        style={[styles.export, !canExport && styles.disabled]}
+        style={[styles.exportHit, !canExport && styles.disabled]}
         onPress={onExport}
         disabled={!canExport}
         accessibilityRole="button"
         accessibilityState={{ disabled: !canExport }}
       >
-        <Text style={styles.exportText}>내보내기</Text>
+        <View style={styles.export}>
+          <Text style={styles.exportText}>내보내기</Text>
+        </View>
       </Pressable>
     </View>
   );
@@ -42,19 +47,23 @@ const styles = StyleSheet.create({
     height: size.topBar,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.sm,
+    justifyContent: 'space-between',
     paddingHorizontal: space.sm,
   },
   menu: hitArea,
   name: {
-    flex: 1,
+    position: 'absolute',
+    left: NAME_SIDE,
+    right: NAME_SIDE,
     textAlign: 'center',
     color: colors.text,
     fontFamily: fonts.semibold,
     fontSize: fontSize.large,
   },
+  exportHit: { ...hitArea, paddingHorizontal: space.sm },
   export: {
-    ...hitArea,
+    height: 36,
+    justifyContent: 'center',
     paddingHorizontal: space.lg,
     borderRadius: radius.md,
     backgroundColor: colors.accent,

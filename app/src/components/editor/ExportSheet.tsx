@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { exportPercent } from '../../editor/timeline';
 import { formatMB, formatSeconds, type ExportState } from '../../video/composition';
@@ -16,6 +17,7 @@ type Props = {
 const SHEET_OFFSET = 320;
 
 export default function ExportSheet({ state, saveText, onSave, onRetry, onClose }: Props) {
+  const insets = useSafeAreaInsets();
   const slide = useRef(new Animated.Value(SHEET_OFFSET)).current;
   useEffect(() => {
     Animated.timing(slide, { toValue: 0, duration: 220, useNativeDriver: true }).start();
@@ -26,7 +28,7 @@ export default function ExportSheet({ state, saveText, onSave, onRetry, onClose 
 
   return (
     <View style={styles.root}>
-      <Animated.View style={[styles.sheet, { transform: [{ translateY: slide }] }]}>
+      <Animated.View style={[styles.sheet, { paddingBottom: space.xl + insets.bottom, transform: [{ translateY: slide }] }]}>
         {exporting && (
           <>
             <Text style={styles.title}>영상 내보내는 중</Text>

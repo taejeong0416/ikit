@@ -23,7 +23,7 @@ export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 } as const;
 
 export const radius = { sm: 8, md: 12 } as const;
 
-export const size = { hit: 48, topBar: 56, playbar: 48, toolRow: 56, optionRow: 48 } as const;
+export const size = { hit: 48, topBar: 52, playbar: 48, toolRow: 68 } as const;
 
 export const disabledOpacity = 0.4;
 

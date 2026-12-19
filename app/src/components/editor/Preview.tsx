@@ -104,7 +104,7 @@ export default function Preview({
   onComplete,
 }: Props) {
   const [area, setArea] = useState({ width: 0, height: 0 });
-  const height = Math.max(0, Math.floor(Math.min(area.height - 2 * space.sm, ((area.width - 2 * space.lg) * 16) / 9)));
+  const height = Math.max(0, Math.floor(Math.min(area.height - 2 * space.xs, ((area.width - 2 * space.lg) * 16) / 9)));
   const width = Math.floor((height * 9) / 16);
 
   return (
@@ -122,7 +122,7 @@ export default function Preview({
           onPress={onPress}
           accessibilityLabel="미리보기"
         >
-          {scene && <NativeImage source={scene} style={StyleSheet.absoluteFill} resizeMode="cover" />}
+          {scene && <NativeImage source={scene} style={{ position: 'absolute', width, height }} resizeMode="cover" />}
           <View style={StyleSheet.absoluteFill} pointerEvents="none">
             <ReelPlayer
               key={playerKey}

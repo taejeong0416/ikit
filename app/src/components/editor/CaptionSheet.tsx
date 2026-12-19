@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, fonts, fontSize, hitArea, radius, space } from '../../theme';
 
@@ -10,6 +11,8 @@ type Props = {
 };
 
 export default function CaptionSheet({ initialText, onDone, onClose }: Props) {
+  const insets = useSafeAreaInsets();
+  const closeRef = useRef(onClose);
   const rootRef = useRef<ComponentRef<typeof View>>(null);
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const textRef = useRef(initialText);
@@ -25,14 +28,16 @@ export default function CaptionSheet({ initialText, onDone, onClose }: Props) {
   }, []);
 
   useEffect(() => {
+    closeRef.current = onClose;
+  });
+
+  useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', (e) => {
       keyboardTop.current = e.endCoordinates.screenY;
       place();
     });
-    const hide = Keyboard.addListener('keyboardDidHide', () => {
-      keyboardTop.current = null;
-      place();
-    });
+    // 키보드가 열려 있을 때의 시스템 뒤로 가기는 키보드만 닫고 앱에 오지 않는다
+    const hide = Keyboard.addListener('keyboardDidHide', () => closeRef.current());
     const timer = setTimeout(() => inputRef.current?.setSelection(initialText.length, initialText.length), 100);
     return () => {
       show.remove();
@@ -43,7 +48,7 @@ export default function CaptionSheet({ initialText, onDone, onClose }: Props) {
 
   return (
     <View ref={rootRef} style={styles.root} onLayout={place}>
-      <View style={[styles.sheet, { bottom }]}>
+      <View style={[styles.sheet, { bottom, paddingBottom: space.lg + (bottom === 0 ? insets.bottom : 0) }]}>
         <View style={styles.header}>
           <Pressable style={styles.close} onPress={onClose} accessibilityRole="button">
             <Text style={styles.closeText}>닫기</Text>
