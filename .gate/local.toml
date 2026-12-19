@@ -3,7 +3,7 @@
 
 [answers]
 work = "service"
-solo = "no"
+solo = "yes"
 run = "local"
 ships = "no"
 tests = "yes"
