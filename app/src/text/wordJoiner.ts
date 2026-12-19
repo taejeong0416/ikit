@@ -17,26 +17,9 @@ const JAMO_TRAILING_RANGES: Range[] = [
   [0xd7b0, 0xd7ff],
 ];
 
-// 결합 문자(범주 M)
-const COMBINING_MARK_RANGES: Range[] = [
-  [0x0300, 0x036f],
-  [0x0483, 0x0489],
-  [0x0591, 0x05bd],
-  [0x064b, 0x065f],
-  [0x0900, 0x0903],
-  [0x093a, 0x094f],
-  [0x0e31, 0x0e31],
-  [0x0e34, 0x0e3a],
-  [0x0e47, 0x0e4e],
-  [0x1ab0, 0x1aff],
-  [0x1dc0, 0x1dff],
-  [0x20d0, 0x20ff],
-  [0x302a, 0x302f],
-  [0x3099, 0x309a],
-  [0xfe20, 0xfe2f],
-];
+// 결합 문자와 이체 선택자
+const COMBINING_MARK = /^\p{M}$/u;
 
-const VARIATION_SELECTOR: Range = [0xfe00, 0xfe0f];
 const SKIN_TONE: Range = [0x1f3fb, 0x1f3ff];
 const REGIONAL_INDICATOR: Range = [0x1f1e6, 0x1f1ff];
 const TAG: Range = [0xe0020, 0xe007f];
@@ -46,13 +29,12 @@ const inRanges = (cp: number, ranges: Range[]) => ranges.some((r) => inRange(cp,
 
 const isWhitespace = (ch: string) => /\s/.test(ch);
 
-const attachesToPrevious = (cp: number) =>
+const attachesToPrevious = (ch: string, cp: number) =>
   cp === ZWJ ||
-  inRange(cp, VARIATION_SELECTOR) ||
   inRange(cp, SKIN_TONE) ||
   inRange(cp, TAG) ||
   inRanges(cp, JAMO_TRAILING_RANGES) ||
-  inRanges(cp, COMBINING_MARK_RANGES);
+  COMBINING_MARK.test(ch);
 
 function joinWord(chars: string[]): string {
   if (!chars.some((ch) => inRanges(ch.codePointAt(0)!, HANGUL_RANGES))) {
@@ -71,7 +53,7 @@ function joinWord(chars: string[]): string {
       prev === 0x2060 ||
       ch === WORD_JOINER ||
       secondFlagHalf ||
-      attachesToPrevious(cp);
+      attachesToPrevious(ch, cp);
     if (!skip) out += WORD_JOINER;
     out += ch;
     regionalRun = isRegional ? regionalRun + 1 : 0;

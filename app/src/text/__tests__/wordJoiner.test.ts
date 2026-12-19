@@ -62,6 +62,14 @@ describe('toDisplayText', () => {
     expect(toDisplayText(`가${england}`)).toBe(`가${WJ}${england}`);
   });
 
+  test('범주 M에 드는 문자마다 앞에 넣지 않고, 들지 않는 U+093D 앞에는 넣는다', () => {
+    const marks = ['\u0670', '\u06D6', '\u0951', '\u0981', '\uFE00', '\u{E0100}', '\u{1D165}'];
+    for (const mark of marks) {
+      expect(toDisplayText(`가${mark}나`)).toBe(`가${mark}${WJ}나`);
+    }
+    expect(toDisplayText('가\u093D')).toBe(`가${WJ}\u093D`);
+  });
+
   test('시험 문장 A의 표시용 문자열에는 U+2060이 35개 있다', () => {
     expect(countWordJoiners(SAMPLE_A)).toBe(0);
     expect(countWordJoiners(toDisplayText(SAMPLE_A))).toBe(35);
