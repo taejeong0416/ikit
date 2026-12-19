@@ -1,0 +1,21 @@
+# 이 프로젝트의 입력. [answers]는 부품을 고르는 고정 질문의 답이고, 나머지 표는 조립 결과를 덮어쓴다(예: [project] code).
+# 제안서와 gate adopt로만 바꾼다(.gate/GATE.md).
+
+[answers]
+work = "service"
+solo = "yes"
+run = "local"
+ships = "no"
+tests = "yes"
+failure_cost = "reversible"
+docs = "yes"
+
+
+[project]
+code = ["app/*"]
+tracked = ["app", "plans", "wiki", ".gate", ".githooks"]
+test = "npm --prefix app test"
+tests = ["app/**/__tests__/*", "app/**/*.test.*"]
+
+[review]
+docs = ["AGENTS.md", "wiki/결정-기록.md", "wiki/05-제품-설계.md", "wiki/09-모바일-편집기.md"]
