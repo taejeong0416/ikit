@@ -1,6 +1,5 @@
-import { toDisplayText } from '../text/wordJoiner';
 import { CANVAS_HEIGHT, CANVAS_WIDTH, CAPTION_WIDTH } from '../video/composition';
-import { clipIndexAtTime, type CaptionPosition, type CaptionStyle, type Project } from './project';
+import type { CaptionPosition } from './project';
 
 export const CAPTION_STROKE_WIDTH = 10;
 const CAPTION_MARGIN = 240;
@@ -29,23 +28,5 @@ export function captionFrame(position: CaptionPosition, paragraphHeight: number)
       width: CAPTION_WIDTH + 2 * CAPTION_PADDING,
       height: paragraphHeight + 2 * CAPTION_PADDING,
     },
-  };
-}
-
-export type CaptionView = {
-  clipId: string;
-  text: string;
-  style: CaptionStyle;
-  position: CaptionPosition;
-};
-
-export function captionAt(project: Project, time: number): CaptionView | null {
-  const clip = project.clips[clipIndexAtTime(project, time)];
-  if (!clip || clip.caption.text.trim() === '') return null;
-  return {
-    clipId: clip.id,
-    text: toDisplayText(clip.caption.text),
-    style: clip.caption.style,
-    position: clip.caption.position,
   };
 }

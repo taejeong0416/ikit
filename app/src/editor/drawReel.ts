@@ -27,11 +27,13 @@ import {
   CAPTION_STROKE_WIDTH,
   captionFrame,
 } from './caption';
-import type { CaptionPosition, CaptionStyle, Project } from './project';
+import { captionRanges, type CaptionPosition, type CaptionStyle, type Project } from './project';
 
 export const CAPTION_FONT_FAMILY = 'PretendardSemiBold';
 
 type CaptionText = {
+  start: number;
+  end: number;
   fill: SkParagraph;
   stroke: SkParagraph | null;
   height: number;
@@ -40,8 +42,8 @@ type CaptionText = {
 };
 
 export type ReelTexts = {
-  captions: Record<string, CaptionText>;
-  ad: { paragraph: SkParagraph; width: number; height: number };
+  captions: CaptionText[];
+  ad: { paragraph: SkParagraph; width: number; height: number } | null;
 };
 
 function makeParagraph(
@@ -69,10 +71,8 @@ export function buildReelTexts(project: Project, fontMgr: SkTypefaceFontProvider
   strokePaint.setStrokeWidth(CAPTION_STROKE_WIDTH);
   strokePaint.setStrokeJoin(StrokeJoin.Round);
 
-  const captions: Record<string, CaptionText> = {};
-  for (const clip of project.clips) {
-    const { text, style, position } = clip.caption;
-    if (text.trim() === '') continue;
+  const captions = captionRanges(project).map(({ id, start, end }): CaptionText => {
+    const { text, style, position } = project.captions.find((c) => c.id === id)!;
     const display = toDisplayText(text);
     const color = style === 'invert' ? 'black' : 'white';
     const fill = makeParagraph(display, CAPTION_FONT_SIZE, color, CAPTION_WIDTH, fontMgr, TextAlign.Center);
@@ -80,9 +80,10 @@ export function buildReelTexts(project: Project, fontMgr: SkTypefaceFontProvider
       style === 'outline'
         ? makeParagraph(display, CAPTION_FONT_SIZE, 'black', CAPTION_WIDTH, fontMgr, TextAlign.Center, strokePaint)
         : null;
-    captions[clip.id] = { fill, stroke, height: fill.getHeight(), style, position };
-  }
+    return { start, end, fill, stroke, height: fill.getHeight(), style, position };
+  });
 
+  if (project.brand === null) return { captions, ad: null };
   const ad = makeParagraph(AD_TEXT, AD_FONT_SIZE, 'white', CANVAS_WIDTH, fontMgr, TextAlign.Left);
   return {
     captions,
@@ -118,7 +119,7 @@ export function createReelDrawer(texts: ReelTexts): FrameDrawer {
       );
     }
 
-    const caption = texts.captions[id];
+    const caption = texts.captions.find((c) => currentTime >= c.start && currentTime < c.end);
     if (caption) {
       const layout = captionFrame(caption.position, caption.height);
       if (caption.style === 'box') canvas.drawRect(layout.box, darkBox);
@@ -128,16 +129,18 @@ export function createReelDrawer(texts: ReelTexts): FrameDrawer {
     }
 
     const ad = texts.ad;
-    canvas.drawRect(
-      {
-        x: AD_POSITION.x,
-        y: AD_POSITION.y,
-        width: ad.width + 2 * AD_PADDING,
-        height: ad.height + 2 * AD_PADDING,
-      },
-      adBox,
-    );
-    ad.paragraph.paint(canvas, AD_POSITION.x + AD_PADDING, AD_POSITION.y + AD_PADDING);
+    if (ad) {
+      canvas.drawRect(
+        {
+          x: AD_POSITION.x,
+          y: AD_POSITION.y,
+          width: ad.width + 2 * AD_PADDING,
+          height: ad.height + 2 * AD_PADDING,
+        },
+        adBox,
+      );
+      ad.paragraph.paint(canvas, AD_POSITION.x + AD_PADDING, AD_POSITION.y + AD_PADDING);
+    }
 
     canvas.restore();
   };

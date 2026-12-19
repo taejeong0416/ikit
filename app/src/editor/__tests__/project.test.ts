@@ -1,219 +1,177 @@
-import { CAPTIONS } from '../../video/composition';
 import {
-  clampTime,
-  clipFile,
-  clipIndexAtTime,
+  addCaption,
+  addMedia,
+  applyLookToAll,
+  canSplit,
+  captionRanges,
   clipRanges,
-  createSampleProject,
-  createTestProject,
+  clipsKey,
+  createProject,
+  deleteCaption,
   deleteClip,
-  loadView,
+  editCaption,
   moveClip,
-  saveMessage,
-  setCaption,
-  timeAfterDelete,
-  timeAfterMove,
+  sceneAt,
+  splitClip,
   timeForSelection,
-  toolsFor,
+  toggleMute,
+  totalDuration,
+  trimCaption,
+  trimClip,
+  type Media,
   type Project,
 } from '../project';
 
-const clip = (id: string) => ({
+const media = (id: string, duration: number): Media => ({
   id,
-  sourceId: 'sample-1',
-  title: id,
-  duration: 5,
-  caption: { text: `${id} 자막`, style: 'box' as const, position: 'bottom' as const },
+  file: `${id}.mp4`,
+  duration,
+  thumbs: Array.from({ length: duration }, (_, i) => `${id}-${i}.jpg`),
+  thumbEvery: 1,
 });
-const project = (...ids: string[]): Project => ({ id: 'p', name: '시험', clips: ids.map(clip) });
-const ids = (p: Project) => p.clips.map((c) => c.id);
 
-describe('프로젝트 만들기', () => {
-  test('예시 프로젝트', () => {
-    const p = createSampleProject();
-    expect(p.name).toBe('촉촉 립밤 릴스');
-    expect(p.clips.map((c) => c.duration)).toEqual([5, 5, 5]);
-    expect(p.clips.map((c) => c.caption)).toEqual(
-      [
-        '오늘은 새로 나온 립밤을 써 봤어요',
-        '한 번만 발라도 하루 종일 촉촉해요',
-        '가방에 쏙 넣고 다니기 좋아요',
-      ].map((text) => ({ text, style: 'box', position: 'bottom' })),
-    );
-    expect(p.clips.map(clipFile)).toEqual([
-      'video/sample/clip1.mp4',
-      'video/sample/clip2.mp4',
-      'video/sample/clip3.mp4',
+// 4초, 6초 영상
+const base = createProject('r', [media('a', 4), media('b', 6)], '라운드랩');
+const [a, b] = base.clips.map((c) => c.id);
+
+const withCaption = (project: Project, time: number, text = '자막') => {
+  const added = addCaption(project, time, text);
+  return { project: added.project, id: added.id! };
+};
+
+test('새 릴스는 영상 전체를 순서대로 담는다', () => {
+  expect(base.name).toBe('라운드랩 릴스');
+  expect(clipRanges(base).map(({ start, end }) => [start, end])).toEqual([
+    [0, 4],
+    [4, 10],
+  ]);
+  expect(createProject('r', [media('a', 4)], null, new Date(2026, 11, 20)).name).toBe('12월 20일 릴스');
+});
+
+describe('클립', () => {
+  test('나누면 전체 길이는 그대로이고 둘이 이어진다', () => {
+    const split = splitClip(base, 6);
+    expect(split.clips.map(({ mediaId, start, end }) => [mediaId, start, end])).toEqual([
+      ['a', 0, 4],
+      ['b', 0, 2],
+      ['b', 2, 6],
+    ]);
+    expect(totalDuration(split)).toBe(10);
+  });
+
+  test('0.5초보다 짧은 조각이 생기는 자리에서는 나누지 않는다', () => {
+    expect(canSplit(base, 4.3)).toBe(false);
+    expect(splitClip(base, 9.8)).toBe(base);
+    expect(canSplit(base, 5)).toBe(true);
+  });
+
+  test('앞뒤를 자르고 원본 길이까지 다시 늘린다', () => {
+    const cut = trimClip(trimClip(base, b, 'start', 1), b, 'end', -2);
+    expect(cut.clips[1]).toMatchObject({ start: 1, end: 4 });
+    expect(trimClip(trimClip(cut, b, 'start', -9), b, 'end', 9).clips[1]).toMatchObject({ start: 0, end: 6 });
+    expect(trimClip(base, b, 'start', 99).clips[1]).toMatchObject({ start: 5.5, end: 6 });
+    expect(trimClip(base, b, 'end', -99).clips[1]).toMatchObject({ start: 0, end: 0.5 });
+  });
+
+  test('순서를 바꾸고, 끝에서는 그대로 둔다', () => {
+    expect(moveClip(base, b, -1).clips.map((c) => c.id)).toEqual([b, a]);
+    expect(moveClip(base, a, -1)).toBe(base);
+    expect(moveClip(base, b, 1)).toBe(base);
+  });
+
+  test('지우면 그 클립의 자막도 지우고, 마지막 하나는 지우지 않는다', () => {
+    const { project } = withCaption(base, 5);
+    const left = deleteClip(project, b);
+    expect(left.clips.map((c) => c.id)).toEqual([a]);
+    expect(left.captions).toEqual([]);
+    expect(deleteClip(left, a)).toBe(left);
+  });
+
+  test('영상은 재생선이 놓인 클립 뒤에 들어간다', () => {
+    const added = addMedia(base, [media('c', 3)], 1);
+    expect(added.project.clips.map((c) => c.mediaId)).toEqual(['a', 'c', 'b']);
+    expect(added.firstId).toBe(added.project.clips[1].id);
+    expect(addMedia(base, [media('c', 3)], 10).project.clips.map((c) => c.mediaId)).toEqual(['a', 'b', 'c']);
+  });
+
+  test('소리를 껐다 켠다', () => {
+    const muted = toggleMute(base, a);
+    expect(muted.clips.map((c) => c.muted)).toEqual([true, false]);
+    expect(toggleMute(muted, a)).toEqual(base);
+  });
+});
+
+describe('자막', () => {
+  const span = (project: Project) => captionRanges(project).map(({ start, end }) => [start, end]);
+
+  test('재생선 자리에 2초를 넣고 클립 끝을 넘지 않는다', () => {
+    expect(span(withCaption(base, 5).project)).toEqual([[5, 7]]);
+    expect(span(withCaption(base, 3).project)).toEqual([[3, 4]]);
+    expect(span(withCaption(base, 10).project)).toEqual([[9.5, 10]]);
+  });
+
+  test('빈 문구나 다른 자막과 겹치는 자리에는 넣지 않는다', () => {
+    const { project } = withCaption(base, 5);
+    expect(addCaption(base, 5, '  ').id).toBeNull();
+    expect(addCaption(project, 6, '겹침').id).toBeNull();
+    expect(span(withCaption(project, 4).project)).toEqual([
+      [4, 5],
+      [5, 7],
     ]);
   });
 
-  test('시험 클립 프로젝트', () => {
-    const p = createTestProject();
-    expect(p.name).toBe('시험 클립');
-    expect(p.clips.map((c) => c.duration)).toEqual([5, 5, 5]);
-    expect(p.clips.map((c) => c.caption.text)).toEqual(CAPTIONS);
-    expect(p.clips.map(clipFile)).toEqual(['video/clip1.mp4', 'video/clip2.mp4', 'video/clip3.mp4']);
-    expect(p.id).not.toBe(createSampleProject().id);
-  });
-});
-
-describe('moveClip', () => {
-  test('가운데 클립을 앞뒤로 옮기고 자막이 따라간다', () => {
-    const p = project('a', 'b', 'c');
-    expect(ids(moveClip(p, 'b', -1))).toEqual(['b', 'a', 'c']);
-    const after = moveClip(p, 'b', 1);
-    expect(ids(after)).toEqual(['a', 'c', 'b']);
-    expect(after.clips.map((c) => c.caption.text)).toEqual(['a 자막', 'c 자막', 'b 자막']);
-  });
-
-  test('끝에서 더 옮기면 받은 프로젝트를 돌려준다', () => {
-    const p = project('a', 'b', 'c');
-    expect(moveClip(p, 'a', -1)).toBe(p);
-    expect(moveClip(p, 'c', 1)).toBe(p);
-  });
-
-  test('원래 프로젝트를 바꾸지 않는다', () => {
-    const p = project('a', 'b', 'c');
-    moveClip(p, 'b', 1);
-    expect(p).toEqual(project('a', 'b', 'c'));
-  });
-});
-
-describe('deleteClip', () => {
-  test('클립과 자막을 지우고 시작 시각을 당긴다', () => {
-    const p = project('a', 'b', 'c');
-    const after = deleteClip(p, 'a');
-    expect(after.clips.map((c) => c.caption.text)).toEqual(['b 자막', 'c 자막']);
-    expect(clipRanges(after)).toEqual([
-      { id: 'b', start: 0, duration: 5 },
-      { id: 'c', start: 5, duration: 5 },
+  test('클립을 옮기고 자르고 나눠도 같은 장면에 남는다', () => {
+    const { project } = withCaption(base, 5);
+    expect(span(moveClip(project, b, -1))).toEqual([[1, 3]]);
+    expect(span(trimClip(project, b, 'start', 2))).toEqual([[4, 5]]);
+    expect(span(trimClip(project, b, 'start', 4))).toEqual([]);
+    expect(span(splitClip(project, 6))).toEqual([
+      [5, 6],
+      [6, 7],
     ]);
-    expect(p).toEqual(project('a', 'b', 'c'));
+    expect(new Set(splitClip(project, 6).captions.map((c) => c.id)).size).toBe(2);
   });
 
-  test('하나 남은 클립은 지우지 않는다', () => {
-    const p = project('a');
-    expect(deleteClip(p, 'a')).toBe(p);
+  test('구간을 바꿔도 옆 자막이나 클립 밖으로 나가지 않는다', () => {
+    const first = withCaption(base, 5);
+    const { project } = withCaption(first.project, 8);
+    expect(span(trimCaption(project, first.id, 'end', 9))[0]).toEqual([5, 8]);
+    expect(span(trimCaption(project, first.id, 'start', -9))[0]).toEqual([4, 7]);
+    expect(span(trimCaption(project, first.id, 'end', -9))[0]).toEqual([5, 5.5]);
+  });
+
+  test('모두 적용은 스타일과 위치만 맞춘다', () => {
+    const first = withCaption(base, 1, '하나');
+    const second = withCaption(first.project, 5, '둘');
+    const styled = editCaption(second.project, second.id, { style: 'invert', position: 'top' });
+    expect(applyLookToAll(styled, second.id).captions).toMatchObject([
+      { text: '하나', style: 'invert', position: 'top' },
+      { text: '둘', style: 'invert', position: 'top' },
+    ]);
+    expect(withCaption(styled, 8).project.captions[2]).toMatchObject({ style: 'invert', position: 'top' });
+  });
+
+  test('문구를 비우거나 삭제하면 사라진다', () => {
+    const { project, id } = withCaption(base, 5);
+    expect(editCaption(project, id, { text: ' 새 문구 ' }).captions[0].text).toBe('새 문구');
+    expect(editCaption(project, id, { text: ' ' }).captions).toEqual([]);
+    expect(deleteCaption(project, id).captions).toEqual([]);
   });
 });
 
-describe('setCaption', () => {
-  test('지정한 클립의 값만 바꾸고 문구의 앞뒤 공백을 뺀다', () => {
-    const p = project('a', 'b');
-    const after = setCaption(p, 'b', { text: '  새 문구 ', style: 'outline', position: 'top' });
-    expect(after.clips[1].caption).toEqual({ text: '새 문구', style: 'outline', position: 'top' });
-    expect(after.clips[0]).toBe(p.clips[0]);
-    expect(p).toEqual(project('a', 'b'));
-  });
-
-  test('준 값만 바꾼다', () => {
-    const after = setCaption(project('a'), 'a', { style: 'invert' });
-    expect(after.clips[0].caption).toEqual({ text: 'a 자막', style: 'invert', position: 'bottom' });
-  });
-
-  test('바뀐 것이 없으면 받은 프로젝트를 돌려준다', () => {
-    const p = project('a');
-    expect(setCaption(p, 'a', { text: ' a 자막 ' })).toBe(p);
-  });
+test('그 시각의 장면 이미지를 고른다', () => {
+  expect(sceneAt(base, 0)).toBe('a-0.jpg');
+  expect(sceneAt(trimClip(base, b, 'start', 2), 4.5)).toBe('b-2.jpg');
+  expect(sceneAt(base, 10)).toBe('b-5.jpg');
 });
 
-describe('시각', () => {
-  const p = project('a', 'b', 'c');
-
-  test('clipRanges', () => {
-    expect(clipRanges(p)).toEqual([
-      { id: 'a', start: 0, duration: 5 },
-      { id: 'b', start: 5, duration: 5 },
-      { id: 'c', start: 10, duration: 5 },
-    ]);
-  });
-
-  test.each([
-    [0, 0],
-    [4.999, 0],
-    [5, 1],
-    [15, 2],
-  ])('clipIndexAtTime %p초는 %p', (time, index) => {
-    expect(clipIndexAtTime(p, time)).toBe(index);
-  });
-
-  test('timeAfterMove는 옮긴 클립의 시작을 돌려준다', () => {
-    expect(timeAfterMove(moveClip(p, 'a', 1), 'a')).toBe(5);
-  });
-
-  test.each([
-    ['a', 0, 0],
-    ['b', 1, 5],
-    ['c', 2, 5],
-  ])('timeAfterDelete는 %s를 지운 뒤 그 자리 클립의 시작을 돌려준다', (id, index, time) => {
-    expect(timeAfterDelete(deleteClip(p, id), index)).toBe(time);
-  });
-
-  test('timeForSelection은 블록 안이면 그대로, 밖이면 시작을 돌려준다', () => {
-    const middle = { start: 5, duration: 5 };
-    expect(timeForSelection(middle, 7, 15)).toBe(7);
-    expect(timeForSelection(middle, 2, 15)).toBe(5);
-    expect(timeForSelection(middle, 10, 15)).toBe(5);
-    expect(timeForSelection({ start: 10, duration: 5 }, 15, 15)).toBe(15);
-  });
-
-  test('clampTime', () => {
-    expect(clampTime(15, 10)).toBe(10);
-    expect(clampTime(3, 10)).toBe(3);
-    expect(clampTime(-1, 10)).toBe(0);
-  });
+test('선택한 블록 안이면 재생선을 그대로 둔다', () => {
+  const block = { id: b, start: 4, end: 10 };
+  expect(timeForSelection(block, 7)).toBe(7);
+  expect(timeForSelection(block, 2)).toBe(4);
 });
 
-describe('toolsFor', () => {
-  const p = project('a', 'b', 'c');
-  const tools = (p2: Project, selection: Parameters<typeof toolsFor>[1]) =>
-    toolsFor(p2, selection).map((t) => [t.label, t.enabled]);
-
-  test('선택 없음, 자막, 광고 표시', () => {
-    expect(tools(p, null)).toEqual([
-      ['자막', true],
-      ['클립', true],
-    ]);
-    expect(tools(p, { type: 'caption', clipId: 'b' })).toEqual([
-      ['문구', true],
-      ['스타일', true],
-      ['위치', true],
-    ]);
-    expect(tools(p, { type: 'ad' })).toEqual([]);
-  });
-
-  test.each([
-    ['a', false, true],
-    ['b', true, true],
-    ['c', true, false],
-  ])('클립 %s', (clipId, forward, backward) => {
-    expect(tools(p, { type: 'clip', clipId })).toEqual([
-      ['앞으로', forward],
-      ['뒤로', backward],
-      ['삭제', true],
-    ]);
-  });
-
-  test('하나 남은 클립은 옮기거나 지울 수 없다', () => {
-    expect(tools(project('a'), { type: 'clip', clipId: 'a' })).toEqual([
-      ['앞으로', false],
-      ['뒤로', false],
-      ['삭제', false],
-    ]);
-  });
-});
-
-test('loadView', () => {
-  expect(loadView('loading')).toEqual({ message: '영상 불러오는 중', retry: false, interactive: false });
-  expect(loadView('failed')).toEqual({
-    message: '영상을 불러오지 못했어요',
-    retry: true,
-    interactive: false,
-  });
-  expect(loadView('ready')).toEqual({ message: null, retry: false, interactive: true });
-});
-
-test('saveMessage', () => {
-  expect(saveMessage({ ok: true })).toBe('갤러리에 저장했어요');
-  expect(saveMessage({ ok: false, reason: '권한 거부' })).toBe('갤러리에 저장하지 못했어요: 권한 거부');
+test('clipsKey는 자막만 바뀌면 같고 클립이 바뀌면 다르다', () => {
+  expect(clipsKey(withCaption(base, 5).project)).toBe(clipsKey(base));
+  expect(clipsKey(toggleMute(base, a))).not.toBe(clipsKey(base));
 });

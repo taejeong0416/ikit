@@ -1,4 +1,4 @@
-import { exportPercent, formatTime, offsetToTime, PX_PER_SECOND, timeToOffset } from '../timeline';
+import { exportPercent, formatTime, formatWhen, offsetToTime, PX_PER_SECOND, timeToOffset } from '../timeline';
 
 test('타임라인 배율', () => {
   expect(PX_PER_SECOND).toBe(60);
@@ -23,4 +23,14 @@ test.each([
   [450, 450, 100],
 ])('exportPercent %p/%p은 %p', (completed, total, percent) => {
   expect(exportPercent(completed, total)).toBe(percent);
+});
+
+test.each([
+  [20 * 1000, '방금'],
+  [5 * 60 * 1000, '5분 전'],
+  [3 * 60 * 60 * 1000, '3시간 전'],
+  [5 * 24 * 60 * 60 * 1000, '12월 15일'],
+])('formatWhen은 %p밀리초 전을 %p로 적는다', (ago, text) => {
+  const now = new Date(2026, 11, 20, 12).getTime();
+  expect(formatWhen(now - ago, now)).toBe(text);
 });

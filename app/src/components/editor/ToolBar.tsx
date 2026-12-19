@@ -7,37 +7,35 @@ import {
   ArrowLeft,
   ArrowRight,
   Captions,
+  CheckCheck,
   ChevronLeft,
   Film,
   MoveVertical,
   Pencil,
+  SplitSquareHorizontal,
   Trash2,
   Type,
+  Volume2,
+  VolumeX,
   type LucideIcon,
 } from 'lucide-react-native';
 
-import {
-  toolsFor,
-  type CaptionPosition,
-  type CaptionStyle,
-  type Project,
-  type Selection,
-  type ToolKey,
-} from '../../editor/project';
+import type { Caption, CaptionPosition, CaptionStyle, Project, Selection } from '../../editor/project';
 import { colors, disabledOpacity, fonts, fontSize, hitArea, radius, size, space } from '../../theme';
 
 const ICON_SIZE = 24;
 
-const TOOL_ICONS: Record<ToolKey, LucideIcon> = {
-  caption: Captions,
-  clip: Film,
-  forward: ArrowLeft,
-  backward: ArrowRight,
-  delete: Trash2,
-  text: Pencil,
-  style: Type,
-  position: MoveVertical,
-};
+export type ToolKey =
+  | 'split'
+  | 'addCaption'
+  | 'addVideo'
+  | 'mute'
+  | 'forward'
+  | 'backward'
+  | 'delete'
+  | 'text'
+  | 'applyAll';
+
 const STYLES: { value: CaptionStyle; label: string }[] = [
   { value: 'box', label: '상자' },
   { value: 'outline', label: '외곽선' },
@@ -76,19 +74,20 @@ function Item({ label, selected = false, disabled = false, onPress, children }: 
 type Props = {
   project: Project;
   selection: Selection;
-  enabled: boolean;
+  canSplit: boolean;
   onTool: (key: ToolKey) => void;
-  onStyle: (style: CaptionStyle) => void;
-  onPosition: (position: CaptionPosition) => void;
+  onLook: (patch: Partial<Pick<Caption, 'style' | 'position'>>) => void;
 };
 
 // 선택이 바뀌면 key로 다시 마운트해 열린 고르기 줄을 닫는다
-export default function ToolBar({ project, selection, enabled, onTool, onStyle, onPosition }: Props) {
+export default function ToolBar({ project, selection, canSplit, onTool, onLook }: Props) {
   const [panel, setPanel] = useState<'style' | 'position' | null>(null);
-  const caption =
-    selection?.type === 'caption'
-      ? project.clips.find((clip) => clip.id === selection.clipId)?.caption
-      : undefined;
+
+  const tool = (key: ToolKey, label: string, Icon: LucideIcon, disabled = false) => (
+    <Item key={key} label={label} disabled={disabled} onPress={() => onTool(key)}>
+      <Icon size={ICON_SIZE} color={colors.text} />
+    </Item>
+  );
 
   if (selection?.type === 'ad') {
     return (
@@ -98,14 +97,13 @@ export default function ToolBar({ project, selection, enabled, onTool, onStyle, 
     );
   }
 
+  const caption = selection?.type === 'caption' ? project.captions.find((c) => c.id === selection.id) : undefined;
   if (caption && panel) {
     return (
       <View style={styles.row}>
         <Pressable
-          style={[hitArea, !enabled && styles.disabled]}
+          style={hitArea}
           onPress={() => setPanel(null)}
-          disabled={!enabled}
-          accessibilityState={{ disabled: !enabled }}
           accessibilityRole="button"
           accessibilityLabel="자막 도구로 돌아가기"
         >
@@ -113,13 +111,7 @@ export default function ToolBar({ project, selection, enabled, onTool, onStyle, 
         </Pressable>
         {panel === 'style'
           ? STYLES.map(({ value, label }) => (
-              <Item
-                key={value}
-                label={label}
-                selected={caption.style === value}
-                disabled={!enabled}
-                onPress={() => onStyle(value)}
-              >
+              <Item key={value} label={label} selected={caption.style === value} onPress={() => onLook({ style: value })}>
                 <Text style={[styles.sample, SAMPLE_STYLES[value]]}>가나</Text>
               </Item>
             ))
@@ -128,33 +120,49 @@ export default function ToolBar({ project, selection, enabled, onTool, onStyle, 
                 key={value}
                 label={label}
                 selected={caption.position === value}
-                disabled={!enabled}
-                onPress={() => onPosition(value)}
+                onPress={() => onLook({ position: value })}
               >
                 <Icon size={ICON_SIZE} color={colors.text} />
               </Item>
             ))}
-        <View style={styles.balance} />
+        {panel === 'style' && tool('applyAll', '모두 적용', CheckCheck, project.captions.length < 2)}
+      </View>
+    );
+  }
+  if (caption) {
+    return (
+      <View style={styles.row}>
+        {tool('text', '문구', Pencil)}
+        <Item label="스타일" onPress={() => setPanel('style')}>
+          <Type size={ICON_SIZE} color={colors.text} />
+        </Item>
+        <Item label="위치" onPress={() => setPanel('position')}>
+          <MoveVertical size={ICON_SIZE} color={colors.text} />
+        </Item>
+        {tool('delete', '삭제', Trash2)}
+      </View>
+    );
+  }
+
+  const index = selection?.type === 'clip' ? project.clips.findIndex((c) => c.id === selection.id) : -1;
+  if (index >= 0) {
+    const { muted } = project.clips[index];
+    return (
+      <View style={styles.row}>
+        {tool('split', '나누기', SplitSquareHorizontal, !canSplit)}
+        {tool('mute', muted ? '소리 켜기' : '소리 끄기', muted ? Volume2 : VolumeX)}
+        {tool('forward', '앞으로', ArrowLeft, index === 0)}
+        {tool('backward', '뒤로', ArrowRight, index === project.clips.length - 1)}
+        {tool('delete', '삭제', Trash2, project.clips.length === 1)}
       </View>
     );
   }
 
   return (
     <View style={styles.row}>
-      {toolsFor(project, selection).map((tool) => {
-        const Icon = TOOL_ICONS[tool.key];
-        const { key } = tool;
-        return (
-          <Item
-            key={key}
-            label={tool.label}
-            disabled={!enabled || !tool.enabled}
-            onPress={() => (key === 'style' || key === 'position' ? setPanel(key) : onTool(key))}
-          >
-            <Icon size={ICON_SIZE} color={colors.text} />
-          </Item>
-        );
-      })}
+      {tool('split', '나누기', SplitSquareHorizontal, !canSplit)}
+      {tool('addCaption', '자막 추가', Captions)}
+      {tool('addVideo', '영상 추가', Film)}
     </View>
   );
 }
@@ -169,7 +177,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg,
   },
   item: {
-    width: 76,
+    width: 66,
     height: 60,
     alignItems: 'center',
     justifyContent: 'center',
@@ -181,7 +189,6 @@ const styles = StyleSheet.create({
   selected: { borderColor: colors.text },
   disabled: { opacity: disabledOpacity },
   label: { color: colors.text, fontFamily: fonts.regular, fontSize: fontSize.small },
-  balance: { width: size.hit },
   sample: {
     height: ICON_SIZE,
     paddingHorizontal: space.xs,

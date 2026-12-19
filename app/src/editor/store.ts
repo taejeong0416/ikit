@@ -1,0 +1,71 @@
+import { Directory, File, Paths } from 'expo-file-system';
+
+import { sceneAt, totalDuration, type Project } from './project';
+
+type Saved = { version: 1; updatedAt: number; project: Project };
+export type ReelSummary = { id: string; name: string; duration: number; updatedAt: number; cover: string };
+
+const FILE_NAME = 'reel.json';
+const root = () => new Directory(Paths.document, 'reels');
+
+export const reelDir = (id: string) => new Directory(root(), id);
+export const reelFile = (id: string, name: string) => new File(reelDir(id), name);
+
+export const serialize = (project: Project, updatedAt: number) =>
+  JSON.stringify({ version: 1, updatedAt, project } satisfies Saved);
+
+export function parse(text: string): Saved | null {
+  try {
+    const saved = JSON.parse(text) as Saved;
+    return saved.version === 1 && saved.project.clips.length > 0 ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveReel(project: Project) {
+  // 쓰다가 꺼져도 앞 내용이 남도록 새 파일에 쓴 뒤 바꾼다
+  const next = reelFile(project.id, 'next.json');
+  next.create({ overwrite: true });
+  next.writeSync(serialize(project, Date.now()));
+  const current = reelFile(project.id, FILE_NAME);
+  if (current.exists) current.delete();
+  next.moveSync(current);
+}
+
+function read(id: string): Saved | null {
+  for (const name of [FILE_NAME, 'next.json']) {
+    const file = reelFile(id, name);
+    const saved = file.exists ? parse(file.textSync()) : null;
+    if (saved) return saved;
+  }
+  return null;
+}
+
+export const loadReel = (id: string) => read(id)?.project ?? null;
+
+export function listReels(): ReelSummary[] {
+  if (!root().exists) return [];
+  return root()
+    .list()
+    .flatMap((entry) => {
+      const saved = entry instanceof Directory ? read(entry.name) : null;
+      if (!saved) return [];
+      const { project, updatedAt } = saved;
+      return [
+        {
+          id: project.id,
+          name: project.name,
+          duration: totalDuration(project),
+          updatedAt,
+          cover: reelFile(project.id, sceneAt(project, 0)).uri,
+        },
+      ];
+    })
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+export function deleteReel(id: string) {
+  const dir = reelDir(id);
+  if (dir.exists) dir.delete();
+}

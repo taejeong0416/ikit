@@ -1,15 +1,14 @@
-import { useEffect, useState } from 'react';
-import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
-import { ChevronLeft } from 'lucide-react-native';
 
+import type { Project } from './src/editor/project';
+import { loadReel } from './src/editor/store';
 import EditorScreen from './src/screens/EditorScreen';
-import LineBreakScreen from './src/screens/LineBreakScreen';
-import { colors, fonts, fontSize, hitArea, space } from './src/theme';
-
-type Screen = 'editor' | 'linebreak';
+import HomeScreen from './src/screens/HomeScreen';
+import { colors, fonts } from './src/theme';
 
 export default function App() {
   const [fontsLoaded, fontError] = useFonts({
@@ -17,44 +16,20 @@ export default function App() {
     [fonts.semibold]: require('./assets/fonts/Pretendard-SemiBold.otf'),
     [fonts.bold]: require('./assets/fonts/Pretendard-Bold.otf'),
   });
-  const [screen, setScreen] = useState<Screen>('editor');
-
-  useEffect(() => {
-    if (screen !== 'linebreak') return;
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      setScreen('editor');
-      return true;
-    });
-    return () => subscription.remove();
-  }, [screen]);
+  const [reel, setReel] = useState<Project | null>(null);
 
   if (!fontsLoaded && !fontError) {
-    return <View style={styles.blank} />;
+    return <View style={styles.root} />;
   }
 
-  const editing = screen === 'editor';
   return (
     <SafeAreaProvider>
-      <StatusBar style={editing ? 'light' : 'dark'} />
-      <SafeAreaView style={[styles.root, !editing && styles.rootLight]} edges={['top']}>
-        <View style={[styles.fill, !editing && styles.hidden]}>
-          <EditorScreen visible={editing} onOpenLineBreak={() => setScreen('linebreak')} />
-        </View>
-        {!editing && (
-          <View style={styles.fill}>
-            <View style={styles.backRow}>
-              <Pressable
-                style={styles.back}
-                onPress={() => setScreen('editor')}
-                accessibilityRole="button"
-                accessibilityLabel="편집 화면으로 돌아가기"
-              >
-                <ChevronLeft size={24} color={colors.lightText} />
-              </Pressable>
-              <Text style={styles.backTitle}>줄바꿈 점검</Text>
-            </View>
-            <LineBreakScreen />
-          </View>
+      <StatusBar style="light" />
+      <SafeAreaView style={styles.root} edges={['top']}>
+        {reel ? (
+          <EditorScreen key={reel.id} initial={reel} onBack={() => setReel(null)} />
+        ) : (
+          <HomeScreen onOpen={(id) => setReel(loadReel(id))} />
         )}
       </SafeAreaView>
     </SafeAreaProvider>
@@ -62,18 +37,5 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  blank: { flex: 1, backgroundColor: colors.bg },
   root: { flex: 1, backgroundColor: colors.bg },
-  rootLight: { backgroundColor: colors.lightBg },
-  fill: { flex: 1 },
-  hidden: { display: 'none' },
-  backRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    paddingHorizontal: space.sm,
-    backgroundColor: colors.lightBg,
-  },
-  back: hitArea,
-  backTitle: { color: colors.lightText, fontFamily: fonts.semibold, fontSize: fontSize.large },
 });

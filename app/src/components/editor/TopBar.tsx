@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { EllipsisVertical } from 'lucide-react-native';
+import { ChevronLeft } from 'lucide-react-native';
 
 import { colors, disabledOpacity, fonts, fontSize, hitArea, radius, size, space } from '../../theme';
 
@@ -8,25 +8,28 @@ const NAME_SIDE = 112;
 
 type Props = {
   name: string;
+  brand: string | null;
   canExport: boolean;
-  onMenu: () => void;
+  onBack: () => void;
   onExport: () => void;
 };
 
-export default function TopBar({ name, canExport, onMenu, onExport }: Props) {
+export default function TopBar({ name, brand, canExport, onBack, onExport }: Props) {
   return (
     <View style={styles.bar}>
-      <Pressable
-        style={styles.menu}
-        onPress={onMenu}
-        accessibilityRole="button"
-        accessibilityLabel="점검 메뉴 열기"
-      >
-        <EllipsisVertical size={24} color={colors.text} />
+      <View style={styles.title}>
+        <Text style={styles.name} numberOfLines={1}>
+          {name}
+        </Text>
+        {brand !== null && (
+          <Text style={styles.brand} numberOfLines={1}>
+            {`${brand} 협찬`}
+          </Text>
+        )}
+      </View>
+      <Pressable style={hitArea} onPress={onBack} accessibilityRole="button" accessibilityLabel="홈으로 돌아가기">
+        <ChevronLeft size={28} color={colors.text} />
       </Pressable>
-      <Text style={styles.name} numberOfLines={1}>
-        {name}
-      </Text>
       <Pressable
         style={[styles.exportHit, !canExport && styles.disabled]}
         onPress={onExport}
@@ -50,16 +53,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: space.sm,
   },
-  menu: hitArea,
-  name: {
-    position: 'absolute',
-    left: NAME_SIDE,
-    right: NAME_SIDE,
-    textAlign: 'center',
-    color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: fontSize.large,
-  },
+  title: { position: 'absolute', left: NAME_SIDE, right: NAME_SIDE, alignItems: 'center' },
+  name: { color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.large },
+  brand: { color: colors.sub, fontFamily: fonts.regular, fontSize: fontSize.small },
   exportHit: { ...hitArea, paddingHorizontal: space.sm },
   export: {
     height: 36,

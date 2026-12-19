@@ -1,23 +1,39 @@
 import { useEffect, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Image, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { exportPercent } from '../../editor/timeline';
-import { formatMB, formatSeconds, type ExportState } from '../../video/composition';
-import { colors, disabledOpacity, fonts, fontSize, hitArea, radius, space } from '../../theme';
+import type { SaveState } from '../../editor/useReelExport';
+import { colors, fonts, fontSize, radius, space } from '../../theme';
+import type { ExportState } from '../../video/composition';
+import Button from '../Button';
 
 type Props = {
   state: ExportState;
-  saveText: string | null;
-  canSave: boolean;
+  saveState: SaveState;
+  cover: string;
+  sponsored: boolean;
   onSave: () => void;
+  onShare: () => void;
   onRetry: () => void;
   onClose: () => void;
 };
 
 const SHEET_OFFSET = 320;
+const SAVE_LABEL: Record<SaveState, string> = {
+  idle: '갤러리에 저장',
+  saving: '저장하는 중',
+  saved: '갤러리에 저장했어요',
+  denied: '갤러리에 저장',
+  failed: '갤러리에 저장',
+};
+const SAVE_ERROR: Partial<Record<SaveState, string>> = {
+  denied: '사진과 동영상 권한을 허용하면 저장할 수 있어요',
+  failed: '저장하지 못했어요. 저장 공간을 확인하고 다시 눌러 주세요',
+};
 
-export default function ExportSheet({ state, saveText, canSave, onSave, onRetry, onClose }: Props) {
+export default function ExportSheet(props: Props) {
+  const { state, saveState, cover, sponsored, onSave, onShare, onRetry, onClose } = props;
   const insets = useSafeAreaInsets();
   const slide = useRef(new Animated.Value(SHEET_OFFSET)).current;
   useEffect(() => {
@@ -29,10 +45,12 @@ export default function ExportSheet({ state, saveText, canSave, onSave, onRetry,
 
   return (
     <View style={styles.root}>
-      <Animated.View style={[styles.sheet, { paddingBottom: space.xl + insets.bottom, transform: [{ translateY: slide }] }]}>
+      <Animated.View
+        style={[styles.sheet, { paddingBottom: space.lg + insets.bottom, transform: [{ translateY: slide }] }]}
+      >
         {exporting && (
           <>
-            <Text style={styles.title}>영상 내보내는 중</Text>
+            <Text style={styles.title}>릴스를 만들고 있어요</Text>
             <View
               style={styles.track}
               accessibilityRole="progressbar"
@@ -46,39 +64,30 @@ export default function ExportSheet({ state, saveText, canSave, onSave, onRetry,
 
         {state.status === 'done' && (
           <>
-            <Text style={styles.title}>내보내기를 마쳤어요</Text>
-            <Text style={styles.info}>{`걸린 시간 ${formatSeconds(state.elapsedMs)}초`}</Text>
-            <Text style={styles.info}>{`파일 크기 ${formatMB(state.bytes)}MB`}</Text>
-            {saveText && <Text style={styles.info}>{saveText}</Text>}
-            <View style={styles.buttons}>
-              <Pressable style={styles.secondary} onPress={onClose} accessibilityRole="button">
-                <Text style={styles.secondaryText}>닫기</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.primary, !canSave && styles.disabled]}
-                onPress={onSave}
-                disabled={!canSave}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: !canSave }}
-              >
-                <Text style={styles.primaryText}>갤러리에 저장</Text>
-              </Pressable>
+            <View style={styles.result}>
+              <Image source={{ uri: cover }} style={styles.cover} resizeMethod="resize" />
+              <View style={styles.resultText}>
+                <Text style={styles.title}>릴스를 완성했어요</Text>
+                {sponsored && <Text style={styles.info}>#광고 표시가 처음부터 끝까지 들어갔어요</Text>}
+                {SAVE_ERROR[saveState] && <Text style={styles.info}>{SAVE_ERROR[saveState]}</Text>}
+              </View>
             </View>
+            <Button
+              label={SAVE_LABEL[saveState]}
+              disabled={saveState === 'saving' || saveState === 'saved'}
+              onPress={onSave}
+            />
+            <Button label="공유하기" kind="secondary" onPress={onShare} />
+            <Button label="편집으로 돌아가기" kind="text" onPress={onClose} />
           </>
         )}
 
         {state.status === 'failed' && (
           <>
-            <Text style={styles.title}>영상을 내보내지 못했어요</Text>
-            <Text style={styles.info}>{state.message}</Text>
-            <View style={styles.buttons}>
-              <Pressable style={styles.secondary} onPress={onClose} accessibilityRole="button">
-                <Text style={styles.secondaryText}>닫기</Text>
-              </Pressable>
-              <Pressable style={styles.primary} onPress={onRetry} accessibilityRole="button">
-                <Text style={styles.primaryText}>다시 시도</Text>
-              </Pressable>
-            </View>
+            <Text style={styles.title}>릴스를 만들지 못했어요</Text>
+            <Text style={styles.info}>편집한 내용은 그대로 있어요. 다시 시도해 주세요.</Text>
+            <Button label="다시 시도" onPress={onRetry} />
+            <Button label="편집으로 돌아가기" kind="text" onPress={onClose} />
           </>
         )}
       </Animated.View>
@@ -89,14 +98,15 @@ export default function ExportSheet({ state, saveText, canSave, onSave, onRetry,
 const styles = StyleSheet.create({
   root: { ...StyleSheet.absoluteFill, justifyContent: 'flex-end', backgroundColor: colors.overlay },
   sheet: {
-    gap: space.md,
-    padding: space.xl,
+    gap: space.sm,
+    padding: space.lg,
+    paddingTop: space.xl,
     borderTopLeftRadius: radius.md,
     borderTopRightRadius: radius.md,
     backgroundColor: colors.surface,
   },
   title: { color: colors.text, fontFamily: fonts.bold, fontSize: fontSize.title },
-  track: { height: 8, borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.raised },
+  track: { height: 8, marginTop: space.sm, borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.line },
   fill: { height: '100%', backgroundColor: colors.accent },
   percent: {
     color: colors.text,
@@ -104,24 +114,8 @@ const styles = StyleSheet.create({
     fontSize: fontSize.large,
     fontVariant: ['tabular-nums'],
   },
-  info: { color: colors.sub, fontFamily: fonts.regular, fontSize: fontSize.body },
-  buttons: { flexDirection: 'row', gap: space.sm, marginTop: space.sm },
-  primary: {
-    ...hitArea,
-    flex: 1,
-    paddingHorizontal: space.lg,
-    borderRadius: radius.md,
-    backgroundColor: colors.accent,
-  },
-  disabled: { opacity: disabledOpacity },
-  primaryText: { color: colors.onAccent, fontFamily: fonts.semibold, fontSize: fontSize.body },
-  secondary: {
-    ...hitArea,
-    flex: 1,
-    paddingHorizontal: space.lg,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  secondaryText: { color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.body },
+  result: { flexDirection: 'row', alignItems: 'center', gap: space.lg, marginBottom: space.md },
+  cover: { width: 81, height: 144, borderRadius: radius.sm, backgroundColor: colors.raised },
+  resultText: { flex: 1, gap: space.sm },
+  info: { color: colors.sub, fontFamily: fonts.regular, fontSize: fontSize.body, lineHeight: 22 },
 });

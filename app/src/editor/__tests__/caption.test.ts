@@ -1,14 +1,11 @@
-import { toDisplayText } from '../../text/wordJoiner';
 import {
   AD_BOX_OPACITY,
   AD_FONT_SIZE,
   AD_PADDING,
   AD_POSITION,
   AD_TEXT,
-  captionAt,
   captionFrame,
 } from '../caption';
-import { createSampleProject, setCaption } from '../project';
 
 describe('captionFrame', () => {
   test.each([
@@ -20,25 +17,6 @@ describe('captionFrame', () => {
       paragraph: { x: 60, y },
       box: { x: 36, y: y - 24, width: 1008, height: 188 },
     });
-  });
-});
-
-describe('captionAt', () => {
-  const p = createSampleProject();
-
-  test('그 시각 클립의 자막을 표시용 문구로 돌려준다', () => {
-    expect(captionAt(p, 6)).toEqual({
-      clipId: p.clips[1].id,
-      text: toDisplayText('한 번만 발라도 하루 종일 촉촉해요'),
-      style: 'box',
-      position: 'bottom',
-    });
-  });
-
-  test('빈 문구면 null이다', () => {
-    const empty = setCaption(p, p.clips[1].id, { text: '  ' });
-    expect(captionAt(empty, 6)).toBeNull();
-    expect(captionAt(empty, 4)).not.toBeNull();
   });
 });
 

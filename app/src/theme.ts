@@ -9,8 +9,6 @@ export const colors = {
   onAccent: '#FFFFFF',
   overlay: 'rgba(0, 0, 0, 0.6)',
   sample: '#6B6B6B',
-  lightBg: '#FFFFFF',
-  lightText: '#141414',
 } as const;
 
 export const fonts = {
@@ -19,14 +17,14 @@ export const fonts = {
   bold: 'Pretendard-Bold',
 } as const;
 
-export const fontSize = { small: 13, body: 15, large: 17, title: 20 } as const;
+export const fontSize = { small: 13, body: 15, large: 17, title: 20, display: 28 } as const;
 
 // 4의 배수
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 } as const;
 
 export const radius = { sm: 8, md: 12 } as const;
 
-export const size = { hit: 48, topBar: 52, playbar: 48, toolRow: 68 } as const;
+export const size = { hit: 48, topBar: 52, playbar: 48, toolRow: 68, cta: 52 } as const;
 
 export const disabledOpacity = 0.4;
 

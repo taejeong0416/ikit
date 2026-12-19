@@ -1,120 +1,123 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, StyleSheet } from 'react-native';
+import { Alert, BackHandler, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { FrameDrawer, VideoComposition } from '@azzapp/react-native-skia-video';
 
 import CaptionSheet from '../components/editor/CaptionSheet';
-import CheckMenu from '../components/editor/CheckMenu';
 import ExportSheet from '../components/editor/ExportSheet';
 import PlaybackBar from '../components/editor/PlaybackBar';
 import Preview, { type ReelPlayerController } from '../components/editor/Preview';
 import Timeline, { type TimelineHandle } from '../components/editor/Timeline';
-import ToolBar from '../components/editor/ToolBar';
+import ToolBar, { type ToolKey } from '../components/editor/ToolBar';
 import TopBar from '../components/editor/TopBar';
+import ImportOverlay from '../components/ImportOverlay';
 import { buildReelTexts, createReelDrawer } from '../editor/drawReel';
 import { applyEdit, createHistory, redo, undo, type History } from '../editor/history';
+import { importVideos, pickVideos } from '../editor/importMedia';
 import {
+  addCaption,
+  addMedia,
+  applyLookToAll,
+  canSplit,
+  captionRanges,
   clampTime,
-  clipFile,
-  clipIndexAtTime,
   clipRanges,
-  createSampleProject,
-  createTestProject,
+  clipsKey,
+  deleteCaption,
   deleteClip,
-  loadView,
+  editCaption,
   moveClip,
-  setCaption,
-  timeAfterDelete,
-  timeAfterMove,
+  sceneAt,
+  splitClip,
   timeForSelection,
+  toggleMute,
   totalDuration,
-  type CaptionPosition,
-  type CaptionStyle,
-  type LoadStatus,
+  trimCaption,
+  trimClip,
+  type Caption,
+  type Edge,
   type Project,
+  type Range,
   type Selection,
-  type ToolKey,
 } from '../editor/project';
-import { sampleClips } from '../editor/sampleClips';
-import { useReelAssets, type ReloadFail } from '../editor/useReelAssets';
+import { reelFile, saveReel } from '../editor/store';
+import { useCaptionFont } from '../editor/useCaptionFont';
 import { useReelExport } from '../editor/useReelExport';
 import { colors } from '../theme';
-import { buildComposition } from '../video/composition';
+import { buildComposition, toFilePath } from '../video/composition';
 
 const FRAME_SECONDS = 1 / 30;
-const THUMBS_PER_CLIP = 5;
+// 플레이어가 1ms 아래를 버려도 블록의 시작 경계를 넘도록 더하는 시간
+const SEEK_MARGIN = 0.002;
 
 const NO_DRAW: FrameDrawer = () => {
   'worklet';
 };
 
-type Props = {
-  onOpenLineBreak: () => void;
-  visible?: boolean;
-};
+const toComposition = (project: Project) =>
+  buildComposition(
+    project.clips.map((clip) => ({
+      ...clip,
+      path: toFilePath(reelFile(project.id, project.media.find((m) => m.id === clip.mediaId)!.file).uri),
+    })),
+  );
 
-export default function EditorScreen({ onOpenLineBreak, visible = true }: Props) {
-  const [base, setBase] = useState(createSampleProject);
-  const [history, setHistory] = useState<History<Project>>(() => createHistory(base));
+const startOf = (project: Project, clipId: string) => clipRanges(project).find((r) => r.id === clipId)?.start ?? 0;
+
+type Trim = { base: Project; draft: Project };
+
+export default function EditorScreen({ initial, onBack }: { initial: Project; onBack: () => void }) {
+  const [history, setHistory] = useState<History<Project>>(() => createHistory(initial));
   const [selection, setSelection] = useState<Selection>(null);
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [captionEditId, setCaptionEditId] = useState<string | null>(null);
+  const [trim, setTrim] = useState<Trim | null>(null);
+  // 새 자막은 id가 null이다
+  const [writing, setWriting] = useState<{ id: string | null; text: string } | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [importing, setImporting] = useState<{ current: number; total: number } | null>(null);
   const [readyFor, setReadyFor] = useState<VideoComposition | null>(null);
-  const [settledKey, setSettledKey] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [playerFailed, setPlayerFailed] = useState(false);
 
   const timeRef = useRef(0);
   const playingRef = useRef(false);
   const lastSeek = useRef(0);
   const readyForRef = useRef<VideoComposition | null>(null);
-  const playerFailPending = useRef(false);
-  const nextFail = useRef<ReloadFail>('asset');
   const playerRef = useRef<ReelPlayerController | null>(null);
   const redrawRef = useRef<(() => void) | null>(null);
   const timelineRef = useRef<TimelineHandle>(null);
+  const trimRef = useRef<Trim | null>(null);
 
   const project = history.present;
   const total = totalDuration(project);
-  const files = useMemo(() => base.clips.map(clipFile), [base]);
-  const assets = useReelAssets(base.id, files);
-  const { reload: reloadAssets, fail: failAssets } = assets;
+  const { fontMgr, failed: fontFailed } = useCaptionFont(attempt);
   const exporter = useReelExport();
+  const thumbUri = useCallback((name: string) => reelFile(initial.id, name).uri, [initial.id]);
 
-  // 클립 구성(순서)이 같으면 composition 객체를 그대로 두어 자막만 고칠 때 플레이어를 다시 만들지 않는다
-  const order = project.clips.map((clip) => clip.id).join('|');
-  const composition = useMemo(() => {
-    const paths = assets.paths;
-    if (!paths || exportOpen) return null;
-    return buildComposition(
-      order.split('|').map((id) => {
-        const clip = base.clips.find((c) => c.id === id)!;
-        return { id, path: paths[clipFile(clip)], duration: clip.duration };
-      }),
-    );
-  }, [assets.paths, exportOpen, order, base]);
+  // 클립이 그대로면 composition 객체도 그대로 두어 자막만 고칠 때 플레이어를 다시 만들지 않는다
+  const key = clipsKey(project);
+  const projectRef = useRef(project);
+  projectRef.current = project;
+  const composition = useMemo(() => (exportOpen ? null : toComposition(projectRef.current)), [key, exportOpen]);
 
   const drawFrame = useMemo(
-    () => (assets.fontMgr ? createReelDrawer(buildReelTexts(project, assets.fontMgr)) : NO_DRAW),
-    [project, assets.fontMgr],
+    () => (fontMgr ? createReelDrawer(buildReelTexts(project, fontMgr)) : NO_DRAW),
+    [project, fontMgr],
   );
 
-  const live = useRef({ loadKey: '', composition: null as VideoComposition | null, total: 0 });
-  live.current = { loadKey: assets.loadKey, composition, total };
-
+  const live = useRef({ composition, total });
+  live.current = { composition, total };
   const ready = composition !== null && readyFor === composition;
-  const status: LoadStatus =
-    assets.status === 'failed'
-      ? 'failed'
-      : assets.status === 'loading' || settledKey !== assets.loadKey
-        ? 'loading'
-        : 'ready';
-  const view = loadView(status);
+  const failed = playerFailed || fontFailed;
+
+  useEffect(() => {
+    if (history.present !== initial) saveReel(history.present);
+  }, [history.present, initial]);
 
   const seekPlayer = useCallback((t: number) => {
     const current = live.current.composition;
-    if (current && readyForRef.current === current) playerRef.current?.seekTo(t);
+    if (current && readyForRef.current === current) playerRef.current?.seekTo(t + SEEK_MARGIN);
   }, []);
 
   const moveTo = useCallback(
@@ -127,7 +130,7 @@ export default function EditorScreen({ onOpenLineBreak, visible = true }: Props)
     [seekPlayer],
   );
 
-  // 편집, 되돌리기, 프로젝트 바꾸기, 다시 불러오기, 점검 열기, 내보내기는 모두 이 함수를 먼저 부른다
+  // 편집, 되돌리기, 내보내기, 화면 나가기는 모두 이 함수를 먼저 부른다
   const pausePreview = useCallback(() => {
     const player = playerRef.current;
     if (playingRef.current && player) {
@@ -173,27 +176,16 @@ export default function EditorScreen({ onOpenLineBreak, visible = true }: Props)
     return () => cancelAnimationFrame(frame);
   }, [playing, finishPlayback]);
 
-  useEffect(() => {
-    if (visible) redrawRef.current?.();
-  }, [visible]);
-
-  const onPlayerReady = useCallback(
-    (ready: VideoComposition) => {
-      if (live.current.composition !== ready) return;
-      readyForRef.current = ready;
-      setReadyFor(ready);
-      setSettledKey(live.current.loadKey);
-      if (playerFailPending.current) {
-        playerFailPending.current = false;
-        failAssets('일부러 낸 오류');
-        return;
-      }
-      playerRef.current?.seekTo(timeRef.current);
-    },
-    [failAssets],
-  );
-
-  const onPlayerError = useCallback((message: string) => failAssets(message), [failAssets]);
+  const onPlayerReady = useCallback((current: VideoComposition) => {
+    if (live.current.composition !== current) return;
+    readyForRef.current = current;
+    setReadyFor(current);
+    playerRef.current?.seekTo(timeRef.current + SEEK_MARGIN);
+  }, []);
+  const onPlayerError = useCallback(() => {
+    pausePreview();
+    setPlayerFailed(true);
+  }, [pausePreview]);
 
   const togglePlay = () => {
     const player = playerRef.current;
@@ -202,7 +194,7 @@ export default function EditorScreen({ onOpenLineBreak, visible = true }: Props)
       pausePreview();
       return;
     }
-    if (timeRef.current >= total - 0.01) {
+    if (timeRef.current >= total - 0.05) {
       timeRef.current = 0;
       setTime(0);
       player.seekTo(0);
@@ -223,167 +215,198 @@ export default function EditorScreen({ onOpenLineBreak, visible = true }: Props)
 
   const commit = (next: Project) => setHistory((current) => applyEdit(current, next));
 
-  const select = (next: NonNullable<Selection>, block: { start: number; duration: number }) => {
+  const select = (next: NonNullable<Selection>, block: Range) => {
+    pausePreview();
     setSelection(next);
-    const t = timeForSelection(block, timeRef.current, total);
+    const t = timeForSelection(block, timeRef.current);
     if (t !== timeRef.current) moveTo(t);
   };
 
-  const selectAtPlayhead = (type: 'clip' | 'caption') => {
-    const clip = project.clips[clipIndexAtTime(project, timeRef.current)];
-    setSelection({ type, clipId: clip.id });
+  const beginTrim = () => {
+    pausePreview();
+    trimRef.current = { base: project, draft: project };
+    setTrim(trimRef.current);
+  };
+  const trimBy = (edge: Edge, seconds: number) => {
+    const current = trimRef.current;
+    if (!current || selection === null || selection.type === 'ad') return;
+    const change = selection.type === 'clip' ? trimClip : trimCaption;
+    trimRef.current = { base: current.base, draft: change(current.base, selection.id, edge, seconds) };
+    setTrim(trimRef.current);
+  };
+  const endTrim = () => {
+    const current = trimRef.current;
+    trimRef.current = null;
+    setTrim(null);
+    if (!current || current.draft === current.base) return;
+    commit(current.draft);
+    if (selection?.type !== 'clip') return;
+    const range = clipRanges(current.draft).find((r) => r.id === selection.id)!;
+    const before = current.base.clips.find((c) => c.id === selection.id)!;
+    const after = current.draft.clips.find((c) => c.id === selection.id)!;
+    moveTo(after.start !== before.start ? range.start : Math.max(range.start, range.end - FRAME_SECONDS));
   };
 
-  const moveSelected = (delta: -1 | 1) => {
-    if (selection?.type !== 'clip') return;
+  const addVideos = async () => {
     pausePreview();
-    const next = moveClip(project, selection.clipId, delta);
-    if (next === project) return;
-    commit(next);
-    moveTo(timeAfterMove(next, selection.clipId));
-  };
-
-  const deleteSelected = () => {
-    if (selection?.type !== 'clip') return;
-    pausePreview();
-    const index = project.clips.findIndex((clip) => clip.id === selection.clipId);
-    const next = deleteClip(project, selection.clipId);
-    if (next === project) return;
-    commit(next);
-    moveTo(timeAfterDelete(next, index));
+    const assets = await pickVideos();
+    if (assets.length === 0) return;
+    setImporting({ current: 1, total: assets.length });
+    const media = await importVideos(project.id, assets, (current) => setImporting({ current, total: assets.length }));
+    setImporting(null);
+    if (media.length < assets.length) {
+      Alert.alert(`영상 ${assets.length - media.length}개는 열 수 없어서 뺐어요`);
+    }
+    if (media.length === 0) return;
+    const added = addMedia(project, media, timeRef.current);
+    commit(added.project);
     setSelection(null);
+    moveTo(startOf(added.project, added.firstId));
   };
 
-  const editCaption = (patch: { style?: CaptionStyle; position?: CaptionPosition; text?: string }) => {
-    if (selection?.type !== 'caption') return;
+  // 재생선이 자막 위에 있으면 그 자막을 고친다
+  const writeCaption = () => {
     pausePreview();
-    commit(setCaption(project, selection.clipId, patch));
+    const here = captionRanges(project).find((r) => timeRef.current >= r.start && timeRef.current < r.end);
+    const caption = here && project.captions.find((c) => c.id === here.id);
+    if (caption) setSelection({ type: 'caption', id: caption.id });
+    setWriting(caption ? { id: caption.id, text: caption.text } : { id: null, text: '' });
   };
 
-  const onTool = (key: ToolKey) => {
-    switch (key) {
-      case 'caption':
-      case 'clip':
-        selectAtPlayhead(key);
-        break;
-      case 'forward':
-        moveSelected(-1);
-        break;
-      case 'backward':
-        moveSelected(1);
-        break;
-      case 'delete':
-        deleteSelected();
-        break;
-      case 'text':
-        if (selection?.type === 'caption') {
-          pausePreview();
-          setCaptionEditId(selection.clipId);
-        }
-        break;
+  const finishWriting = (text: string) => {
+    if (!writing) return;
+    setWriting(null);
+    if (writing.id !== null) {
+      commit(editCaption(project, writing.id, { text }));
+      if (text.trim() === '') setSelection(null);
+      return;
+    }
+    const added = addCaption(project, timeRef.current, text);
+    if (added.id === null) {
+      if (text.trim() !== '') Alert.alert('여기에는 자막을 넣을 자리가 없어요', '옆 자막을 줄이고 다시 넣어 주세요.');
+      return;
+    }
+    commit(added.project);
+    setSelection({ type: 'caption', id: added.id });
+    // 클립 끝에서 넣으면 자막이 재생선보다 앞에서 시작할 수 있다
+    const range = captionRanges(added.project).find((r) => r.id === added.id)!;
+    if (timeRef.current >= range.end) moveTo(range.start);
+  };
+
+  const onTool = (tool: ToolKey) => {
+    if (tool === 'addVideo') return void addVideos();
+    if (tool === 'addCaption') return writeCaption();
+    pausePreview();
+    if (tool === 'split') {
+      commit(splitClip(project, timeRef.current));
+      setSelection(null);
+      return;
+    }
+    if (selection === null || selection.type === 'ad') return;
+    const { id } = selection;
+    if (selection.type === 'caption') {
+      if (tool === 'text') setWriting({ id, text: project.captions.find((c) => c.id === id)!.text });
+      if (tool === 'applyAll') commit(applyLookToAll(project, id));
+      if (tool === 'delete') {
+        commit(deleteCaption(project, id));
+        setSelection(null);
+      }
+      return;
+    }
+    if (tool === 'mute') commit(toggleMute(project, id));
+    if (tool === 'forward' || tool === 'backward') {
+      const next = moveClip(project, id, tool === 'forward' ? -1 : 1);
+      commit(next);
+      moveTo(startOf(next, id));
+    }
+    if (tool === 'delete') {
+      const index = project.clips.findIndex((c) => c.id === id);
+      const next = deleteClip(project, id);
+      commit(next);
+      setSelection(null);
+      moveTo(clipRanges(next)[Math.min(index, next.clips.length - 1)].start);
     }
   };
 
-  const onCaptionDone = (text: string) => {
-    const clipId = captionEditId;
-    setCaptionEditId(null);
-    if (!clipId) return;
+  const onLook = (patch: Partial<Pick<Caption, 'style' | 'position'>>) => {
+    if (selection?.type !== 'caption') return;
     pausePreview();
-    commit(setCaption(project, clipId, { text }));
+    commit(editCaption(project, selection.id, patch));
   };
 
   const step = (change: (h: History<Project>) => History<Project>) => {
     pausePreview();
     const next = change(history);
-    if (next === history) return;
     setHistory(next);
-    moveTo(clampTime(timeRef.current, totalDuration(next.present)));
     setSelection(null);
+    moveTo(clampTime(timeRef.current, totalDuration(next.present)));
   };
 
   const startExport = () => {
-    if (!assets.paths || !assets.fontMgr) return;
+    if (!fontMgr) return;
     pausePreview();
-    setMenuOpen(false);
-    setExportOpen(true);
-    exporter.run({ project, paths: assets.paths, fontMgr: assets.fontMgr });
-  };
-
-  const toggleProject = () => {
-    pausePreview();
-    const next = base.id === 'test' ? createSampleProject() : createTestProject();
-    setBase(next);
-    setHistory(createHistory(next));
     setSelection(null);
-    playerFailPending.current = false;
-    moveTo(0);
-    setMenuOpen(false);
-  };
-
-  const showLoadFail = () => {
-    pausePreview();
-    setMenuOpen(false);
-    const mode = nextFail.current;
-    nextFail.current = mode === 'asset' ? 'player' : 'asset';
-    playerFailPending.current = mode === 'player';
-    reloadAssets({ fail: mode });
-  };
-
-  const retryLoad = () => {
-    pausePreview();
-    playerFailPending.current = false;
-    reloadAssets();
-  };
-
-  const openLineBreak = () => {
-    pausePreview();
-    setMenuOpen(false);
-    onOpenLineBreak();
+    setExportOpen(true);
+    exporter.run({ project, composition: toComposition(project), fontMgr });
   };
 
   const exportBusy = exporter.state.status === 'idle' || exporter.state.status === 'exporting';
+  const leave = () => {
+    pausePreview();
+    onBack();
+  };
+  const closeOnBack = () => {
+    if (importing) return;
+    if (exportOpen) {
+      if (!exportBusy) setExportOpen(false);
+    } else if (writing) setWriting(null);
+    else if (selection) setSelection(null);
+    else leave();
+  };
   useEffect(() => {
-    if (!menuOpen && captionEditId === null && !exportOpen) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (exportOpen) {
-        if (!exportBusy) setExportOpen(false);
-      } else if (captionEditId !== null) {
-        setCaptionEditId(null);
-      } else {
-        setMenuOpen(false);
-      }
+      closeOnBack();
       return true;
     });
     return () => subscription.remove();
-  }, [menuOpen, captionEditId, exportOpen, exportBusy]);
+  });
 
-  const clipIndex = clipIndexAtTime(project, time);
-  const sceneClip = project.clips[clipIndex];
-  const sceneRange = clipRanges(project)[clipIndex];
-  const thumbs = sampleClips[clipFile(sceneClip)].thumbs;
-  const scene = thumbs[Math.min(Math.max(Math.floor(time - sceneRange.start), 0), THUMBS_PER_CLIP - 1)];
-
-  const editingClip = project.clips.find((clip) => clip.id === captionEditId);
-  const selectionKey = selection ? `${selection.type}:${'clipId' in selection ? selection.clipId : ''}` : 'none';
+  // 클립을 자르는 동안에는 잘리는 자리의 장면을 보인다
+  const shown = trim?.draft ?? project;
+  let sceneTime = Math.min(time, total - FRAME_SECONDS);
+  let leadSeconds = 0;
+  if (trim && selection?.type === 'clip') {
+    const before = trim.base.clips.find((c) => c.id === selection.id)!;
+    const after = trim.draft.clips.find((c) => c.id === selection.id)!;
+    const range = clipRanges(trim.draft).find((r) => r.id === selection.id)!;
+    leadSeconds = after.start - before.start;
+    if (leadSeconds !== 0) sceneTime = range.start;
+    else if (after.end !== before.end) sceneTime = range.end - FRAME_SECONDS;
+  }
+  const selectionKey = selection ? `${selection.type}:${'id' in selection ? selection.id : ''}` : 'none';
 
   return (
     <SafeAreaView style={styles.safe} edges={['bottom', 'left', 'right']}>
       <TopBar
         name={project.name}
-        canExport={view.interactive}
-        onMenu={() => setMenuOpen(true)}
+        brand={project.brand}
+        canExport={fontMgr !== null && !failed}
+        onBack={leave}
         onExport={startExport}
       />
       <Preview
-        playerKey={assets.loadKey}
-        composition={composition}
+        playerKey={String(attempt)}
+        composition={failed ? null : composition}
         drawFrame={drawFrame}
-        scene={scene}
-        message={view.message}
-        showRetry={view.retry}
+        scene={thumbUri(sceneAt(shown, sceneTime))}
+        coverScene={trim !== null && trim.draft !== trim.base && selection?.type === 'clip'}
+        failed={failed}
         playerRef={playerRef}
         redrawRef={redrawRef}
-        onRetry={retryLoad}
+        onRetry={() => {
+          setPlayerFailed(false);
+          setAttempt((n) => n + 1);
+        }}
         onPress={() => setSelection(null)}
         onReady={onPlayerReady}
         onError={onPlayerError}
@@ -391,9 +414,9 @@ export default function EditorScreen({ onOpenLineBreak, visible = true }: Props)
       />
       <PlaybackBar
         time={time}
-        total={total}
+        total={totalDuration(shown)}
         playing={playing}
-        canPlay={view.interactive && ready}
+        canPlay={ready && !failed}
         canUndo={history.past.length > 0}
         canRedo={history.future.length > 0}
         onToggle={togglePlay}
@@ -402,56 +425,57 @@ export default function EditorScreen({ onOpenLineBreak, visible = true }: Props)
       />
       <Timeline
         ref={timelineRef}
-        project={project}
+        project={shown}
         time={time}
         playing={playing}
         selection={selection}
+        leadSeconds={leadSeconds}
+        thumbUri={thumbUri}
         onSelect={select}
         onClear={() => setSelection(null)}
         onScrubStart={pausePreview}
         onScrub={onScrub}
+        onTrimStart={beginTrim}
+        onTrim={trimBy}
+        onTrimEnd={endTrim}
+        onAddVideo={() => {
+          // 끝에 있는 버튼이라 마지막 클립 뒤에 넣는다
+          pausePreview();
+          moveTo(total);
+          addVideos();
+        }}
+        onAddCaption={writeCaption}
       />
       <ToolBar
         key={selectionKey}
         project={project}
         selection={selection}
-        enabled={view.interactive}
+        canSplit={canSplit(project, time)}
         onTool={onTool}
-        onStyle={(style) => editCaption({ style })}
-        onPosition={(position) => editCaption({ position })}
+        onLook={onLook}
       />
 
-      {menuOpen && (
-        <CheckMenu
-          openTestLabel={base.id === 'test' ? '예시 영상 열기' : '시험 클립 열기'}
-          onClose={() => setMenuOpen(false)}
-          onLineBreak={openLineBreak}
-          onToggleProject={toggleProject}
-          onLoadFail={showLoadFail}
-          onExportFail={() => {
-            exporter.armFail();
-            setMenuOpen(false);
-          }}
-        />
-      )}
-      {editingClip && (
+      {writing && (
         <CaptionSheet
-          key={editingClip.id}
-          initialText={editingClip.caption.text}
-          onDone={onCaptionDone}
-          onClose={() => setCaptionEditId(null)}
+          key={writing.id ?? 'new'}
+          initialText={writing.text}
+          onDone={finishWriting}
+          onClose={() => setWriting(null)}
         />
       )}
       {exportOpen && (
         <ExportSheet
           state={exporter.state}
-          saveText={exporter.saveText}
-          canSave={exporter.canSave}
+          saveState={exporter.saveState}
+          cover={thumbUri(sceneAt(project, 0))}
+          sponsored={project.brand !== null}
           onSave={exporter.save}
+          onShare={exporter.share}
           onRetry={exporter.retry}
           onClose={() => setExportOpen(false)}
         />
       )}
+      {importing && <ImportOverlay {...importing} />}
     </SafeAreaView>
   );
 }

@@ -1,80 +1,149 @@
-import { CAPTIONS } from '../video/composition';
-
 export type CaptionStyle = 'box' | 'outline' | 'invert';
 export type CaptionPosition = 'top' | 'middle' | 'bottom';
 
-export type Caption = { text: string; style: CaptionStyle; position: CaptionPosition };
-export type Clip = {
+// file과 thumbs는 릴스 폴더 안의 파일 이름이다
+export type Media = {
   id: string;
-  sourceId: string;
-  title: string;
+  file: string;
   duration: number;
-  caption: Caption;
+  thumbs: string[];
+  thumbEvery: number;
 };
-export type Project = { id: string; name: string; clips: Clip[] };
+// start와 end는 원본 영상의 시각(초)
+export type Clip = { id: string; mediaId: string; start: number; end: number; muted: boolean };
+export type Caption = {
+  id: string;
+  clipId: string;
+  start: number;
+  end: number;
+  text: string;
+  style: CaptionStyle;
+  position: CaptionPosition;
+};
+export type Project = {
+  id: string;
+  name: string;
+  brand: string | null;
+  media: Media[];
+  clips: Clip[];
+  captions: Caption[];
+};
 
-export type Selection =
-  | null
-  | { type: 'clip'; clipId: string }
-  | { type: 'caption'; clipId: string }
-  | { type: 'ad' };
+export type Selection = null | { type: 'clip'; id: string } | { type: 'caption'; id: string } | { type: 'ad' };
+export type Range = { id: string; start: number; end: number };
+export type Edge = 'start' | 'end';
 
-export type LoadStatus = 'loading' | 'failed' | 'ready';
-export type ClipRange = { id: string; start: number; duration: number };
+export const MIN_CLIP_SECONDS = 0.5;
+export const MIN_CAPTION_SECONDS = 0.5;
+export const NEW_CAPTION_SECONDS = 2;
 
-const CLIP_SECONDS = 5;
-const SAMPLE_CAPTIONS = [
-  '오늘은 새로 나온 립밤을 써 봤어요',
-  '한 번만 발라도 하루 종일 촉촉해요',
-  '가방에 쏙 넣고 다니기 좋아요',
-];
+let lastId = 0;
+export const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${(lastId++).toString(36)}`;
 
-function makeProject(id: string, name: string, texts: string[]): Project {
-  return {
-    id,
-    name,
-    clips: texts.map((text, i) => ({
-      id: `${id}-clip${i + 1}`,
-      sourceId: `${id}-${i + 1}`,
-      title: `클립 ${i + 1}`,
-      duration: CLIP_SECONDS,
-      caption: { text, style: 'box', position: 'bottom' },
-    })),
-  };
+const clipOf = (media: Media): Clip => ({
+  id: newId('c'),
+  mediaId: media.id,
+  start: 0,
+  end: media.duration,
+  muted: false,
+});
+
+export function createProject(id: string, media: Media[], brand: string | null, now = new Date()): Project {
+  const name = brand ? `${brand} 릴스` : `${now.getMonth() + 1}월 ${now.getDate()}일 릴스`;
+  return { id, name, brand, media, clips: media.map(clipOf), captions: [] };
 }
 
-export const createSampleProject = (): Project => makeProject('sample', '촉촉 립밤 릴스', SAMPLE_CAPTIONS);
-export const createTestProject = (): Project => makeProject('test', '시험 클립', CAPTIONS);
+export const clipLength = (clip: Clip) => clip.end - clip.start;
+export const totalDuration = (project: Project) => project.clips.reduce((sum, clip) => sum + clipLength(clip), 0);
 
-// sourceId는 "종류-번호" 모양이다
-export function clipFile(clip: Clip): string {
-  const [kind, number] = clip.sourceId.split('-');
-  return kind === 'sample' ? `video/sample/clip${number}.mp4` : `video/clip${number}.mp4`;
-}
-
-export function clipRanges(project: Project): ClipRange[] {
+export function clipRanges(project: Project): Range[] {
   let start = 0;
   return project.clips.map((clip) => {
-    const range = { id: clip.id, start, duration: clip.duration };
-    start += clip.duration;
+    const range = { id: clip.id, start, end: start + clipLength(clip) };
+    start = range.end;
     return range;
   });
 }
 
-export const totalDuration = (project: Project) =>
-  project.clips.reduce((sum, clip) => sum + clip.duration, 0);
-
-export function clipIndexAtTime(project: Project, time: number): number {
-  const ranges = clipRanges(project);
-  let index = 0;
-  ranges.forEach((range, i) => {
-    if (time >= range.start) index = i;
+// 타임라인에 보이는 자막 구간. 잘려 나간 장면에 있는 자막은 빠진다
+export function captionRanges(project: Project): Range[] {
+  return clipRanges(project).flatMap((range, i) => {
+    const clip = project.clips[i];
+    return project.captions
+      .filter((caption) => caption.clipId === clip.id && caption.end > clip.start && caption.start < clip.end)
+      .map((caption) => ({
+        id: caption.id,
+        start: range.start + Math.max(caption.start, clip.start) - clip.start,
+        end: range.start + Math.min(caption.end, clip.end) - clip.start,
+      }))
+      .sort((a, b) => a.start - b.start);
   });
-  return index;
 }
 
-export function moveClip(project: Project, clipId: string, delta: -1 | 1): Project {
-  const from = project.clips.findIndex((clip) => clip.id === clipId);
+export function clipIndexAt(project: Project, time: number): number {
+  const ranges = clipRanges(project);
+  const index = ranges.findIndex((range) => time < range.end);
+  return index < 0 ? ranges.length - 1 : index;
+}
+
+const sourceTime = (project: Project, index: number, time: number) =>
+  project.clips[index].start + time - clipRanges(project)[index].start;
+
+export function addMedia(project: Project, media: Media[], time: number): { project: Project; firstId: string } {
+  const clips = media.map(clipOf);
+  const at = clipIndexAt(project, time) + 1;
+  return {
+    project: {
+      ...project,
+      media: [...project.media, ...media],
+      clips: [...project.clips.slice(0, at), ...clips, ...project.clips.slice(at)],
+    },
+    firstId: clips[0].id,
+  };
+}
+
+export function canSplit(project: Project, time: number): boolean {
+  const index = clipIndexAt(project, time);
+  const clip = project.clips[index];
+  const at = sourceTime(project, index, time);
+  return at - clip.start >= MIN_CLIP_SECONDS && clip.end - at >= MIN_CLIP_SECONDS;
+}
+
+export function splitClip(project: Project, time: number): Project {
+  if (!canSplit(project, time)) return project;
+  const index = clipIndexAt(project, time);
+  const clip = project.clips[index];
+  const at = sourceTime(project, index, time);
+  const right: Clip = { ...clip, id: newId('c'), start: at };
+  const clips = [...project.clips];
+  clips.splice(index, 1, { ...clip, end: at }, right);
+  // 나눈 자리에 걸친 자막은 양쪽에 남긴다
+  const captions = project.captions.flatMap((caption) => {
+    if (caption.clipId !== clip.id || caption.end <= at) return [caption];
+    if (caption.start >= at) return [{ ...caption, clipId: right.id }];
+    return [
+      { ...caption, end: at },
+      { ...caption, id: newId('t'), clipId: right.id, start: at },
+    ];
+  });
+  return { ...project, clips, captions };
+}
+
+const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
+
+export function trimClip(project: Project, id: string, edge: Edge, delta: number): Project {
+  const clip = project.clips.find((c) => c.id === id);
+  const media = clip && project.media.find((m) => m.id === clip.mediaId);
+  if (!clip || !media) return project;
+  const next =
+    edge === 'start'
+      ? { ...clip, start: clamp(clip.start + delta, 0, clip.end - MIN_CLIP_SECONDS) }
+      : { ...clip, end: clamp(clip.end + delta, clip.start + MIN_CLIP_SECONDS, media.duration) };
+  return { ...project, clips: project.clips.map((c) => (c.id === id ? next : c)) };
+}
+
+export function moveClip(project: Project, id: string, delta: -1 | 1): Project {
+  const from = project.clips.findIndex((clip) => clip.id === id);
   const to = from + delta;
   if (from < 0 || to < 0 || to >= project.clips.length) return project;
   const clips = [...project.clips];
@@ -82,95 +151,121 @@ export function moveClip(project: Project, clipId: string, delta: -1 | 1): Proje
   return { ...project, clips };
 }
 
-export function deleteClip(project: Project, clipId: string): Project {
-  if (project.clips.length <= 1 || !project.clips.some((clip) => clip.id === clipId)) return project;
-  return { ...project, clips: project.clips.filter((clip) => clip.id !== clipId) };
+export function deleteClip(project: Project, id: string): Project {
+  if (project.clips.length <= 1) return project;
+  return {
+    ...project,
+    clips: project.clips.filter((clip) => clip.id !== id),
+    captions: project.captions.filter((caption) => caption.clipId !== id),
+  };
 }
 
-export function setCaption(project: Project, clipId: string, patch: Partial<Caption>): Project {
-  let changed = false;
-  const clips = project.clips.map((clip) => {
-    if (clip.id !== clipId) return clip;
-    const caption = {
-      text: patch.text === undefined ? clip.caption.text : patch.text.trim(),
-      style: patch.style ?? clip.caption.style,
-      position: patch.position ?? clip.caption.position,
-    };
-    if (
-      caption.text === clip.caption.text &&
-      caption.style === clip.caption.style &&
-      caption.position === clip.caption.position
-    ) {
-      return clip;
-    }
-    changed = true;
-    return { ...clip, caption };
-  });
-  return changed ? { ...project, clips } : project;
+export function toggleMute(project: Project, id: string): Project {
+  return { ...project, clips: project.clips.map((c) => (c.id === id ? { ...c, muted: !c.muted } : c)) };
 }
 
-export function timeAfterMove(project: Project, clipId: string): number {
-  return clipRanges(project).find((range) => range.id === clipId)?.start ?? 0;
-}
-
-// 지운 자리에 온 클립의 시작, 마지막을 지웠으면 새 마지막 클립의 시작
-export function timeAfterDelete(project: Project, deletedIndex: number): number {
-  const ranges = clipRanges(project);
-  return ranges[Math.min(deletedIndex, ranges.length - 1)]?.start ?? 0;
-}
-
-export function timeForSelection(
-  block: { start: number; duration: number },
-  time: number,
-  total: number,
-): number {
-  const end = block.start + block.duration;
-  const inside = time >= block.start && (time < end || (end >= total && time <= end));
-  return inside ? time : block.start;
-}
-
-export const clampTime = (time: number, total: number) => Math.min(Math.max(time, 0), total);
-
-export type ToolKey = 'caption' | 'clip' | 'forward' | 'backward' | 'delete' | 'text' | 'style' | 'position';
-export type Tool = { key: ToolKey; label: string; enabled: boolean };
-
-export function toolsFor(project: Project, selection: Selection): Tool[] {
-  if (selection === null) {
-    return [
-      { key: 'caption', label: '자막', enabled: true },
-      { key: 'clip', label: '클립', enabled: true },
-    ];
+// 같은 클립에서 이 자막이 쓸 수 있는 원본 구간
+function freeSpan(project: Project, clip: Clip, at: number, exceptId?: string) {
+  let min = clip.start;
+  let max = clip.end;
+  for (const other of project.captions) {
+    if (other.clipId !== clip.id || other.id === exceptId) continue;
+    if (other.end <= at) min = Math.max(min, other.end);
+    else if (other.start >= at) max = Math.min(max, other.start);
+    else return null;
   }
-  if (selection.type === 'caption') {
-    return [
-      { key: 'text', label: '문구', enabled: true },
-      { key: 'style', label: '스타일', enabled: true },
-      { key: 'position', label: '위치', enabled: true },
-    ];
-  }
-  if (selection.type === 'ad') return [];
-  const index = project.clips.findIndex((clip) => clip.id === selection.clipId);
-  const only = project.clips.length <= 1;
-  return [
-    { key: 'forward', label: '앞으로', enabled: index > 0 },
-    { key: 'backward', label: '뒤로', enabled: index >= 0 && index < project.clips.length - 1 },
-    { key: 'delete', label: '삭제', enabled: !only },
-  ];
+  return { min, max };
 }
 
-export function loadView(status: LoadStatus) {
-  switch (status) {
-    case 'loading':
-      return { message: '영상 불러오는 중', retry: false, interactive: false };
-    case 'failed':
-      return { message: '영상을 불러오지 못했어요', retry: true, interactive: false };
-    case 'ready':
-      return { message: null, retry: false, interactive: true };
-  }
+export function canAddCaption(project: Project, time: number): boolean {
+  const index = clipIndexAt(project, time);
+  const clip = project.clips[index];
+  const at = sourceTime(project, index, time);
+  const span = freeSpan(project, clip, at);
+  return span !== null && span.max - span.min >= MIN_CAPTION_SECONDS;
 }
 
-export type SaveResult = { ok: true } | { ok: false; reason: string };
-
-export function saveMessage(result: SaveResult): string {
-  return result.ok ? '갤러리에 저장했어요' : `갤러리에 저장하지 못했어요: ${result.reason}`;
+export function addCaption(project: Project, time: number, text: string): { project: Project; id: string | null } {
+  const trimmed = text.trim();
+  if (trimmed === '' || !canAddCaption(project, time)) return { project, id: null };
+  const index = clipIndexAt(project, time);
+  const clip = project.clips[index];
+  const at = sourceTime(project, index, time);
+  const { min, max } = freeSpan(project, clip, at)!;
+  const end = Math.min(at + NEW_CAPTION_SECONDS, max);
+  // 새 자막은 앞 자막의 모양을 따른다
+  const last = project.captions[project.captions.length - 1];
+  const caption: Caption = {
+    id: newId('t'),
+    clipId: clip.id,
+    start: Math.max(min, Math.min(at, end - MIN_CAPTION_SECONDS)),
+    end,
+    text: trimmed,
+    style: last?.style ?? 'box',
+    position: last?.position ?? 'bottom',
+  };
+  return { project: { ...project, captions: [...project.captions, caption] }, id: caption.id };
 }
+
+export function editCaption(
+  project: Project,
+  id: string,
+  patch: Partial<Pick<Caption, 'text' | 'style' | 'position'>>,
+): Project {
+  const text = patch.text?.trim();
+  if (text === '') return deleteCaption(project, id);
+  return {
+    ...project,
+    captions: project.captions.map((c) => (c.id === id ? { ...c, ...patch, text: text ?? c.text } : c)),
+  };
+}
+
+export function trimCaption(project: Project, id: string, edge: Edge, delta: number): Project {
+  const caption = project.captions.find((c) => c.id === id);
+  const clip = caption && project.clips.find((c) => c.id === caption.clipId);
+  if (!caption || !clip) return project;
+  // 클립에서 잘려 나간 부분은 빼고 본다
+  const start = Math.max(caption.start, clip.start);
+  const end = Math.min(caption.end, clip.end);
+  const span = freeSpan(project, clip, (start + end) / 2, id);
+  if (!span) return project;
+  const next =
+    edge === 'start'
+      ? { start: clamp(start + delta, span.min, Math.max(span.min, end - MIN_CAPTION_SECONDS)), end }
+      : { start, end: clamp(end + delta, Math.min(span.max, start + MIN_CAPTION_SECONDS), span.max) };
+  return { ...project, captions: project.captions.map((c) => (c.id === id ? { ...c, ...next } : c)) };
+}
+
+export function applyLookToAll(project: Project, id: string): Project {
+  const from = project.captions.find((c) => c.id === id);
+  if (!from) return project;
+  const { style, position } = from;
+  return { ...project, captions: project.captions.map((c) => ({ ...c, style, position })) };
+}
+
+export function deleteCaption(project: Project, id: string): Project {
+  return { ...project, captions: project.captions.filter((c) => c.id !== id) };
+}
+
+export const clampTime = (time: number, total: number) => clamp(time, 0, total);
+
+// 재생선이 블록 밖에 있으면 블록의 시작으로 옮긴다
+export function timeForSelection(block: Range, time: number): number {
+  return time >= block.start && time <= block.end ? time : block.start;
+}
+
+// 원본 시각에 가장 가까운 장면 이미지
+export function thumbAt(media: Media, time: number): string {
+  const index = Math.floor(time / media.thumbEvery);
+  return media.thumbs[clamp(index, 0, media.thumbs.length - 1)];
+}
+
+export function sceneAt(project: Project, time: number): string {
+  const index = clipIndexAt(project, time);
+  const media = project.media.find((m) => m.id === project.clips[index].mediaId)!;
+  return thumbAt(media, sourceTime(project, index, time));
+}
+
+// 영상 구성이 바뀌었는지 가리는 값. 자막만 바뀌면 그대로다
+export const clipsKey = (project: Project) =>
+  project.clips.map((c) => `${c.id}:${c.mediaId}:${c.start}:${c.end}:${c.muted}`).join('|');

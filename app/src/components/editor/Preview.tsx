@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { Image as NativeImage, Pressable, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
+import { Image as NativeImage, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Canvas, Image } from 'react-native-skia';
 import {
   useVideoCompositionPlayer,
@@ -76,9 +76,10 @@ type Props = {
   playerKey: string;
   composition: VideoComposition | null;
   drawFrame: FrameDrawer;
-  scene: ImageSourcePropType | null;
-  message: string | null;
-  showRetry: boolean;
+  scene: string;
+  // 자르는 동안 잘리는 자리의 장면을 위에 덮는다
+  coverScene: boolean;
+  failed: boolean;
   playerRef: RefObject<ReelPlayerController | null>;
   redrawRef: RefObject<(() => void) | null>;
   onRetry: () => void;
@@ -93,8 +94,8 @@ export default function Preview({
   composition,
   drawFrame,
   scene,
-  message,
-  showRetry,
+  coverScene,
+  failed,
   playerRef,
   redrawRef,
   onRetry,
@@ -122,7 +123,7 @@ export default function Preview({
           onPress={onPress}
           accessibilityLabel="미리보기"
         >
-          {scene && <NativeImage source={scene} style={{ position: 'absolute', width, height }} resizeMode="cover" />}
+          <NativeImage source={{ uri: scene }} style={{ position: 'absolute', width, height }} resizeMode="cover" />
           <View style={StyleSheet.absoluteFill} pointerEvents="none">
             <ReelPlayer
               key={playerKey}
@@ -137,18 +138,15 @@ export default function Preview({
               onComplete={onComplete}
             />
           </View>
-          {message && (
+          {coverScene && (
+            <NativeImage source={{ uri: scene }} style={{ position: 'absolute', width, height }} resizeMode="cover" />
+          )}
+          {failed && (
             <View style={styles.overlay}>
-              <Text style={styles.message}>{message}</Text>
-              {showRetry && (
-                <Pressable
-                  style={styles.retry}
-                  onPress={onRetry}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.retryText}>다시 시도</Text>
-                </Pressable>
-              )}
+              <Text style={styles.message}>영상을 불러오지 못했어요</Text>
+              <Pressable style={styles.retry} onPress={onRetry} accessibilityRole="button">
+                <Text style={styles.retryText}>다시 시도</Text>
+              </Pressable>
             </View>
           )}
         </Pressable>

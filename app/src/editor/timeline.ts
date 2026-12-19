@@ -14,3 +14,12 @@ export function formatTime(time: number) {
 export function exportPercent(completed: number, total: number) {
   return total > 0 ? Math.round((completed / total) * 100) : 0;
 }
+
+export function formatWhen(at: number, now: number) {
+  const minutes = Math.floor((now - at) / 60000);
+  if (minutes < 1) return '방금';
+  if (minutes < 60) return `${minutes}분 전`;
+  if (minutes < 60 * 24) return `${Math.floor(minutes / 60)}시간 전`;
+  const date = new Date(at);
+  return `${date.getMonth() + 1}월 ${date.getDate()}일`;
+}

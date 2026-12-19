@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "I-KIT 시제품",
+    "name": "I-KIT",
     "slug": "ikit-app",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "backgroundColor": "#0A0A0A",
     "ios": {
       "supportsTablet": true
@@ -34,6 +34,14 @@
           "android": {
             "minSdkVersion": 28
           }
+        }
+      ],
+      "expo-sharing",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": false,
+          "microphonePermission": false
         }
       ]
     ]
