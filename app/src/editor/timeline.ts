@@ -1,0 +1,16 @@
+export const PX_PER_SECOND = 60;
+
+export const timeToOffset = (time: number) => time * PX_PER_SECOND;
+
+export function offsetToTime(offset: number, total: number) {
+  return Math.min(Math.max(offset / PX_PER_SECOND, 0), total);
+}
+
+export function formatTime(time: number) {
+  const seconds = Math.floor(time);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+export function exportPercent(completed: number, total: number) {
+  return total > 0 ? Math.round((completed / total) * 100) : 0;
+}
