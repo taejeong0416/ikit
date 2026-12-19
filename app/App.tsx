@@ -49,7 +49,7 @@ export default function App() {
                 accessibilityRole="button"
                 accessibilityLabel="편집 화면으로 돌아가기"
               >
-                <ChevronLeft size={24} color={LIGHT_TEXT} />
+                <ChevronLeft size={24} color={colors.lightText} />
               </Pressable>
               <Text style={styles.backTitle}>줄바꿈 점검</Text>
             </View>
@@ -61,13 +61,10 @@ export default function App() {
   );
 }
 
-const LIGHT_BG = '#FFFFFF';
-const LIGHT_TEXT = '#141414';
-
 const styles = StyleSheet.create({
   blank: { flex: 1, backgroundColor: colors.bg },
   root: { flex: 1, backgroundColor: colors.bg },
-  rootLight: { backgroundColor: LIGHT_BG },
+  rootLight: { backgroundColor: colors.lightBg },
   fill: { flex: 1 },
   hidden: { display: 'none' },
   backRow: {
@@ -75,8 +72,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.sm,
     paddingHorizontal: space.sm,
-    backgroundColor: LIGHT_BG,
+    backgroundColor: colors.lightBg,
   },
   back: hitArea,
-  backTitle: { color: LIGHT_TEXT, fontFamily: fonts.semibold, fontSize: fontSize.large },
+  backTitle: { color: colors.lightText, fontFamily: fonts.semibold, fontSize: fontSize.large },
 });

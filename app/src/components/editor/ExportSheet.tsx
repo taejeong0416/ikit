@@ -4,11 +4,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { exportPercent } from '../../editor/timeline';
 import { formatMB, formatSeconds, type ExportState } from '../../video/composition';
-import { colors, fonts, fontSize, hitArea, radius, space } from '../../theme';
+import { colors, disabledOpacity, fonts, fontSize, hitArea, radius, space } from '../../theme';
 
 type Props = {
   state: ExportState;
   saveText: string | null;
+  canSave: boolean;
   onSave: () => void;
   onRetry: () => void;
   onClose: () => void;
@@ -16,7 +17,7 @@ type Props = {
 
 const SHEET_OFFSET = 320;
 
-export default function ExportSheet({ state, saveText, onSave, onRetry, onClose }: Props) {
+export default function ExportSheet({ state, saveText, canSave, onSave, onRetry, onClose }: Props) {
   const insets = useSafeAreaInsets();
   const slide = useRef(new Animated.Value(SHEET_OFFSET)).current;
   useEffect(() => {
@@ -53,7 +54,13 @@ export default function ExportSheet({ state, saveText, onSave, onRetry, onClose 
               <Pressable style={styles.secondary} onPress={onClose} accessibilityRole="button">
                 <Text style={styles.secondaryText}>닫기</Text>
               </Pressable>
-              <Pressable style={styles.primary} onPress={onSave} accessibilityRole="button">
+              <Pressable
+                style={[styles.primary, !canSave && styles.disabled]}
+                onPress={onSave}
+                disabled={!canSave}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: !canSave }}
+              >
                 <Text style={styles.primaryText}>갤러리에 저장</Text>
               </Pressable>
             </View>
@@ -89,7 +96,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   title: { color: colors.text, fontFamily: fonts.bold, fontSize: fontSize.title },
-  track: { height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.raised },
+  track: { height: 8, borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.raised },
   fill: { height: '100%', backgroundColor: colors.accent },
   percent: {
     color: colors.text,
@@ -106,6 +113,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     backgroundColor: colors.accent,
   },
+  disabled: { opacity: disabledOpacity },
   primaryText: { color: colors.onAccent, fontFamily: fonts.semibold, fontSize: fontSize.body },
   secondary: {
     ...hitArea,

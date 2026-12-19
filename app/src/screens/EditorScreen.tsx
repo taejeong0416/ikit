@@ -121,6 +121,7 @@ export default function EditorScreen({ onOpenLineBreak, visible = true }: Props)
     (t: number) => {
       timeRef.current = t;
       setTime(t);
+      timelineRef.current?.jumpTo(t);
       seekPlayer(t);
     },
     [seekPlayer],
@@ -315,8 +316,7 @@ export default function EditorScreen({ onOpenLineBreak, visible = true }: Props)
     setHistory(createHistory(next));
     setSelection(null);
     playerFailPending.current = false;
-    timeRef.current = 0;
-    setTime(0);
+    moveTo(0);
     setMenuOpen(false);
   };
 
@@ -446,6 +446,7 @@ export default function EditorScreen({ onOpenLineBreak, visible = true }: Props)
         <ExportSheet
           state={exporter.state}
           saveText={exporter.saveText}
+          canSave={exporter.canSave}
           onSave={exporter.save}
           onRetry={exporter.retry}
           onClose={() => setExportOpen(false)}

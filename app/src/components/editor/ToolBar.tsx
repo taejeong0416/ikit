@@ -102,8 +102,10 @@ export default function ToolBar({ project, selection, enabled, onTool, onStyle, 
     return (
       <View style={styles.row}>
         <Pressable
-          style={hitArea}
+          style={[hitArea, !enabled && styles.disabled]}
           onPress={() => setPanel(null)}
+          disabled={!enabled}
+          accessibilityState={{ disabled: !enabled }}
           accessibilityRole="button"
           accessibilityLabel="자막 도구로 돌아가기"
         >
@@ -194,7 +196,7 @@ const styles = StyleSheet.create({
 const SAMPLE_STYLES = StyleSheet.create({
   box: { backgroundColor: colors.line },
   outline: {
-    backgroundColor: colors.sub,
+    backgroundColor: colors.sample,
     textShadowColor: colors.bg,
     textShadowRadius: 4,
     textShadowOffset: { width: 0, height: 0 },

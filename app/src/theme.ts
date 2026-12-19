@@ -8,6 +8,9 @@ export const colors = {
   accent: '#8A3FFC',
   onAccent: '#FFFFFF',
   overlay: 'rgba(0, 0, 0, 0.6)',
+  sample: '#6B6B6B',
+  lightBg: '#FFFFFF',
+  lightText: '#141414',
 } as const;
 
 export const fonts = {

@@ -17,7 +17,10 @@ import { sampleClips } from '../../editor/sampleClips';
 import { formatTime, offsetToTime, PX_PER_SECOND, timeToOffset } from '../../editor/timeline';
 import { colors, fonts, fontSize, radius, size, space } from '../../theme';
 
-export type TimelineHandle = { scrollToTime: (time: number) => void };
+export type TimelineHandle = {
+  scrollToTime: (time: number) => void;
+  jumpTo: (time: number) => void;
+};
 
 type Block = { start: number; duration: number };
 
@@ -65,6 +68,13 @@ export default function Timeline({
     () => ({
       scrollToTime: (t) => {
         if (!touching.current) scrollTo(t);
+      },
+      // 관성 스크롤을 끊고 옮긴다
+      jumpTo: (t) => {
+        if (releaseTimer.current) clearTimeout(releaseTimer.current);
+        releaseTimer.current = null;
+        touching.current = false;
+        scrollTo(t);
       },
     }),
     [scrollTo],
@@ -117,6 +127,7 @@ export default function Timeline({
         }}
         onMomentumScrollBegin={clearReleaseTimer}
         onMomentumScrollEnd={(e) => {
+          if (!touching.current) return;
           onScrub(timeOf(e), true);
           touching.current = false;
         }}

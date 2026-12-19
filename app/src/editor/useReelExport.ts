@@ -12,7 +12,7 @@ import {
   type ExportState,
 } from '../video/composition';
 import { buildReelTexts, createReelDrawer } from './drawReel';
-import { clipFile, saveMessage, type Project } from './project';
+import { clipFile, saveMessage, type Project, type SaveResult } from './project';
 
 type ExportInput = {
   project: Project;
@@ -29,6 +29,9 @@ const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 export function useReelExport() {
   const [state, dispatch] = useReducer(exportReducer, { status: 'idle' } as ExportState);
   const [saveText, setSaveText] = useState<string | null>(null);
+  const [canSave, setCanSave] = useState(true);
+  // 저장 결과를 보일 파일. 새로 내보내면 앞 저장의 결과를 버린다
+  const savingPath = useRef<string | null>(null);
   const failNext = useRef(false);
   const lastInput = useRef<ExportInput | null>(null);
 
@@ -36,6 +39,8 @@ export function useReelExport() {
     lastInput.current = input;
     dispatch({ type: 'start' });
     setSaveText(null);
+    setCanSave(true);
+    savingPath.current = null;
     const startedAt = Date.now();
     try {
       await delay(DECODER_RELEASE_MS);
@@ -73,17 +78,27 @@ export function useReelExport() {
   }, [run]);
 
   const save = useCallback(async () => {
-    if (state.status !== 'done') return;
+    if (state.status !== 'done' || savingPath.current === state.path) return;
+    const { path } = state;
+    savingPath.current = path;
+    setCanSave(false);
+    const finish = (result: SaveResult) => {
+      if (savingPath.current !== path) return;
+      setSaveText(saveMessage(result));
+      if (result.ok) return;
+      savingPath.current = null;
+      setCanSave(true);
+    };
     try {
       const permission = await requestPermissionsAsync(true);
       if (!permission.granted) {
-        setSaveText(saveMessage({ ok: false, reason: '권한 거부' }));
+        finish({ ok: false, reason: '권한 거부' });
         return;
       }
-      await MediaAsset.create('file://' + state.path);
-      setSaveText(saveMessage({ ok: true }));
+      await MediaAsset.create('file://' + path);
+      finish({ ok: true });
     } catch (e) {
-      setSaveText(saveMessage({ ok: false, reason: errorMessage(e) }));
+      finish({ ok: false, reason: errorMessage(e) });
     }
   }, [state]);
 
@@ -91,5 +106,5 @@ export function useReelExport() {
     failNext.current = true;
   }, []);
 
-  return { state, saveText, run, retry, save, armFail };
+  return { state, saveText, canSave, run, retry, save, armFail };
 }
