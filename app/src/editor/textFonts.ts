@@ -9,8 +9,8 @@ export const TEXT_FONTS: TextFont[] = [
   {
     key: 'pretendard',
     label: '기본',
-    family: 'PretendardSemiBold',
-    module: require('../../assets/fonts/Pretendard-SemiBold.otf'),
+    family: 'Pretendard-Bold',
+    module: require('../../assets/fonts/Pretendard-Bold.otf'),
   },
   {
     key: 'blackHan',

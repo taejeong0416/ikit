@@ -1,6 +1,7 @@
 import {
   CAPTION_DEFAULTS,
   clipRanges,
+  lookOf,
   MIN_CAPTION_SECONDS,
   newId,
   type Caption,
@@ -180,9 +181,7 @@ function arrange(lines: Line[]): Line[] {
 // 지금 있는 자막을 모두 새 자막으로 바꾼다
 export function placeLines(project: Project, lines: Line[]): Project {
   const last = project.captions[project.captions.length - 1];
-  const look: CaptionLook = last
-    ? { style: last.style, position: last.position, size: last.size, font: last.font, color: last.color }
-    : CAPTION_DEFAULTS;
+  const look: CaptionLook = last ? lookOf(last) : CAPTION_DEFAULTS;
   const ranges = clipRanges(project);
   const captions = arrange(lines).flatMap((line) => {
     const parts = ranges
@@ -197,6 +196,7 @@ export function placeLines(project: Project, lines: Line[]): Project {
       start: clip.start + (start - range.start) * clip.speed,
       end: clip.start + (end - range.start) * clip.speed,
       text: line.text,
+      marks: [],
       ...look,
     }));
   });

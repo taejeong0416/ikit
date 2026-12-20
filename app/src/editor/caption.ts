@@ -2,7 +2,6 @@ import type { CaptionPosition, CaptionSize } from './project';
 
 export const CAPTION_WIDTH = 960;
 export const CAPTION_FONT_SIZE: Record<CaptionSize, number> = { small: 48, medium: 64, large: 84 };
-export const CAPTION_STROKE_WIDTH = 10;
 export const CAPTION_PADDING = 24;
 
 // 자막 가운데의 높이(0-1). 위와 아래에는 화면 높이의 1/8을 비운다

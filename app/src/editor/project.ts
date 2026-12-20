@@ -1,11 +1,11 @@
 import { DEFAULT_LOOK, type Look } from './color';
 import type { Overlay } from './overlays';
 import type { Sound } from './sounds';
+import { keepMarks, type Emphasis, type LabelStyle } from './labels';
 import { DEFAULT_FONT, type FontKey } from './textFonts';
 import { formatDay } from './timeline';
 import type { Transition } from './transition';
 
-export type CaptionStyle = 'box' | 'outline' | 'invert';
 // 숫자는 미리보기에서 끌어 옮긴 자막 가운데의 높이(0-1)
 export type CaptionPosition = 'top' | 'middle' | 'bottom' | number;
 export type CaptionSize = 'small' | 'medium' | 'large';
@@ -53,13 +53,17 @@ export type Caption = {
   start: number;
   end: number;
   text: string;
-  style: CaptionStyle;
+  style: LabelStyle;
   position: CaptionPosition;
   size: CaptionSize;
   font: FontKey;
   color: string;
+  // 강조한 단어의 차례와 강조하는 모양, 색
+  marks: number[];
+  emphasis: Emphasis;
+  accent: string;
 };
-export type CaptionLook = Pick<Caption, 'style' | 'position' | 'size' | 'font' | 'color'>;
+export type CaptionLook = Omit<Caption, 'id' | 'clipId' | 'start' | 'end' | 'text' | 'marks'>;
 // 클립의 원본 시각. 클립을 옮겨도 같은 장면을 가리킨다
 export type Spot = { clipId: string; at: number };
 export type Project = {
@@ -117,11 +121,13 @@ export const CLIP_DEFAULTS: Omit<Clip, 'id' | 'mediaId' | 'start' | 'end'> = {
   transition: null,
 };
 export const CAPTION_DEFAULTS: CaptionLook = {
-  style: 'box',
+  style: 'outline',
   position: 'bottom',
   size: 'medium',
   font: DEFAULT_FONT,
   color: '#FFFFFF',
+  emphasis: 'color',
+  accent: '#FFE14D',
 };
 
 let lastId = 0;
@@ -322,7 +328,7 @@ export function mergeClip(project: Project, time: number, id?: string): { projec
   const after = visible(right);
   const a = before.find((c) => c.end === left.end);
   const b = after.find((c) => c.start === right.start);
-  const same = a && b && a.text === b.text && JSON.stringify(lookOf(a)) === JSON.stringify(lookOf(b));
+  const same = a && b && a.text === b.text && shapeKey(a) === shapeKey(b);
   const captions = same
     ? [...before.map((c) => (c === a ? { ...a, end: b.end } : c)), ...after.filter((c) => c !== b)]
     : [...before, ...after];
@@ -458,12 +464,14 @@ export function toggleMute(project: Project, id: string): Project {
   };
 }
 
-const lookOf = ({ style, position, size, font, color }: Caption): CaptionLook => ({
+export const lookOf = ({ style, position, size, font, color, emphasis, accent }: Caption): CaptionLook => ({
   style,
   position,
   size,
   font,
   color,
+  emphasis,
+  accent,
 });
 
 // 같은 클립에서 이 자막이 쓸 수 있는 원본 구간
@@ -478,6 +486,8 @@ function freeSpan(project: Project, clip: Clip, at: number, exceptId?: string) {
   }
   return { min, max };
 }
+
+const shapeKey = (caption: Caption) => JSON.stringify([lookOf(caption), caption.marks]);
 
 export function canAddCaption(project: Project, time: number): boolean {
   const index = clipIndexAt(project, time);
@@ -503,6 +513,7 @@ export function addCaption(project: Project, time: number, text: string): { proj
     start: Math.max(min, Math.min(at, end - MIN_CAPTION_SECONDS * clip.speed)),
     end,
     text: trimmed,
+    marks: [],
     ...(last ? lookOf(last) : CAPTION_DEFAULTS),
   };
   return { project: { ...project, captions: [...project.captions, caption] }, id: caption.id };
@@ -511,13 +522,15 @@ export function addCaption(project: Project, time: number, text: string): { proj
 export function editCaption(
   project: Project,
   id: string,
-  patch: Partial<CaptionLook & { text: string }>,
+  patch: Partial<CaptionLook & Pick<Caption, 'text' | 'marks'>>,
 ): Project {
   const text = patch.text?.trim();
   if (text === '') return deleteCaption(project, id);
   return {
     ...project,
-    captions: project.captions.map((c) => (c.id === id ? { ...c, ...patch, text: text ?? c.text } : c)),
+    captions: project.captions.map((c) =>
+      c.id === id ? { ...c, marks: keepMarks(c.text, text ?? c.text, c.marks), ...patch, text: text ?? c.text } : c,
+    ),
   };
 }
 

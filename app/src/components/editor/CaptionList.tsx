@@ -1,16 +1,17 @@
 import { useEffect, useRef } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import { ChevronRight, Pencil, Timer, Trash2, type LucideIcon } from 'lucide-react-native';
+import { ChevronRight, Highlighter, Pencil, Timer, Trash2, type LucideIcon } from 'lucide-react-native';
 
+import { styleOf } from '../../editor/labels';
 import { captionRanges, type Caption, type Project, type Range } from '../../editor/project';
 import { fontOf, TEXT_COLORS } from '../../editor/textFonts';
 import { formatTime } from '../../editor/timeline';
 import { colors, disabledOpacity, fonts, fontSize, hitArea, radius, size, space } from '../../theme';
 import Button from '../Button';
-import { CAPTION_STYLES, POSITIONS, SIZES, type PanelKey } from './Panel';
+import { POSITIONS, SIZES, type PanelKey } from './Panel';
 
 const LOOKS: { key: PanelKey; label: string; valueOf: (caption: Caption) => string }[] = [
-  { key: 'style', label: '모양', valueOf: (c) => CAPTION_STYLES.find(({ value }) => value === c.style)!.label },
+  { key: 'style', label: '모양', valueOf: (c) => styleOf(c.style).label },
   { key: 'font', label: '글꼴', valueOf: (c) => fontOf(c.font).label },
   { key: 'color', label: '색', valueOf: (c) => TEXT_COLORS.find(({ value }) => value === c.color)?.label ?? '' },
   { key: 'size', label: '크기', valueOf: (c) => SIZES.find(({ value }) => value === c.size)!.label },
@@ -53,6 +54,7 @@ type Props = {
   selectedId: string | undefined;
   onSelect: (range: Range) => void;
   onEdit: () => void;
+  onEmphasis: () => void;
   onTiming: () => void;
   onDelete: () => void;
   onAuto: () => void;
@@ -60,7 +62,7 @@ type Props = {
 };
 
 export default function CaptionList(props: Props) {
-  const { project, selectedId, onSelect, onEdit, onTiming, onDelete, onAuto, onAdd } = props;
+  const { project, selectedId, onSelect, onEdit, onEmphasis, onTiming, onDelete, onAuto, onAdd } = props;
   const listRef = useRef<FlatList<Range>>(null);
   const ranges = captionRanges(project);
   const index = ranges.findIndex((range) => range.id === selectedId);
@@ -116,6 +118,7 @@ export default function CaptionList(props: Props) {
               {selected && (
                 <View style={styles.actions}>
                   {action('문구', Pencil, onEdit)}
+                  {action('강조', Highlighter, onEmphasis)}
                   {action('시간', Timer, onTiming)}
                   {action('삭제', Trash2, onDelete)}
                 </View>

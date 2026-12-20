@@ -35,7 +35,7 @@ export function parse(text: string): Saved | null {
         ...project,
         media: project.media.map((m) => ({ ...m, kind: m.kind ?? 'video' })),
         clips: project.clips.map((c) => ({ ...CLIP_DEFAULTS, ...c })),
-        captions: project.captions.map((c) => ({ ...CAPTION_DEFAULTS, ...c })),
+        captions: project.captions.map((c) => ({ ...CAPTION_DEFAULTS, ...c, marks: c.marks ?? [] })),
       },
     };
   } catch {

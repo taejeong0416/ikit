@@ -17,9 +17,11 @@ import {
   type LucideIcon,
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { SkTypefaceFontProvider } from 'react-native-skia';
 
 import { ADJUSTS, DEFAULT_LOOK, type AdjustKey } from '../../editor/color';
 import { SCALE_LIMIT } from '../../editor/geometry';
+import { EMPHASES, LABEL_STYLES, styleOf, toggleMark, wordsOf, type LabelStyle } from '../../editor/labels';
 import {
   editContent,
   updateOverlay,
@@ -27,7 +29,6 @@ import {
   type Overlay,
   type OverlayMotion,
   type Place,
-  type TextStyle,
 } from '../../editor/overlays';
 import {
   applyClipToAll,
@@ -39,17 +40,17 @@ import {
   updateClip,
   type CaptionPosition,
   type CaptionSize,
-  type CaptionStyle,
   type ClipMotion,
   type Project,
   type Ratio,
   type Selection,
 } from '../../editor/project';
 import { MAX_FADE_SECONDS, updateSound, type Sound } from '../../editor/sounds';
-import { TEXT_COLORS, TEXT_FONTS } from '../../editor/textFonts';
+import { TEXT_COLORS, TEXT_FONTS, type FontKey } from '../../editor/textFonts';
 import { TRANSITION_SECONDS, TRANSITIONS } from '../../editor/transition';
 import { colors, disabledOpacity, fonts, fontSize, hitArea, radius, size, space } from '../../theme';
 import FilterStrip from './FilterStrip';
+import LabelStrip from './LabelStrip';
 import Slider from './Slider';
 import ToolItem, { ICON_SIZE } from './ToolItem';
 
@@ -64,6 +65,7 @@ export type PanelKey =
   | 'font'
   | 'color'
   | 'style'
+  | 'emphasis'
   | 'size'
   | 'position'
   | 'appear'
@@ -82,6 +84,7 @@ const TITLE: Record<PanelKey, string> = {
   font: '글꼴',
   color: '색',
   style: '스타일',
+  emphasis: '단어 강조',
   size: '크기',
   position: '위치',
   appear: '나타나기',
@@ -106,22 +109,12 @@ type Props = {
   project: Project;
   selection: Selection;
   scene: string;
+  // 글꼴을 아직 읽지 못했으면 null이다
+  fontMgr: SkTypefaceFontProvider | null;
   edit: Edit;
   onClose: () => void;
 };
 
-export const CAPTION_STYLES: { value: CaptionStyle; label: string }[] = [
-  { value: 'box', label: '상자' },
-  { value: 'outline', label: '외곽선' },
-  { value: 'invert', label: '색 바탕' },
-];
-const TEXT_STYLES: { value: TextStyle; label: string }[] = [
-  { value: 'shadow', label: '그림자' },
-  { value: 'outline', label: '외곽선' },
-  { value: 'box', label: '상자' },
-  { value: 'invert', label: '색 바탕' },
-  { value: 'plain', label: '글자만' },
-];
 export const POSITIONS: { value: CaptionPosition; label: string; icon: LucideIcon }[] = [
   { value: 'top', label: '위', icon: AlignVerticalJustifyStart },
   { value: 'middle', label: '가운데', icon: AlignVerticalJustifyCenter },
@@ -220,7 +213,7 @@ function Colors({ value, onPick }: { value: string; onPick: (color: string) => v
 }
 
 export default function Panel(props: Props) {
-  const { panel, project, selection, scene, edit, onClose } = props;
+  const { panel, project, selection, scene, fontMgr, edit, onClose } = props;
   const insets = useSafeAreaInsets();
   const [adjustKey, setAdjustKey] = useState<AdjustKey>('brightness');
   const [placeKey, setPlaceKey] = useState<PlaceKey>('scale');
@@ -290,7 +283,38 @@ export default function Panel(props: Props) {
       if (panel === 'font') return fontRow(caption.font, (font) => set({ font }));
       if (panel === 'color') return <Colors value={caption.color} onPick={(color) => set({ color })} />;
       if (panel === 'style') {
-        return <Row>{CAPTION_STYLES.map(({ value, label }) => chip(value, label, caption.style, (style) => set({ style })))}</Row>;
+        return styleStrip(caption, (style) => set({ style, emphasis: styleOf(style).emphasis }));
+      }
+      if (panel === 'emphasis') {
+        const { text, marks, style, color, font, emphasis, accent } = caption;
+        return (
+          <>
+            <Row>
+              {wordsOf(text).map((word, i) => (
+                <Chip
+                  key={i}
+                  label={word}
+                  selected={marks.includes(i)}
+                  onPress={() => set({ marks: toggleMark(marks, i) })}
+                />
+              ))}
+            </Row>
+            {fontMgr && (
+              <LabelStrip
+                samples={EMPHASES.map(({ value, label }) => ({
+                  value,
+                  label,
+                  look: { style, color, font, accent, emphasis: value, marks: [0] },
+                }))}
+                text="강조"
+                fontMgr={fontMgr}
+                selected={emphasis}
+                onPick={(next) => set({ emphasis: next })}
+              />
+            )}
+            <Colors value={accent} onPick={(next) => set({ accent: next })} />
+          </>
+        );
       }
       if (panel === 'size') {
         return (
@@ -325,7 +349,20 @@ export default function Panel(props: Props) {
       ))}
     </Row>
   );
-  const fontRow = (current: string, pick: (font: (typeof TEXT_FONTS)[number]['key']) => void) => (
+  const styleStrip = (
+    { style, color, font }: { style: LabelStyle; color: string; font: FontKey },
+    pick: (style: LabelStyle) => void,
+  ) =>
+    fontMgr && (
+      <LabelStrip
+        samples={LABEL_STYLES.map(({ value, label }) => ({ value, label, look: { style: value, color, font } }))}
+        text="자막"
+        fontMgr={fontMgr}
+        selected={style}
+        onPick={pick}
+      />
+    );
+  const fontRow = (current: string, pick: (font: FontKey) => void) => (
     <Row>
       {TEXT_FONTS.map(({ key, label, family }) => (
         <ToolItem key={key} label={label} selected={key === current} onPress={() => pick(key)}>
@@ -533,13 +570,7 @@ export default function Panel(props: Props) {
     if (content?.kind === 'text') {
       if (panel === 'font') return fontRow(content.font, (font) => edit.apply((p) => editContent(p, id, { font })));
       if (panel === 'style') {
-        return (
-          <Row>
-            {TEXT_STYLES.map(({ value, label }) =>
-              chip(value, label, content.style, (style) => edit.apply((p) => editContent(p, id, { style }))),
-            )}
-          </Row>
-        );
+        return styleStrip(content, (style) => edit.apply((p) => editContent(p, id, { style })));
       }
     }
     if (panel === 'color' && content && 'color' in content) {
@@ -560,7 +591,9 @@ export default function Panel(props: Props) {
   return (
     <View style={[styles.root, { paddingBottom: insets.bottom }]}>
       <View style={styles.header}>
-        <Text style={styles.title}>{TITLE[panel]}</Text>
+        <Text style={styles.title}>
+          {panel === 'emphasis' && caption?.marks.length === 0 ? '강조할 단어를 누르세요' : TITLE[panel]}
+        </Text>
         <View style={styles.actions}>
           {clip && (panel === 'filter' || panel === 'adjust') &&
             toAll((p) => applyClipToAll(p, id, 'look'), project.clips.length)}

@@ -19,9 +19,9 @@ test('협찬 연결 없이 저장된 릴스는 연결이 null이다', () => {
   expect(saved?.project).toEqual({ ...project, dealId: null });
 });
 
-test('크기 없이 저장된 자막은 보통 크기다', () => {
+test('크기와 강조 없이 저장된 자막은 기본값으로 채운다', () => {
   const { project: withCaption } = addCaption(project, 1, '자막');
-  const { size: _, ...old } = withCaption.captions[0];
+  const { size: _s, marks: _m, emphasis: _e, accent: _a, ...old } = withCaption.captions[0];
   const saved = parse(JSON.stringify({ version: 1, updatedAt: 5, project: { ...withCaption, captions: [old] } }));
   expect(saved?.project).toEqual(withCaption);
 });

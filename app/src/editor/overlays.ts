@@ -9,16 +9,16 @@ import {
   type Range,
   type Spot,
 } from './project';
+import type { LabelStyle } from './labels';
 import { DEFAULT_FONT, type FontKey } from './textFonts';
 
 // duration은 타임라인의 길이(초)
 export type Anchor = Spot & { id: string; duration: number };
 
-export type TextStyle = 'shadow' | 'outline' | 'box' | 'invert' | 'plain';
 export type OverlayMotion = 'none' | 'fade' | 'pop' | 'rise';
 export type BlurShape = 'circle' | 'square' | 'wide';
 export type Content =
-  | { kind: 'text'; text: string; font: FontKey; color: string; style: TextStyle }
+  | { kind: 'text'; text: string; font: FontKey; color: string; style: LabelStyle }
   | { kind: 'sticker'; name: string; color: string }
   | { kind: 'emoji'; text: string }
   // aspect는 가로를 세로로 나눈 값

@@ -1150,6 +1150,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
             selectedId={selection?.type === 'caption' ? selection.id : undefined}
             onSelect={(range) => select({ type: 'caption', id: range.id }, range)}
             onEdit={() => onTool('text')}
+            onEmphasis={() => openPanel('emphasis')}
             onTiming={() => {
               pausePreview();
               setTiming(true);
@@ -1177,6 +1178,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
             project={shown}
             selection={selection}
             scene={thumbUri(sceneAt(project, sceneTime))}
+            fontMgr={fontMgr}
             edit={edit}
             onClose={closePanel}
           />

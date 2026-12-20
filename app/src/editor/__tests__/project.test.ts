@@ -171,6 +171,14 @@ describe('자막', () => {
     expect(withCaption(styled, 8).project.captions[2]).toMatchObject({ style: 'invert', position: 'top' });
   });
 
+  test('문구를 고쳐도 남은 단어의 강조를 지키고, 모두 적용은 강조 모양만 맞춘다', () => {
+    const first = withCaption(base, 1, '하루 10분');
+    const second = withCaption(first.project, 5, '둘');
+    const marked = editCaption(second.project, first.id, { marks: [1], emphasis: 'ring', accent: '#FF4D5E' });
+    expect(editCaption(marked, first.id, { text: '딱 하루 10분' }).captions[0].marks).toEqual([2]);
+    expect(applyLookToAll(marked, first.id).captions[1]).toMatchObject({ marks: [], emphasis: 'ring', accent: '#FF4D5E' });
+  });
+
   test('문구를 비우거나 삭제하면 사라진다', () => {
     const { project, id } = withCaption(base, 5);
     expect(editCaption(project, id, { text: ' 새 문구 ' }).captions[0].text).toBe('새 문구');

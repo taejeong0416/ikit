@@ -1,43 +1,30 @@
 import type { FrameDrawer, VideoFrame } from '@azzapp/react-native-skia-video';
 import {
   ClipOp,
-  PaintStyle,
   Skia,
-  StrokeCap,
-  StrokeJoin,
-  TextAlign,
   TileMode,
   type SkCanvas,
   type SkImage,
   type SkImageFilter,
   type SkPaint,
-  type SkParagraph,
   type SkPath,
   type SkTypefaceFontProvider,
 } from 'react-native-skia';
 
-import { toDisplayText } from '../text/wordJoiner';
-import {
-  CAPTION_FONT_SIZE,
-  CAPTION_PADDING,
-  CAPTION_STROKE_WIDTH,
-  CAPTION_WIDTH,
-  captionFrame,
-} from './caption';
+import { CAPTION_FONT_SIZE, CAPTION_PADDING, CAPTION_WIDTH, captionFrame } from './caption';
 import { isPlain, lookMatrix } from './color';
-import { anchorRange, motionAt, type BlurShape, type Content, type Overlay, type TextStyle } from './overlays';
+import { drawLabel, fillPaint, makeLabel, makeParagraph, strokePaint, type Label } from './drawLabel';
+import { anchorRange, motionAt, type BlurShape, type Content, type Overlay } from './overlays';
 import {
   captionRanges,
   clipRanges,
   RATIO_SIZE,
   type CaptionPosition,
-  type CaptionStyle,
   type ClipMotion,
   type Frame,
   type Project,
 } from './project';
 import { stickerOf } from './stickers';
-import { contrastOf, fontOf, type FontKey } from './textFonts';
 import { blendAt, cutsOf, type Cut, type Side } from './transition';
 
 // 크기를 바꾸지 않은 요소의 크기. 가로 1080 좌표를 쓴다
@@ -50,8 +37,7 @@ const BLUR_SIZE: Record<BlurShape, { width: number; height: number }> = {
   square: { width: 340, height: 340 },
   wide: { width: 560, height: 180 },
 };
-const BOX_RADIUS = 12;
-const BOX_OPACITY = 0.6;
+const BLUR_RADIUS = 12;
 const MOSAIC_CELL = 34;
 const BACKDROP_BLUR = 48;
 // 움직임이 끝날 때까지 커지는 비율
@@ -61,8 +47,7 @@ const MOTION_ZOOM = 0.18;
 export type ReelImages = Record<string, SkImage | null>;
 export type ReelAssets = { fontMgr: SkTypefaceFontProvider; images: ReelImages };
 
-type Label = { fill: SkParagraph; stroke: SkParagraph | null; width: number; height: number };
-type CaptionDraw = Label & { id: string; start: number; end: number; box: SkPaint | null; position: CaptionPosition };
+type CaptionDraw = Label & { id: string; start: number; end: number; position: CaptionPosition };
 type ClipDraw = {
   id: string;
   start: number;
@@ -80,7 +65,6 @@ export type OverlayDraw = {
   width: number;
   height: number;
   label: Label | null;
-  box: SkPaint | null;
   image: SkImage | null;
   path: SkPath | null;
   paint: SkPaint;
@@ -94,89 +78,19 @@ export type ReelScene = {
   overlays: OverlayDraw[];
 };
 
-function fillPaint(color: string, opacity = 1): SkPaint {
-  const paint = Skia.Paint();
-  paint.setAntiAlias(true);
-  paint.setColor(Skia.Color(color));
-  paint.setAlphaf(opacity);
-  return paint;
-}
-
-function strokePaint(color: string, width: number): SkPaint {
-  const paint = fillPaint(color);
-  paint.setStyle(PaintStyle.Stroke);
-  paint.setStrokeWidth(width);
-  paint.setStrokeJoin(StrokeJoin.Round);
-  paint.setStrokeCap(StrokeCap.Round);
-  return paint;
-}
-
-type TextLook = { fontSize: number; color: string; font: FontKey | null; stroke?: number; shadow?: boolean };
-
-// 끄는 동안 같은 글을 다시 배치하지 않는다
-const MAX_PARAGRAPHS = 200;
-const paragraphs = new WeakMap<SkTypefaceFontProvider, Map<string, SkParagraph>>();
-
-function makeParagraph(text: string, look: TextLook, fontMgr: SkTypefaceFontProvider): SkParagraph {
-  const made = paragraphs.get(fontMgr) ?? new Map<string, SkParagraph>();
-  paragraphs.set(fontMgr, made);
-  const key = JSON.stringify([text, look]);
-  const before = made.get(key);
-  if (before) return before;
-
-  const font = look.font && fontOf(look.font);
-  const style = {
-    color: Skia.Color(look.color),
-    fontSize: look.fontSize * (font?.grow ?? 1),
-    fontFamilies: font ? [font.family] : [],
-    shadows: look.shadow ? [{ color: Skia.Color('rgba(0, 0, 0, 0.7)'), offset: { x: 0, y: 3 }, blurRadius: 14 }] : [],
-  };
-  const builder = Skia.ParagraphBuilder.Make({ textAlign: TextAlign.Center }, fontMgr);
-  if (look.stroke) builder.pushStyle(style, strokePaint(look.color, look.stroke));
-  else builder.pushStyle(style);
-  const paragraph = builder.addText(text).pop().build();
-  paragraph.layout(CAPTION_WIDTH);
-  if (made.size >= MAX_PARAGRAPHS) made.clear();
-  made.set(key, paragraph);
-  return paragraph;
-}
-
-type LabelStyle = CaptionStyle | TextStyle;
-
-function makeLabel(
-  text: string,
-  style: LabelStyle,
-  look: { fontSize: number; color: string; font: FontKey },
-  fontMgr: SkTypefaceFontProvider,
-): Label {
-  const display = toDisplayText(text);
-  const color = style === 'invert' ? contrastOf(look.color) : look.color;
-  const fill = makeParagraph(display, { ...look, color, shadow: style === 'shadow' }, fontMgr);
-  const stroke =
-    style === 'outline'
-      ? makeParagraph(display, { ...look, color: contrastOf(look.color), stroke: CAPTION_STROKE_WIDTH }, fontMgr)
-      : null;
-  return { fill, stroke, width: fill.getLongestLine(), height: fill.getHeight() };
-}
-
-const boxPaint = (style: LabelStyle, color: string) => {
-  if (style === 'box') return fillPaint('#000000', BOX_OPACITY);
-  return style === 'invert' ? fillPaint(color) : null;
-};
-
 function overlayParts(content: Content, { fontMgr, images }: ReelAssets) {
-  const none = { label: null, box: null, image: null, path: null, paint: fillPaint('#000000') };
+  const none = { label: null, image: null, path: null, paint: fillPaint('#000000') };
   switch (content.kind) {
     case 'text': {
-      const label = makeLabel(content.text, content.style, { ...content, fontSize: TEXT_SIZE }, fontMgr);
+      const label = makeLabel(content.text, { ...content, fontSize: TEXT_SIZE }, fontMgr);
       const size = { width: label.width + 2 * CAPTION_PADDING, height: label.height + 2 * CAPTION_PADDING };
-      return { ...none, ...size, label, box: boxPaint(content.style, content.color) };
+      return { ...none, ...size, label };
     }
     case 'emoji': {
       const look = { fontSize: EMOJI_SIZE, color: '#000000', font: null };
       const fill = makeParagraph(content.text, look, fontMgr);
       const size = { width: fill.getLongestLine(), height: fill.getHeight() };
-      return { ...none, ...size, label: { fill, stroke: null, ...size } };
+      return { ...none, ...size, label: { under: [], layers: [{ paragraph: fill, dx: 0, dy: 0 }], over: [], ...size } };
     }
     case 'sticker': {
       const { path, weight } = stickerOf(content.name);
@@ -211,9 +125,9 @@ export function buildReelScene(project: Project, assets: ReelAssets): ReelScene 
       return { ...ranges[i], image, frame: clip.frame, motion: clip.motion, paint, backdrop };
     }),
     captions: captionRanges(project).map(({ id, start, end }) => {
-      const { text, style, position, size, font, color } = project.captions.find((c) => c.id === id)!;
-      const label = makeLabel(text, style, { fontSize: CAPTION_FONT_SIZE[size], font, color }, assets.fontMgr);
-      return { ...label, id, start, end, box: boxPaint(style, color), position };
+      const caption = project.captions.find((c) => c.id === id)!;
+      const label = makeLabel(caption.text, { ...caption, fontSize: CAPTION_FONT_SIZE[caption.size] }, assets.fontMgr);
+      return { ...label, id, start, end, position: caption.position };
     }),
     overlays: project.overlays.map((overlay) => {
       const { start, end } = anchorRange(project, overlay);
@@ -299,12 +213,6 @@ function drawClip(
   canvas.restore();
 }
 
-function drawLabel(canvas: SkCanvas, { fill, stroke }: Label, x: number, y: number) {
-  'worklet';
-  stroke?.paint(canvas, x, y);
-  fill.paint(canvas, x, y);
-}
-
 function drawOverlay(
   { canvas, width, height }: Canvas,
   item: OverlayDraw,
@@ -313,7 +221,7 @@ function drawOverlay(
   fade: SkPaint,
 ) {
   'worklet';
-  const { overlay, label, box, image, path, paint } = item;
+  const { overlay, label, image, path, paint } = item;
   const { content } = overlay;
   const motion = motionAt(overlay.motion, time - item.start, item.end - time);
   const area = { x: -item.width / 2, y: -item.height / 2, width: item.width, height: item.height };
@@ -326,12 +234,11 @@ function drawOverlay(
   canvas.rotate(overlay.rotation, 0, 0);
   canvas.scale(overlay.scale * motion.scale, overlay.scale * motion.scale);
   if (content.kind === 'blur') {
-    const r = content.shape === 'circle' ? item.width / 2 : BOX_RADIUS;
+    const r = content.shape === 'circle' ? item.width / 2 : BLUR_RADIUS;
     canvas.clipRRect({ rect: area, rx: r, ry: r }, ClipOp.Intersect, true);
     canvas.saveLayer(null, area, mosaic);
     canvas.restore();
   }
-  if (box) canvas.drawRRect({ rect: area, rx: BOX_RADIUS, ry: BOX_RADIUS }, box);
   if (label) drawLabel(canvas, label, -CAPTION_WIDTH / 2, -label.height / 2);
   if (image) {
     canvas.drawImageRect(image, { x: 0, y: 0, width: image.width(), height: image.height() }, area, paint);
@@ -389,7 +296,6 @@ export function createReelDrawer(scene: ReelScene): FrameDrawer {
     const caption = captions.find((c) => time >= c.start && time < c.end);
     if (caption) {
       const layout = captionFrame(caption.position, caption, scene);
-      if (caption.box) canvas.drawRRect({ rect: layout.box, rx: BOX_RADIUS, ry: BOX_RADIUS }, caption.box);
       drawLabel(canvas, caption, layout.paragraph.x, layout.paragraph.y);
     }
 
