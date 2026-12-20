@@ -18,4 +18,4 @@ test = "npm --prefix app test"
 tests = ["app/**/__tests__/*", "app/**/*.test.*"]
 
 [review]
-docs = ["AGENTS.md", "wiki/결정-기록.md", "wiki/05-제품-설계.md", "wiki/09-모바일-편집기.md"]
+docs = ["AGENTS.md", "wiki/결정-기록.md", "wiki/05-제품-설계.md", "wiki/09-모바일-편집기.md", "output/기획자-논의-안건.md", "output/화면-구성안.md", "output/기능-명세.md", "output/인터뷰-질문.md"]
