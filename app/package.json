@@ -4,11 +4,17 @@
   "main": "index.ts",
   "dependencies": {
     "@azzapp/react-native-skia-video": "1.0.0-rc.4",
+    "@expo-google-fonts/black-han-sans": "^0.4.1",
+    "@expo-google-fonts/do-hyeon": "^0.4.1",
+    "@expo-google-fonts/gowun-batang": "^0.4.1",
+    "@expo-google-fonts/jua": "^0.4.1",
+    "@expo-google-fonts/nanum-pen-script": "^0.4.0",
     "expo": "~58.1.4",
     "expo-asset": "~58.0.21",
     "expo-build-properties": "~58.0.12",
     "expo-file-system": "~58.0.18",
     "expo-font": "~58.0.12",
+    "expo-image-manipulator": "~58.0.16",
     "expo-image-picker": "~58.0.10",
     "expo-media-library": "~58.0.15",
     "expo-sharing": "~58.0.24",
@@ -32,6 +38,7 @@
     "@types/react": "~19.3.0",
     "jest": "^30.5.2",
     "jest-expo": "~58.0.17",
+    "patch-package": "^8.0.1",
     "tsx": "^4.23.16",
     "typescript": "~6.0.3"
   },
@@ -40,7 +47,8 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "test": "jest"
+    "test": "jest",
+    "postinstall": "node scripts/apply-patches.mjs"
   },
   "private": true,
   "jest": {

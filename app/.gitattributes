@@ -1,0 +1,2 @@
+# 줄바꿈이 바뀌면 patch-package가 적용하지 못한다
+patches/*.patch -text

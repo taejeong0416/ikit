@@ -1,0 +1,468 @@
+diff --git a/node_modules/@azzapp/react-native-skia-video/android/cpp/VideoComposition.cpp b/node_modules/@azzapp/react-native-skia-video/android/cpp/VideoComposition.cpp
+index ae5a3a0..b1eb30c 100644
+--- a/node_modules/@azzapp/react-native-skia-video/android/cpp/VideoComposition.cpp
++++ b/node_modules/@azzapp/react-native-skia-video/android/cpp/VideoComposition.cpp
+@@ -86,6 +86,13 @@ VideoComposition::fromJSIObject(jsi::Runtime& runtime,
+                             (int)res.getProperty(runtime, "height").asNumber());
+       }
+     }
++    if (jsItem.hasProperty(runtime, "speed")) {
++      auto speedProp = jsItem.getProperty(runtime, "speed");
++      if (speedProp.isNumber()) {
++        item->setFieldValue(itemCls->getField<jdouble>("speed"),
++                            speedProp.asNumber());
++      }
++    }
+     bool isVideo = true;
+     if (jsItem.hasProperty(runtime, "kind")) {
+       auto kindProp = jsItem.getProperty(runtime, "kind");
+diff --git a/node_modules/@azzapp/react-native-skia-video/android/src/main/java/com/azzapp/rnskv/AudioCompositionExporter.java b/node_modules/@azzapp/react-native-skia-video/android/src/main/java/com/azzapp/rnskv/AudioCompositionExporter.java
+index b24ea7f..39450c4 100644
+--- a/node_modules/@azzapp/react-native-skia-video/android/src/main/java/com/azzapp/rnskv/AudioCompositionExporter.java
++++ b/node_modules/@azzapp/react-native-skia-video/android/src/main/java/com/azzapp/rnskv/AudioCompositionExporter.java
+@@ -5,6 +5,12 @@ import android.media.MediaCodecInfo;
+ import android.media.MediaExtractor;
+ import android.media.MediaFormat;
+ 
++import androidx.annotation.OptIn;
++import androidx.media3.common.C;
++import androidx.media3.common.audio.AudioProcessor;
++import androidx.media3.common.audio.SonicAudioProcessor;
++import androidx.media3.common.util.UnstableApi;
++
+ import java.nio.ByteBuffer;
+ import java.nio.ByteOrder;
+ import java.nio.ShortBuffer;
+@@ -18,6 +24,7 @@ import java.util.function.BooleanSupplier;
+  * video composition. The pipeline is synchronous and meant to be run on a
+  * dedicated thread, in parallel of the video frames encoding.
+  */
++@OptIn(markerClass = UnstableApi.class)
+ public class AudioCompositionExporter {
+ 
+   public static final String AUDIO_MIME_TYPE = "audio/mp4a-latm";
+@@ -287,6 +294,10 @@ public class AudioCompositionExporter {
+ 
+     private boolean firstBuffer = true;
+ 
++    // Plays the item at its speed without changing its pitch, null at normal speed. The samples
++    // in the buffer are then those of the stretched sound.
++    private SonicAudioProcessor sonic;
++
+     private final MediaCodec.BufferInfo decoderBufferInfo = new MediaCodec.BufferInfo();
+ 
+     // Decoded source samples (interleaved), starting at bufferStartFrame
+@@ -302,7 +313,7 @@ public class AudioCompositionExporter {
+       itemEndFrame = itemStartFrame + Math.round(item.getDuration() * sampleRate);
+       this.item = item;
+       startTimeUs = TimeHelpers.secToUs(item.getStartTime());
+-      endTimeUs = startTimeUs + TimeHelpers.secToUs(item.getDuration());
++      endTimeUs = startTimeUs + TimeHelpers.secToUs(item.getSourceDuration());
+ 
+       extractor = new MediaExtractor();
+       try {
+@@ -319,13 +330,9 @@ public class AudioCompositionExporter {
+           }
+         }
+         if (audioTrackIndex == -1) {
+-          if (item.isVideo()) {
+-            // Video item without audio track: keep it silent.
+-            hasAudioTrack = false;
+-            return;
+-          }
+-          throw new RuntimeException(
+-            "No audio track for path: " + item.getPath());
++          // An item without audio track: keep it silent.
++          hasAudioTrack = false;
++          return;
+         }
+         extractor.selectTrack(audioTrackIndex);
+         extractor.seekTo(startTimeUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+@@ -466,25 +473,60 @@ public class AudioCompositionExporter {
+           } else if (offsetUs > 0) {
+             // The audio starts after the requested start time: keep the
+             // offset so the audio stays aligned on the composition timeline.
+-            bufferStartFrame = Math.round(offsetUs * srcSampleRate / 1000000.0);
++            bufferStartFrame =
++              Math.round(offsetUs * srcSampleRate / 1000000.0 / item.getSpeed());
+           }
+         }
+         int keptFrames = frames - skipFrames;
+         if (keptFrames > 0) {
+-          appendSamples(output, skipFrames * srcChannelCount, keptFrames);
++          output.position(output.position() + skipFrames * srcChannelCount * 2);
++          if (item.getSpeed() == 1) {
++            appendSamples(output, keptFrames);
++          } else {
++            stretch(output);
++          }
+         }
+       }
++      if (outputDone && sonic != null) {
++        sonic.queueEndOfStream();
++        drainSonic();
++      }
+       decoder.releaseOutputBuffer(outputIndex, false);
+       return true;
+     }
+ 
+-    private void appendSamples(ByteBuffer output, int skipSamples, int frames) {
++    private void stretch(ByteBuffer output) {
++      if (sonic == null) {
++        sonic = new SonicAudioProcessor();
++        sonic.setSpeed((float) item.getSpeed());
++        try {
++          sonic.configure(new AudioProcessor.AudioFormat(
++            srcSampleRate, srcChannelCount, C.ENCODING_PCM_16BIT));
++        } catch (AudioProcessor.UnhandledAudioFormatException e) {
++          throw new RuntimeException(e);
++        }
++        sonic.flush(AudioProcessor.StreamMetadata.DEFAULT);
++      }
++      sonic.queueInput(output);
++      drainSonic();
++    }
++
++    private void drainSonic() {
++      ByteBuffer stretched = sonic.getOutput();
++      while (stretched.hasRemaining()) {
++        int frames = stretched.remaining() / 2 / srcChannelCount;
++        appendSamples(stretched, frames);
++        stretched.position(stretched.limit());
++        stretched = sonic.getOutput();
++      }
++    }
++
++    private void appendSamples(ByteBuffer output, int frames) {
+       int requiredFrames = bufferFrames + frames;
+       int requiredLength = requiredFrames * srcChannelCount;
+       if (buffer.length < requiredLength) {
+         buffer = Arrays.copyOf(buffer, Math.max(requiredLength, buffer.length * 2));
+       }
+-      output.position(output.position() + skipSamples * 2);
+       output.asShortBuffer().get(
+         buffer, bufferFrames * srcChannelCount, frames * srcChannelCount);
+       bufferFrames = requiredFrames;
+diff --git a/node_modules/@azzapp/react-native-skia-video/android/src/main/java/com/azzapp/rnskv/AudioCompositionPlayer.java b/node_modules/@azzapp/react-native-skia-video/android/src/main/java/com/azzapp/rnskv/AudioCompositionPlayer.java
+index 1c4e502..0d3622e 100644
+--- a/node_modules/@azzapp/react-native-skia-video/android/src/main/java/com/azzapp/rnskv/AudioCompositionPlayer.java
++++ b/node_modules/@azzapp/react-native-skia-video/android/src/main/java/com/azzapp/rnskv/AudioCompositionPlayer.java
+@@ -9,7 +9,6 @@ import androidx.media3.common.MediaItem;
+ import androidx.media3.common.PlaybackException;
+ import androidx.media3.common.PlaybackParameters;
+ import androidx.media3.common.Player;
+-import androidx.media3.common.Tracks;
+ import androidx.media3.common.util.UnstableApi;
+ import androidx.media3.exoplayer.ExoPlayer;
+ 
+@@ -160,12 +159,16 @@ public class AudioCompositionPlayer {
+ 
+     private long lastStartElapsedMs = -1;
+ 
++    // The speed of the item, the drift corrections apply on top of it.
++    private final float itemSpeed;
++
+     private float currentSpeed = 1f;
+ 
+     ItemPlayer(VideoComposition.Item item, float masterVolume, OnErrorListener onErrorListener) {
+       this.item = item;
+       compositionStartTimeUs = TimeHelpers.secToUs(item.getCompositionStartTime());
+       durationUs = TimeHelpers.secToUs(item.getDuration());
++      itemSpeed = (float) item.getSpeed();
+       this.masterVolume = masterVolume;
+ 
+       player = new ExoPlayer.Builder(
+@@ -173,32 +176,16 @@ public class AudioCompositionPlayer {
+       ).setLooper(Looper.myLooper()).build();
+ 
+       player.addListener(new Player.Listener() {
+-        private boolean audioTrackChecked = false;
+-
+         @Override
+         public void onPlayerError(PlaybackException error) {
+           onErrorListener.onError(error.getMessage());
+         }
+-
+-        @Override
+-        public void onTracksChanged(Tracks tracks) {
+-          if (item.isVideo() || audioTrackChecked || tracks.getGroups().isEmpty()) {
+-            return;
+-          }
+-          audioTrackChecked = true;
+-          for (Tracks.Group group : tracks.getGroups()) {
+-            if (group.getType() == C.TRACK_TYPE_AUDIO) {
+-              return;
+-            }
+-          }
+-          onErrorListener.onError("No audio track for path: " + item.getPath());
+-        }
+       });
+ 
+       String path = item.getPath();
+       Uri uri = path.startsWith("/") ? Uri.fromFile(new File(path)) : Uri.parse(path);
+       long startTimeMs = Math.round(item.getStartTime() * 1000);
+-      long endTimeMs = startTimeMs + Math.round(item.getDuration() * 1000);
++      long endTimeMs = startTimeMs + Math.round(item.getSourceDuration() * 1000);
+       MediaItem mediaItem = new MediaItem.Builder()
+         .setUri(uri)
+         .setClippingConfiguration(
+@@ -241,14 +228,15 @@ public class AudioCompositionPlayer {
+         return;
+       }
+       applyVolume(localPositionUs);
++      long sourcePositionUs = toSourceUs(localPositionUs);
+       if (!player.getPlayWhenReady()) {
+         // The player is usually already primed at the target position
+         // (prepare, user seek, loop restart): starting it without seeking
+         // avoids the seek + rebuffering latency at the start of playback.
+         long playerPositionUs = player.getCurrentPosition() * 1000;
+-        long targetUs = localPositionUs + seekLeadUs;
++        long targetUs = sourcePositionUs + seekLeadUs;
+         if (Math.abs(playerPositionUs - targetUs) > DRIFT_ADJUST_START_US) {
+-          syncTo(localPositionUs);
++          syncTo(sourcePositionUs);
+         }
+         setSpeed(1f);
+         player.setPlayWhenReady(true);
+@@ -261,7 +249,7 @@ public class AudioCompositionPlayer {
+         return;
+       }
+       long playerPositionUs = player.getCurrentPosition() * 1000;
+-      long driftUs = localPositionUs - playerPositionUs;
++      long driftUs = sourcePositionUs - playerPositionUs;
+       long absDriftUs = Math.abs(driftUs);
+       long nowMs = SystemClock.elapsedRealtime();
+ 
+@@ -275,7 +263,7 @@ public class AudioCompositionPlayer {
+ 
+       if (absDriftUs > HARD_RESYNC_US) {
+         if (lastSyncElapsedMs < 0 || nowMs - lastSyncElapsedMs >= RESYNC_COOLDOWN_MS) {
+-          syncTo(localPositionUs);
++          syncTo(sourcePositionUs);
+           setSpeed(1f);
+         }
+       } else if (absDriftUs > DRIFT_ADJUST_START_US) {
+@@ -285,7 +273,12 @@ public class AudioCompositionPlayer {
+       }
+     }
+ 
+-    private void setSpeed(float speed) {
++    private long toSourceUs(long localPositionUs) {
++      return (long) (localPositionUs * item.getSpeed());
++    }
++
++    private void setSpeed(float correction) {
++      float speed = itemSpeed * correction;
+       if (currentSpeed != speed) {
+         currentSpeed = speed;
+         player.setPlaybackParameters(new PlaybackParameters(speed));
+@@ -296,11 +289,11 @@ public class AudioCompositionPlayer {
+       long localPositionUs =
+         Math.max(0, Math.min(positionUs - compositionStartTimeUs, durationUs));
+       applyVolume(localPositionUs);
+-      syncTo(localPositionUs);
++      syncTo(toSourceUs(localPositionUs));
+     }
+ 
+-    private void syncTo(long localPositionUs) {
+-      player.seekTo((localPositionUs + seekLeadUs) / 1000);
++    private void syncTo(long sourcePositionUs) {
++      player.seekTo((sourcePositionUs + seekLeadUs) / 1000);
+       lastSyncElapsedMs = SystemClock.elapsedRealtime();
+     }
+ 
+@@ -310,7 +303,7 @@ public class AudioCompositionPlayer {
+ 
+     void setMasterVolume(float masterVolume) {
+       this.masterVolume = masterVolume;
+-      long localPositionUs = player.getCurrentPosition() * 1000;
++      long localPositionUs = (long) (player.getCurrentPosition() * 1000 / item.getSpeed());
+       applyVolume(Math.max(0, Math.min(localPositionUs, durationUs)));
+     }
+ 
+diff --git a/node_modules/@azzapp/react-native-skia-video/android/src/main/java/com/azzapp/rnskv/VideoComposition.java b/node_modules/@azzapp/react-native-skia-video/android/src/main/java/com/azzapp/rnskv/VideoComposition.java
+index a9110e8..79c286f 100644
+--- a/node_modules/@azzapp/react-native-skia-video/android/src/main/java/com/azzapp/rnskv/VideoComposition.java
++++ b/node_modules/@azzapp/react-native-skia-video/android/src/main/java/com/azzapp/rnskv/VideoComposition.java
+@@ -52,6 +52,8 @@ public class VideoComposition {
+     private double compositionStartTime;
+     private double startTime;
+     private double duration;
++    // Media seconds played per composition second: the item covers duration * speed of its media.
++    private double speed = 1;
+     private int width = -1;
+     private int height = -1;
+     // Cap on the decoded long side, resolved against the decoder's own frame
+@@ -102,6 +104,17 @@ public class VideoComposition {
+       return duration;
+     }
+ 
++    public double getSpeed() {
++      return speed;
++    }
++
++    /**
++     * How much of its media the item covers, in seconds.
++     */
++    public double getSourceDuration() {
++      return duration * speed;
++    }
++
+     public int getWidth() {
+       return width;
+     }
+diff --git a/node_modules/@azzapp/react-native-skia-video/android/src/main/java/com/azzapp/rnskv/VideoCompositionFramesExtractorSync.java b/node_modules/@azzapp/react-native-skia-video/android/src/main/java/com/azzapp/rnskv/VideoCompositionFramesExtractorSync.java
+index 52e6969..60ef8fd 100644
+--- a/node_modules/@azzapp/react-native-skia-video/android/src/main/java/com/azzapp/rnskv/VideoCompositionFramesExtractorSync.java
++++ b/node_modules/@azzapp/react-native-skia-video/android/src/main/java/com/azzapp/rnskv/VideoCompositionFramesExtractorSync.java
+@@ -166,7 +166,8 @@ public class VideoCompositionFramesExtractorSync {
+       long itemCurrentTimeUs = itemTime;
+       long startTimeUs = TimeHelpers.secToUs(item.getStartTime());
+       long compositionStartTimeUs = TimeHelpers.secToUs(item.getCompositionStartTime());
+-      if (itemCurrentTimeUs - startTimeUs < decodingTimeUs - compositionStartTimeUs) {
++      if (itemCurrentTimeUs - startTimeUs
++        < (long) ((decodingTimeUs - compositionStartTimeUs) * item.getSpeed())) {
+         allItemsReady = false;
+       }
+     }
+diff --git a/node_modules/@azzapp/react-native-skia-video/android/src/main/java/com/azzapp/rnskv/VideoCompositionItemDecoder.java b/node_modules/@azzapp/react-native-skia-video/android/src/main/java/com/azzapp/rnskv/VideoCompositionItemDecoder.java
+index 95cc600..7e2002c 100644
+--- a/node_modules/@azzapp/react-native-skia-video/android/src/main/java/com/azzapp/rnskv/VideoCompositionItemDecoder.java
++++ b/node_modules/@azzapp/react-native-skia-video/android/src/main/java/com/azzapp/rnskv/VideoCompositionItemDecoder.java
+@@ -482,7 +482,7 @@ public class VideoCompositionItemDecoder extends MediaCodec.Callback {
+     }
+     boolean outputEOS = (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
+     boolean sampleOutOfBounds =
+-      info.presentationTimeUs > TimeHelpers.secToUs(item.getStartTime() + item.getDuration());
++      info.presentationTimeUs > TimeHelpers.secToUs(item.getStartTime() + item.getSourceDuration());
+     boolean sampleBeforeStartTime =
+       info.presentationTimeUs < TimeHelpers.secToUs(item.getStartTime());
+ 
+@@ -590,7 +590,8 @@ public class VideoCompositionItemDecoder extends MediaCodec.Callback {
+     long startTimeUs = TimeHelpers.secToUs(item.getStartTime());
+     // The time of the video at compositionTimeUs: not clamped to the start of the item, unlike a
+     // seek's (see getItemTimeUs).
+-    long positionUs = startTimeUs + compositionTimeUs - compositionStartTimeUs;
++    long positionUs =
++      startTimeUs + (long) ((compositionTimeUs - compositionStartTimeUs) * item.getSpeed());
+ 
+     Frame frameToRender = null;
+     if (catchingUp) {
+@@ -788,7 +789,8 @@ public class VideoCompositionItemDecoder extends MediaCodec.Callback {
+    */
+   private long getItemTimeUs(long compositionTimeUs) {
+     long itemTimeUs = compositionTimeUs - TimeHelpers.secToUs(item.getCompositionStartTime());
+-    return TimeHelpers.secToUs(item.getStartTime()) + Math.max(itemTimeUs, 0);
++    return TimeHelpers.secToUs(item.getStartTime())
++      + (long) (Math.max(itemTimeUs, 0) * item.getSpeed());
+   }
+ 
+   /**
+diff --git a/node_modules/@azzapp/react-native-skia-video/lib/typescript/src/types.d.ts b/node_modules/@azzapp/react-native-skia-video/lib/typescript/src/types.d.ts
+index 3496a7f..5c56984 100644
+--- a/node_modules/@azzapp/react-native-skia-video/lib/typescript/src/types.d.ts
++++ b/node_modules/@azzapp/react-native-skia-video/lib/typescript/src/types.d.ts
+@@ -239,6 +239,13 @@ type VideoCompositionItemBase = {
+      * The duration in seconds of the item.
+      */
+     duration: number;
++    /**
++     * Media seconds played per composition second: the item covers
++     * `duration * speed` of its media. The pitch of its sound is kept.
++     * Defaults to 1.
++     * @platform android
++     */
++    speed?: number;
+ };
+ /**
+  * A video item of a composition. Produces frames passed to the `drawFrame`
+diff --git a/node_modules/@azzapp/react-native-skia-video/src/types.ts b/node_modules/@azzapp/react-native-skia-video/src/types.ts
+index c948582..e70d072 100644
+--- a/node_modules/@azzapp/react-native-skia-video/src/types.ts
++++ b/node_modules/@azzapp/react-native-skia-video/src/types.ts
+@@ -257,6 +257,13 @@ type VideoCompositionItemBase = {
+    * The duration in seconds of the item.
+    */
+   duration: number;
++  /**
++   * Media seconds played per composition second: the item covers
++   * `duration * speed` of its media. The pitch of its sound is kept.
++   * Defaults to 1.
++   * @platform android
++   */
++  speed?: number;
+ };
+ 
+ /**
+diff --git a/node_modules/@azzapp/react-native-skia-video/lib/module/videoCompositionPlayer.js b/node_modules/@azzapp/react-native-skia-video/lib/module/videoCompositionPlayer.js
+index ebda773..8851487 100644
+--- a/node_modules/@azzapp/react-native-skia-video/lib/module/videoCompositionPlayer.js
++++ b/node_modules/@azzapp/react-native-skia-video/lib/module/videoCompositionPlayer.js
+@@ -122,6 +122,9 @@ export const useVideoCompositionPlayer = ({
+   // last drawn, by item.
+   const pendingRedraw = useSharedValue(true);
+   const drawnImages = useSharedValue({});
++  // 'onDemand': the time last drawn: a seek where no item has a frame (a still, a title) brings no
++  // new frame, yet what is drawn may change with the time.
++  const drawnTime = useSharedValue(-1);
+   const redraw = useCallback(() => {
+     'worklet';
+ 
+@@ -245,10 +248,11 @@ export const useVideoCompositionPlayer = ({
+     }
+     // The frames are made all the same: until a new frame comes, the decoders
+     // hand back the last one, which is released here.
+-    if (drawMode === 'onDemand' && !newSurface && !framesExtractor.isPlaying && !pendingRedraw.value && !framesChanged(frames, drawnImages.value)) {
++    if (drawMode === 'onDemand' && !newSurface && !framesExtractor.isPlaying && !pendingRedraw.value && framesExtractor.currentTime === drawnTime.value && !framesChanged(frames, drawnImages.value)) {
+       return;
+     }
+     pendingRedraw.value = false;
++    drawnTime.value = framesExtractor.currentTime;
+     drawnImages.value = Object.fromEntries(Object.keys(frames).map(id => [id, frames[id].image]));
+     let context;
+     try {
+@@ -302,7 +306,7 @@ export const useVideoCompositionPlayer = ({
+         reportFrameError('afterDrawFrame failed', error);
+       }
+     }
+-  }, [afterDrawFrame, beforeDrawFrame, canvasSharedValue, composition, currentFrame, drawFrame, drawMode, drawnImages, frameImageContext, framesExtractor, framesKey, height, pendingRedraw, pixelRatio, staleImage, staleSurface, surfaceDevice, surfaceSharedValue, width]);
++  }, [afterDrawFrame, beforeDrawFrame, canvasSharedValue, composition, currentFrame, drawFrame, drawMode, drawnImages, drawnTime, frameImageContext, framesExtractor, framesKey, height, pendingRedraw, pixelRatio, staleImage, staleSurface, surfaceDevice, surfaceSharedValue, width]);
+   useFrameCallback(onFrame, true);
+   // What is drawn changed (a new composition, drawFrame, size...): drawn again.
+   useEffect(() => {
+diff --git a/node_modules/@azzapp/react-native-skia-video/src/videoCompositionPlayer.ts b/node_modules/@azzapp/react-native-skia-video/src/videoCompositionPlayer.ts
+index d79d5e9..3fdaae2 100644
+--- a/node_modules/@azzapp/react-native-skia-video/src/videoCompositionPlayer.ts
++++ b/node_modules/@azzapp/react-native-skia-video/src/videoCompositionPlayer.ts
+@@ -230,6 +230,9 @@ export const useVideoCompositionPlayer = <T = undefined>({
+   // last drawn, by item.
+   const pendingRedraw = useSharedValue(true);
+   const drawnImages = useSharedValue<Record<string, SkImage>>({});
++  // 'onDemand': the time last drawn: a seek where no item has a frame (a still, a title) brings no
++  // new frame, yet what is drawn may change with the time.
++  const drawnTime = useSharedValue(-1);
+   const redraw = useCallback(() => {
+     'worklet';
+     pendingRedraw.value = true;
+@@ -383,11 +386,13 @@ export const useVideoCompositionPlayer = <T = undefined>({
+       !newSurface &&
+       !framesExtractor.isPlaying &&
+       !pendingRedraw.value &&
++      framesExtractor.currentTime === drawnTime.value &&
+       !framesChanged(frames, drawnImages.value)
+     ) {
+       return;
+     }
+     pendingRedraw.value = false;
++    drawnTime.value = framesExtractor.currentTime;
+     drawnImages.value = Object.fromEntries(
+       Object.keys(frames).map((id) => [id, frames[id]!.image])
+     );
+@@ -452,6 +457,7 @@ export const useVideoCompositionPlayer = <T = undefined>({
+     drawFrame,
+     drawMode,
+     drawnImages,
++    drawnTime,
+     frameImageContext,
+     framesExtractor,
+     framesKey,
