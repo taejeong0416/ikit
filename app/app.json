@@ -40,7 +40,14 @@
         "expo-image-picker",
         {
           "cameraPermission": false,
-          "microphonePermission": false
+          "microphonePermission": "영상에 넣을 목소리를 녹음할 때 마이크를 씁니다."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "영상에 넣을 목소리를 녹음할 때 마이크를 씁니다.",
+          "enableBackgroundPlayback": false
         }
       ]
     ]

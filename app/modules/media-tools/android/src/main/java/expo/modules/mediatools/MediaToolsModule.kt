@@ -26,6 +26,12 @@ class MediaToolsModule : Module() {
       }
       Unit
     }
+
+    // 소리 트랙의 길이(초)와 파형. 소리가 없거나 풀 수 없으면 실패한다
+    AsyncFunction("readWave") { path: String, perSecond: Int ->
+      val wave = readWave(path, perSecond)
+      mapOf("duration" to wave.duration, "peaks" to wave.peaks)
+    }
   }
 
   private fun shrink(frame: Bitmap): Bitmap {
