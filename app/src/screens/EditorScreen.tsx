@@ -114,7 +114,7 @@ import { useCaptionFont } from '../editor/useCaptionFont';
 import { useQuiet } from '../editor/useQuiet';
 import { useReelExport } from '../editor/useReelExport';
 import { useReelImages } from '../editor/useReelImages';
-import { useVideoImport } from '../editor/useVideoImport';
+import { importText, useVideoImport } from '../editor/useVideoImport';
 import { colors, size, space } from '../theme';
 import { buildComposition, toFilePath } from '../video/composition';
 
@@ -161,7 +161,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   const [autoOpen, setAutoOpen] = useState(false);
   const [silenceOpen, setSilenceOpen] = useState(false);
   const [recordOpen, setRecordOpen] = useState(false);
-  const [readingSound, setReadingSound] = useState(false);
+  const [readingSound, setReadingSound] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   // 첫 화면이나 가이드에서 연 도구 화면과, 닫으면 돌아갈 곳
   const [tray, setTray] = useState<Tray>('home');
@@ -549,7 +549,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   const addMusic = async (from: 'file' | 'video') => {
     setSoundSheet(null);
     try {
-      const source = await pickMusic(project.id, from, () => setReadingSound(true));
+      const source = await pickMusic(project.id, from, () => setReadingSound('음악을 넣고 있어요'));
       if (source) placeSound('music', source, timeRef.current);
     } catch {
       Alert.alert(
@@ -557,7 +557,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
         from === 'file' ? '다른 음악 파일을 골라 주세요.' : '소리가 있는 영상을 골라 주세요.',
       );
     } finally {
-      setReadingSound(false);
+      setReadingSound(null);
     }
   };
   const addEffect = async (effect: Effect) => {
@@ -592,14 +592,14 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   };
   const finishRecord = async (uri: string | null) => {
     closeRecord();
-    setReadingSound(true);
+    setReadingSound('녹음을 넣고 있어요');
     try {
       if (uri === null) throw new Error('No recording');
       placeSound('voice', await importRecording(project.id, uri), recordFrom.current);
     } catch {
       Alert.alert('녹음하지 못했어요', '다른 앱이 마이크를 쓰고 있는지 확인하고 다시 눌러 주세요.');
     } finally {
-      setReadingSound(false);
+      setReadingSound(null);
     }
   };
 
@@ -1255,8 +1255,8 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
           onClose={() => setExportOpen(false)}
         />
       )}
-      {importing && <ImportOverlay {...importing} />}
-      {readingSound && <ImportOverlay current={0} total={0} />}
+      {importing && <ImportOverlay text={importText(importing)} />}
+      {readingSound && <ImportOverlay text={readingSound} />}
     </SafeAreaView>
   );
 }

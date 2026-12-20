@@ -12,7 +12,7 @@ import { dealOf, type Deal, type Message } from './src/data/example';
 import { useReplies } from './src/data/useReplies';
 import { createProject, freeName, newId, type Project } from './src/editor/project';
 import { deleteReel, listReels, loadReel, saveReel } from './src/editor/store';
-import { useVideoImport } from './src/editor/useVideoImport';
+import { importText, useVideoImport } from './src/editor/useVideoImport';
 import CreateScreen from './src/screens/CreateScreen';
 import DealScreen from './src/screens/DealScreen';
 import DealsScreen from './src/screens/DealsScreen';
@@ -164,7 +164,7 @@ export default function App() {
       <StatusBar style="light" />
       <SafeAreaView style={styles.root} edges={['top']}>
         <ToastProvider>{screen()}</ToastProvider>
-        {importing && <ImportOverlay {...importing} />}
+        {importing && <ImportOverlay text={importText(importing)} />}
       </SafeAreaView>
     </SafeAreaProvider>
   );

@@ -1,13 +1,15 @@
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
-import type { ImportProgress } from '../editor/useVideoImport';
-import { colors, fonts, fontSize, space } from '../theme';
+import { colors, fonts, fontSize, radius, space } from '../theme';
 
-export default function ImportOverlay({ current, total }: ImportProgress) {
+// 화면을 누르지 못하게 덮고 하는 일을 알린다
+export default function ImportOverlay({ text }: { text: string }) {
   return (
-    <View style={styles.root}>
-      <ActivityIndicator size="large" color={colors.text} />
-      <Text style={styles.text}>{total === 0 ? '가져오는 중' : `가져오는 중 ${current}/${total}`}</Text>
+    <View style={styles.root} accessibilityLiveRegion="polite">
+      <View style={styles.card}>
+        <ActivityIndicator color={colors.text} />
+        <Text style={styles.text}>{text}</Text>
+      </View>
     </View>
   );
 }
@@ -17,8 +19,16 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: space.lg,
-    backgroundColor: colors.bg,
+    backgroundColor: colors.overlay,
   },
-  text: { color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.large },
+  card: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingVertical: space.lg,
+    paddingHorizontal: space.xl,
+    borderRadius: radius.md,
+    backgroundColor: colors.high,
+  },
+  text: { color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.body },
 });

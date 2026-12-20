@@ -7,6 +7,9 @@ import type { Media } from './project';
 // 고른 영상을 시스템이 앱으로 복사하는 동안에는 개수를 몰라 total이 0이다
 export type ImportProgress = { current: number; total: number };
 
+export const importText = ({ current, total }: ImportProgress) =>
+  total === 0 ? '가져오고 있어요' : `가져오고 있어요 ${current}/${total}`;
+
 export function useVideoImport() {
   const [progress, setProgress] = useState<ImportProgress | null>(null);
 
