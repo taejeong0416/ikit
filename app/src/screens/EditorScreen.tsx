@@ -4,6 +4,7 @@ import { requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio'
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { FrameDrawer, VideoComposition } from '@azzapp/react-native-skia-video';
 
+import AutoCaptionSheet from '../components/editor/AutoCaptionSheet';
 import ExportSheet from '../components/editor/ExportSheet';
 import GuideSheet from '../components/editor/GuideSheet';
 import Preview, { type ReelPlayerController } from '../components/editor/Preview';
@@ -11,6 +12,7 @@ import Timeline, { type TimelineHandle } from '../components/editor/Timeline';
 import PlaybackBar from '../components/editor/PlaybackBar';
 import Panel, { type Edit, type PanelKey } from '../components/editor/Panel';
 import RecordPanel from '../components/editor/RecordPanel';
+import SilencePanel from '../components/editor/SilencePanel';
 import SoundSheet from '../components/editor/SoundSheet';
 import StickerSheet from '../components/editor/StickerSheet';
 import ToolBar, { type ToolKey } from '../components/editor/ToolBar';
@@ -19,6 +21,7 @@ import TopBar from '../components/editor/TopBar';
 import ImportOverlay from '../components/ImportOverlay';
 import { useToast } from '../components/Toast';
 import { dealOf } from '../data/example';
+import { placeLines, type Line } from '../editor/autoCaption';
 import { captionCenter, captionFrame } from '../editor/caption';
 import { buildReelScene, createReelDrawer } from '../editor/drawReel';
 import { hitBox, type Box, type Point } from '../editor/geometry';
@@ -74,11 +77,13 @@ import {
   trimCaption,
   trimClip,
   updateClip,
+  type Clip,
   type Edge,
   type Project,
   type Range,
   type Selection,
 } from '../editor/project';
+import { keepSpans, savedBy, type Span } from '../editor/silence';
 import {
   addSound,
   canSplitSound,
@@ -134,6 +139,8 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   const [panel, setPanel] = useState<PanelKey | null>(null);
   const [stickerOpen, setStickerOpen] = useState(false);
   const [soundSheet, setSoundSheet] = useState<'music' | 'effect' | null>(null);
+  const [autoOpen, setAutoOpen] = useState(false);
+  const [silenceOpen, setSilenceOpen] = useState(false);
   const [recordOpen, setRecordOpen] = useState(false);
   const [readingSound, setReadingSound] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -294,6 +301,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   const choose = (next: Selection) => {
     setSelection(next);
     setPanel(null);
+    setSilenceOpen(false);
   };
 
   const select = (next: Target, block: Range) => {
@@ -540,6 +548,27 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     }
   };
 
+  const captionLines = (lines: Line[]) => {
+    const next = placeLines(projectRef.current, lines);
+    setAutoOpen(false);
+    commit(next);
+    choose(null);
+    toast(`자막 ${next.captions.length}개를 넣었어요`);
+  };
+
+  const openSilence = () => {
+    const { id } = project.clips[clipIndexAt(project, timeRef.current)];
+    if (selection?.type !== 'clip') choose({ type: 'clip', id });
+    setSilenceOpen(true);
+  };
+  const cutSilence = (clip: Clip, kept: Span[]) => {
+    const next = keepSpans(project, clip.id, kept);
+    commit(next);
+    choose(null);
+    moveTo(startOf(next, clip.id));
+    toast(`쉬는 곳 ${savedBy(clip, kept).count}군데를 지웠어요`);
+  };
+
   const openPanel = (key: PanelKey) => {
     pausePreview();
     const index = clipIndexAt(project, timeRef.current);
@@ -607,6 +636,8 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     if (tool === 'addMedia') return void addScenes();
     if (tool === 'addCaption') return writeCaption();
     pausePreview();
+    if (tool === 'autoCaption') return setAutoOpen(true);
+    if (tool === 'silence') return openSilence();
     if (tool === 'addText') return setWriting({ kind: 'text', id: null, text: '' });
     if (tool === 'addSticker') return setStickerOpen(true);
     if (tool === 'addPhoto') return void addPhoto();
@@ -745,6 +776,8 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     else if (writing) setWriting(null);
     else if (stickerOpen) setStickerOpen(false);
     else if (soundSheet) setSoundSheet(null);
+    else if (autoOpen) setAutoOpen(false);
+    else if (silenceOpen) setSilenceOpen(false);
     else if (recordOpen) {
       // 녹음 중이면 멈추고 넣는다
       if (playing) pausePreview();
@@ -784,6 +817,12 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     : moving && frame
       ? { x: moving.type === 'overlay' && frame.x === canvas.width / 2, y: frame.y === canvas.height / 2 }
       : null;
+
+  // 고른 클립이 없으면 재생선이 놓인 클립
+  const soundClip =
+    project.clips.find((c) => selection?.type === 'clip' && c.id === selection.id) ??
+    project.clips[clipIndexAt(project, time)];
+  const soundMedia = project.media.find((m) => m.id === soundClip.mediaId)!;
 
   return (
     <SafeAreaView style={styles.safe} edges={['bottom', 'left', 'right']}>
@@ -870,6 +909,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
           splitSound: selection?.type === 'sound' && canSplitSound(project, selection.id, time),
           cutStart: canCut(project, time, 'start'),
           cutEnd: canCut(project, time, 'end'),
+          silence: soundMedia.kind === 'video',
         }}
         onCaption={captionAt(project, time) !== undefined}
         onTool={onTool}
@@ -891,6 +931,17 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
               moveTo(startOf(project, id));
             }}
             onClose={() => setPanel(null)}
+          />
+        </View>
+      )}
+
+      {silenceOpen && (
+        <View style={styles.panel}>
+          <SilencePanel
+            clip={soundClip}
+            path={toFilePath(reelFile(project.id, soundMedia.file).uri)}
+            onCut={(kept) => cutSilence(soundClip, kept)}
+            onClose={() => setSilenceOpen(false)}
           />
         </View>
       )}
@@ -934,6 +985,14 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
           onPickMusic={addMusic}
           onPickEffect={addEffect}
           onClose={() => setSoundSheet(null)}
+        />
+      )}
+      {autoOpen && (
+        <AutoCaptionSheet
+          project={project}
+          hint={deal ? [deal.brand, ...(deal.reelGuide?.phrases ?? [])] : []}
+          onMade={captionLines}
+          onClose={() => setAutoOpen(false)}
         />
       )}
       {renaming && (

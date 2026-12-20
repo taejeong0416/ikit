@@ -26,6 +26,7 @@ import {
   Pencil,
   Proportions,
   Replace,
+  ScissorsLineDashed,
   SlidersHorizontal,
   Snowflake,
   Sparkles,
@@ -38,6 +39,7 @@ import {
   Volume1,
   Volume2,
   VolumeX,
+  WandSparkles,
   ZoomIn,
   type LucideIcon,
 } from 'lucide-react-native';
@@ -54,8 +56,10 @@ export type ToolKey =
   | 'merge'
   | 'cutStart'
   | 'cutEnd'
+  | 'silence'
   | 'addMedia'
   | 'addCaption'
+  | 'autoCaption'
   | 'addText'
   | 'addSticker'
   | 'addPhoto'
@@ -85,7 +89,7 @@ const GROUPS: { key: Group; label: string }[] = [
 type Props = {
   project: Project;
   selection: Selection;
-  can: { split: boolean; splitSound: boolean; cutStart: boolean; cutEnd: boolean };
+  can: { split: boolean; splitSound: boolean; cutStart: boolean; cutEnd: boolean; silence: boolean };
   // 재생선이 자막 위에 있는지
   onCaption: boolean;
   onTool: (key: ToolKey) => void;
@@ -111,6 +115,7 @@ export default function ToolBar({ project, selection, can, onCaption, onTool, on
   // 이어지지 않는 클립이면 누를 때 이유를 알린다
   const merge = tool('merge', '합치기', FoldHorizontal, single);
   const order = panel('order', '순서', ListOrdered, single);
+  const silence = tool('silence', '쉬는 곳', ScissorsLineDashed, !can.silence);
   const freeze = tool('freeze', '정지 화면', Snowflake);
 
   const groupTools: Record<Group, () => React.ReactNode[]> = {
@@ -118,12 +123,14 @@ export default function ToolBar({ project, selection, can, onCaption, onTool, on
       split,
       tool('cutStart', '앞 지우기', ArrowLeftToLine, !can.cutStart),
       tool('cutEnd', '뒤 지우기', ArrowRightToLine, !can.cutEnd),
+      silence,
       merge,
       order,
       tool('addMedia', '장면 추가', Film),
     ],
     deco: () => [
       tool('addCaption', onCaption ? '자막 수정' : '자막', Captions),
+      tool('autoCaption', '자동 자막', WandSparkles),
       tool('addText', '텍스트', Type),
       tool('addSticker', '스티커', Star),
       tool('addPhoto', '사진', ImageIcon),
@@ -149,6 +156,7 @@ export default function ToolBar({ project, selection, can, onCaption, onTool, on
     const last = index === project.clips.length - 1;
     return [
       split,
+      !still && silence,
       panel('speed', '속도', Gauge, still),
       !still && tool('mute', clip.muted ? '소리 켜기' : '소리 끄기', clip.muted ? Volume2 : VolumeX),
       !still && panel('volume', '소리 크기', Volume1),
