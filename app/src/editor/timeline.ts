@@ -16,6 +16,19 @@ export function offsetToTime(offset: number, total: number, scale: number) {
   return Math.min(Math.max(offset / scale, 0), total);
 }
 
+// 겹치는 구간은 다른 줄에 놓는다. 구간마다 몇 번째 줄인지 돌려준다
+export function packRows(ranges: { start: number; end: number }[]): number[] {
+  const ends: number[] = [];
+  const rows = new Array<number>(ranges.length);
+  const order = ranges.map((_, i) => i).sort((a, b) => ranges[a].start - ranges[b].start);
+  for (const i of order) {
+    const free = ends.findIndex((end) => end <= ranges[i].start + 0.001);
+    rows[i] = free === -1 ? ends.length : free;
+    ends[rows[i]] = ranges[i].end;
+  }
+  return rows;
+}
+
 export function formatTime(time: number) {
   const seconds = Math.floor(time);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;

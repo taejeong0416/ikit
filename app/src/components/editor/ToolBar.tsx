@@ -1,97 +1,76 @@
-import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   ALargeSmall,
-  AlignVerticalJustifyCenter,
-  AlignVerticalJustifyEnd,
-  AlignVerticalJustifyStart,
   ArrowLeft,
   ArrowLeftToLine,
   ArrowRight,
   ArrowRightToLine,
+  Blend,
+  BringToFront,
   Captions,
-  CheckCheck,
-  ChevronLeft,
+  Copy,
   Film,
   FoldHorizontal,
+  Gauge,
+  GalleryHorizontal,
+  Grid3x3,
+  ImageIcon,
+  ListOrdered,
+  Move,
   MoveVertical,
+  Palette,
   Pencil,
+  Proportions,
+  Replace,
+  SlidersHorizontal,
+  Snowflake,
+  Sparkles,
   SplitSquareHorizontal,
+  Star,
+  SunMedium,
   Trash2,
   Type,
   Volume2,
   VolumeX,
+  ZoomIn,
   type LucideIcon,
 } from 'lucide-react-native';
 
-import type {
-  CaptionLook,
-  CaptionPosition,
-  CaptionSize,
-  CaptionStyle,
-  Project,
-  Selection,
-} from '../../editor/project';
-import { colors, disabledOpacity, fonts, fontSize, hitArea, radius, size, space } from '../../theme';
-
-const ICON_SIZE = 24;
+import { OVERLAY_NAME, type Content } from '../../editor/overlays';
+import type { Project, Selection } from '../../editor/project';
+import { colors, fonts, fontSize, hitArea, size, space } from '../../theme';
+import type { PanelKey } from './Panel';
+import ToolItem, { ICON_SIZE } from './ToolItem';
 
 export type ToolKey =
   | 'split'
   | 'merge'
   | 'cutStart'
   | 'cutEnd'
+  | 'addMedia'
   | 'addCaption'
-  | 'addVideo'
+  | 'addText'
+  | 'addSticker'
+  | 'addPhoto'
+  | 'addBlur'
+  | 'freeze'
+  | 'cover'
   | 'mute'
+  | 'replace'
+  | 'duplicate'
+  | 'raise'
   | 'forward'
   | 'backward'
   | 'delete'
-  | 'text'
-  | 'applyAll';
+  | 'text';
 
-const STYLES: { value: CaptionStyle; label: string }[] = [
-  { value: 'box', label: '상자' },
-  { value: 'outline', label: '외곽선' },
-  { value: 'invert', label: '반전' },
+type Group = 'cut' | 'deco' | 'screen';
+const GROUPS: { key: Group; label: string }[] = [
+  { key: 'cut', label: '자르기' },
+  { key: 'deco', label: '꾸미기' },
+  { key: 'screen', label: '화면' },
 ];
-const POSITIONS: { value: CaptionPosition; label: string; icon: LucideIcon }[] = [
-  { value: 'top', label: '위', icon: AlignVerticalJustifyStart },
-  { value: 'middle', label: '가운데', icon: AlignVerticalJustifyCenter },
-  { value: 'bottom', label: '아래', icon: AlignVerticalJustifyEnd },
-];
-
-const SIZES: { value: CaptionSize; label: string; sample: number }[] = [
-  { value: 'small', label: '작게', sample: 13 },
-  { value: 'medium', label: '보통', sample: 17 },
-  { value: 'large', label: '크게', sample: 22 },
-];
-
-type ItemProps = {
-  label: string;
-  selected?: boolean;
-  disabled?: boolean;
-  onPress: () => void;
-  children: ReactNode;
-};
-
-function Item({ label, selected = false, disabled = false, onPress, children }: ItemProps) {
-  return (
-    <Pressable
-      style={[styles.item, selected && styles.selected, disabled && styles.disabled]}
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled, selected }}
-    >
-      {children}
-      <Text style={styles.label} numberOfLines={1}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
 
 type Props = {
   project: Project;
@@ -100,145 +79,162 @@ type Props = {
   // 재생선이 자막 위에 있는지
   onCaption: boolean;
   onTool: (key: ToolKey) => void;
-  onLook: (patch: Partial<CaptionLook>) => void;
+  onPanel: (key: PanelKey) => void;
+  onDone: () => void;
 };
 
-// 선택이 바뀌면 key로 다시 마운트해 열린 고르기 줄을 닫는다
-export default function ToolBar({ project, selection, can, onCaption, onTool, onLook }: Props) {
-  const [panel, setPanel] = useState<'style' | 'size' | 'position' | null>(null);
+export default function ToolBar({ project, selection, can, onCaption, onTool, onPanel, onDone }: Props) {
+  const [group, setGroup] = useState<Group>('cut');
 
-  const tool = (key: ToolKey, label: string, Icon: LucideIcon, disabled = false) => (
-    <Item key={key} label={label} disabled={disabled} onPress={() => onTool(key)}>
+  const item = (label: string, Icon: LucideIcon, disabled: boolean, onPress: () => void) => (
+    <ToolItem key={label} label={label} disabled={disabled} onPress={onPress}>
       <Icon size={ICON_SIZE} color={colors.text} />
-    </Item>
+    </ToolItem>
   );
+  const tool = (key: ToolKey, label: string, icon: LucideIcon, disabled = false) =>
+    item(label, icon, disabled, () => onTool(key));
+  const panel = (key: PanelKey, label: string, icon: LucideIcon, disabled = false) =>
+    item(label, icon, disabled, () => onPanel(key));
 
-  const caption = selection?.type === 'caption' ? project.captions.find((c) => c.id === selection.id) : undefined;
-  if (caption && panel) {
-    return (
-      <View style={styles.row}>
-        <Pressable
-          style={hitArea}
-          onPress={() => setPanel(null)}
-          accessibilityRole="button"
-          accessibilityLabel="자막 도구로 돌아가기"
-        >
-          <ChevronLeft size={ICON_SIZE} color={colors.text} />
-        </Pressable>
-        {panel === 'style' &&
-          STYLES.map(({ value, label }) => (
-            <Item key={value} label={label} selected={caption.style === value} onPress={() => onLook({ style: value })}>
-              <Text style={[styles.sample, SAMPLE_STYLES[value]]}>가나</Text>
-            </Item>
-          ))}
-        {panel === 'size' &&
-          SIZES.map(({ value, label, sample }) => (
-            <Item key={value} label={label} selected={caption.size === value} onPress={() => onLook({ size: value })}>
-              <Text style={[styles.sample, { fontSize: sample }]}>가</Text>
-            </Item>
-          ))}
-        {panel === 'position' &&
-          POSITIONS.map(({ value, label, icon: Icon }) => (
-            <Item
-              key={value}
-              label={label}
-              selected={caption.position === value}
-              onPress={() => onLook({ position: value })}
-            >
-              <Icon size={ICON_SIZE} color={colors.text} />
-            </Item>
-          ))}
-        {panel !== 'position' && tool('applyAll', '모두 적용', CheckCheck, project.captions.length < 2)}
-      </View>
-    );
-  }
-  if (caption) {
-    return (
-      <View style={styles.row}>
-        {tool('text', '문구', Pencil)}
-        <Item label="스타일" onPress={() => setPanel('style')}>
-          <Type size={ICON_SIZE} color={colors.text} />
-        </Item>
-        <Item label="크기" onPress={() => setPanel('size')}>
-          <ALargeSmall size={ICON_SIZE} color={colors.text} />
-        </Item>
-        <Item label="위치" onPress={() => setPanel('position')}>
-          <MoveVertical size={ICON_SIZE} color={colors.text} />
-        </Item>
-        {tool('delete', '삭제', Trash2)}
-      </View>
-    );
-  }
-
+  const single = project.clips.length === 1;
+  const split = tool('split', '나누기', SplitSquareHorizontal, !can.split);
   // 이어지지 않는 클립이면 누를 때 이유를 알린다
-  const merge = tool('merge', '합치기', FoldHorizontal, project.clips.length === 1);
+  const merge = tool('merge', '합치기', FoldHorizontal, single);
+  const order = panel('order', '순서', ListOrdered, single);
+  const freeze = tool('freeze', '정지 화면', Snowflake);
+
+  const groupTools: Record<Group, () => React.ReactNode[]> = {
+    cut: () => [
+      split,
+      tool('cutStart', '앞 지우기', ArrowLeftToLine, !can.cutStart),
+      tool('cutEnd', '뒤 지우기', ArrowRightToLine, !can.cutEnd),
+      merge,
+      order,
+      tool('addMedia', '장면 추가', Film),
+    ],
+    deco: () => [
+      tool('addCaption', onCaption ? '자막 수정' : '자막', Captions),
+      tool('addText', '텍스트', Type),
+      tool('addSticker', '스티커', Star),
+      tool('addPhoto', '사진', ImageIcon),
+      tool('addBlur', '모자이크', Grid3x3),
+    ],
+    screen: () => [
+      panel('ratio', '비율', Proportions),
+      panel('filter', '필터', Blend),
+      panel('adjust', '보정', SunMedium),
+      freeze,
+      tool('cover', '커버', GalleryHorizontal),
+    ],
+  };
+
+  const clipTools = (index: number) => {
+    const clip = project.clips[index];
+    const still = project.media.find((m) => m.id === clip.mediaId)!.kind === 'image';
+    const last = index === project.clips.length - 1;
+    return [
+      split,
+      panel('speed', '속도', Gauge, still),
+      !still && tool('mute', clip.muted ? '소리 켜기' : '소리 끄기', clip.muted ? Volume2 : VolumeX),
+      tool('delete', '삭제', Trash2, single),
+      panel('place', '크기', Move),
+      panel('filter', '필터', Blend),
+      panel('adjust', '보정', SunMedium),
+      panel('transition', '전환', SlidersHorizontal, last),
+      panel('motion', '움직임', ZoomIn),
+      tool('duplicate', '복제', Copy),
+      tool('replace', '교체', Replace),
+      freeze,
+      merge,
+      tool('forward', '앞으로', ArrowLeft, index === 0),
+      tool('backward', '뒤로', ArrowRight, last),
+      order,
+    ];
+  };
+
+  const captionTools = [
+    tool('text', '문구', Pencil),
+    panel('style', '스타일', Type),
+    panel('font', '글꼴', ALargeSmall),
+    panel('color', '색', Palette),
+    panel('size', '크기', ZoomIn),
+    panel('position', '위치', MoveVertical),
+    tool('delete', '삭제', Trash2),
+  ];
+
+  const overlayTools = ({ kind }: Content) => [
+    kind === 'text' && tool('text', '문구', Pencil),
+    kind === 'text' && panel('style', '스타일', Type),
+    kind === 'text' && panel('font', '글꼴', ALargeSmall),
+    (kind === 'text' || kind === 'sticker') && panel('color', '색', Palette),
+    kind === 'blur' && panel('shape', '모양', Grid3x3),
+    panel('place', '크기', Move),
+    kind !== 'blur' && panel('appear', '나타나기', Sparkles),
+    tool('duplicate', '복제', Copy),
+    kind !== 'blur' && tool('raise', '맨 위로', BringToFront, project.overlays.length === 1),
+    tool('delete', '삭제', Trash2),
+  ];
+
   const index = selection?.type === 'clip' ? project.clips.findIndex((c) => c.id === selection.id) : -1;
-  if (index >= 0) {
-    const { muted } = project.clips[index];
-    return (
-      <View style={styles.row}>
-        {tool('split', '나누기', SplitSquareHorizontal, !can.split)}
-        {merge}
-        {tool('mute', muted ? '소리 켜기' : '소리 끄기', muted ? Volume2 : VolumeX)}
-        {tool('forward', '앞으로', ArrowLeft, index === 0)}
-        {tool('backward', '뒤로', ArrowRight, index === project.clips.length - 1)}
-        {tool('delete', '삭제', Trash2, project.clips.length === 1)}
-      </View>
-    );
-  }
+  const overlay = selection?.type === 'overlay' ? project.overlays.find((o) => o.id === selection.id) : undefined;
+  const name = overlay ? OVERLAY_NAME[overlay.content.kind] : index >= 0 ? `클립 ${index + 1}` : '자막';
 
   return (
-    <View style={styles.row}>
-      {tool('split', '나누기', SplitSquareHorizontal, !can.split)}
-      {tool('cutStart', '앞 지우기', ArrowLeftToLine, !can.cutStart)}
-      {tool('cutEnd', '뒤 지우기', ArrowRightToLine, !can.cutEnd)}
-      {merge}
-      {tool('addCaption', onCaption ? '자막 수정' : '자막 추가', Captions)}
-      {tool('addVideo', '영상 추가', Film)}
+    <View style={styles.root}>
+      {selection ? (
+        <View style={styles.header}>
+          <Text style={styles.name}>{name}</Text>
+          <Pressable style={styles.tab} onPress={onDone} accessibilityRole="button">
+            <Text style={styles.selectedTab}>완료</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <View style={styles.tabs} accessibilityRole="tablist">
+          {GROUPS.map(({ key, label }) => (
+            <Pressable
+              key={key}
+              style={styles.tab}
+              onPress={() => setGroup(key)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: key === group }}
+            >
+              <Text style={key === group ? styles.selectedTab : styles.tabText}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+      <ScrollView
+        key={selection?.id ?? group}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.row}
+      >
+        {!selection
+          ? groupTools[group]()
+          : overlay
+            ? overlayTools(overlay.content)
+            : index >= 0
+              ? clipTools(index)
+              : captionTools}
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
-    height: size.toolRow,
+  root: { height: size.hit + size.toolRow, backgroundColor: colors.bg },
+  header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: space.xs,
-    backgroundColor: colors.bg,
+    justifyContent: 'space-between',
+    height: size.hit,
+    paddingLeft: space.lg,
+    paddingRight: space.xs,
   },
-  item: {
-    flex: 1,
-    maxWidth: 72,
-    height: 60,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: space.xs,
-    borderRadius: radius.md,
-    borderWidth: 2,
-    borderColor: 'transparent',
-  },
-  selected: { borderColor: colors.text },
-  disabled: { opacity: disabledOpacity },
-  label: { color: colors.text, fontFamily: fonts.regular, fontSize: fontSize.small },
-  sample: {
-    height: ICON_SIZE,
-    paddingHorizontal: space.xs,
-    fontFamily: fonts.semibold,
-    fontSize: fontSize.body,
-    lineHeight: ICON_SIZE,
-    color: colors.onAccent,
-  },
-});
-
-const SAMPLE_STYLES = StyleSheet.create({
-  box: { backgroundColor: colors.line },
-  outline: {
-    backgroundColor: colors.sample,
-    textShadowColor: colors.bg,
-    textShadowRadius: 4,
-    textShadowOffset: { width: 0, height: 0 },
-  },
-  invert: { color: colors.bg, backgroundColor: colors.text },
+  name: { color: colors.sub, fontFamily: fonts.regular, fontSize: fontSize.body },
+  tabs: { flexDirection: 'row', height: size.hit, paddingHorizontal: space.xs },
+  tab: { ...hitArea, paddingHorizontal: space.md },
+  tabText: { color: colors.sub, fontFamily: fonts.regular, fontSize: fontSize.body },
+  selectedTab: { color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.body },
+  row: { minWidth: '100%', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.sm },
 });

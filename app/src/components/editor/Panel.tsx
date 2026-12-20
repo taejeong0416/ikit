@@ -1,0 +1,576 @@
+import { useState, type ReactNode } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ALargeSmall,
+  AlignVerticalJustifyCenter,
+  AlignVerticalJustifyEnd,
+  AlignVerticalJustifyStart,
+  Ban,
+  Expand,
+  CaretsToAxisDashedVertical,
+  Maximize,
+  Minimize,
+  RotateCcw,
+  Shrink,
+  Sparkles,
+  Square,
+  type LucideIcon,
+} from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { ADJUSTS, DEFAULT_LOOK, type AdjustKey } from '../../editor/color';
+import { SCALE_LIMIT } from '../../editor/geometry';
+import {
+  editContent,
+  updateOverlay,
+  type BlurShape,
+  type Overlay,
+  type OverlayMotion,
+  type Place,
+  type TextStyle,
+} from '../../editor/overlays';
+import {
+  applyClipToAll,
+  applyLookToAll,
+  canSpeed,
+  DEFAULT_FRAME,
+  editCaption,
+  placeClip,
+  SPEEDS,
+  updateClip,
+  type CaptionPosition,
+  type CaptionSize,
+  type CaptionStyle,
+  type ClipMotion,
+  type Project,
+  type Ratio,
+  type Selection,
+} from '../../editor/project';
+import { TEXT_COLORS, TEXT_FONTS } from '../../editor/textFonts';
+import { TRANSITION_SECONDS, TRANSITIONS } from '../../editor/transition';
+import { colors, disabledOpacity, fonts, fontSize, hitArea, radius, size, space } from '../../theme';
+import FilterStrip from './FilterStrip';
+import ReorderStrip from './ReorderStrip';
+import Slider from './Slider';
+import ToolItem, { ICON_SIZE } from './ToolItem';
+
+export type PanelKey =
+  | 'speed'
+  | 'place'
+  | 'filter'
+  | 'adjust'
+  | 'motion'
+  | 'transition'
+  | 'order'
+  | 'ratio'
+  | 'font'
+  | 'color'
+  | 'style'
+  | 'size'
+  | 'position'
+  | 'appear'
+  | 'shape';
+
+const TITLE: Record<PanelKey, string> = {
+  speed: '속도',
+  place: '크기와 위치',
+  filter: '필터',
+  adjust: '보정',
+  motion: '움직임',
+  transition: '다음 클립으로 전환',
+  order: '순서',
+  ratio: '비율',
+  font: '글꼴',
+  color: '색',
+  style: '스타일',
+  size: '크기',
+  position: '위치',
+  appear: '나타나기',
+  shape: '모양',
+};
+
+type Change = (project: Project) => Project;
+export type Edit = {
+  // 바로 반영한다
+  apply: (change: Change) => void;
+  // 손잡이를 끄는 동안 보이기만 하고 놓을 때 반영한다
+  begin: () => void;
+  preview: (change: Change) => void;
+  end: () => void;
+};
+
+type Props = {
+  panel: PanelKey;
+  // 끄는 동안 바뀌는 값까지 담은 릴스
+  project: Project;
+  selection: Selection;
+  scene: string;
+  thumbUri: (name: string) => string;
+  edit: Edit;
+  onSelectClip: (id: string) => void;
+  onClose: () => void;
+};
+
+const CAPTION_STYLES: { value: CaptionStyle; label: string }[] = [
+  { value: 'box', label: '상자' },
+  { value: 'outline', label: '외곽선' },
+  { value: 'invert', label: '색 바탕' },
+];
+const TEXT_STYLES: { value: TextStyle; label: string }[] = [
+  { value: 'shadow', label: '그림자' },
+  { value: 'outline', label: '외곽선' },
+  { value: 'box', label: '상자' },
+  { value: 'invert', label: '색 바탕' },
+  { value: 'plain', label: '글자만' },
+];
+const POSITIONS: { value: CaptionPosition; label: string; icon: LucideIcon }[] = [
+  { value: 'top', label: '위', icon: AlignVerticalJustifyStart },
+  { value: 'middle', label: '가운데', icon: AlignVerticalJustifyCenter },
+  { value: 'bottom', label: '아래', icon: AlignVerticalJustifyEnd },
+];
+const SIZES: { value: CaptionSize; label: string; icon: number }[] = [
+  { value: 'small', label: '작게', icon: 16 },
+  { value: 'medium', label: '보통', icon: 20 },
+  { value: 'large', label: '크게', icon: 26 },
+];
+const MOTIONS: { value: ClipMotion; label: string; icon: LucideIcon }[] = [
+  { value: 'none', label: '없음', icon: Ban },
+  { value: 'zoomIn', label: '다가가기', icon: Expand },
+  { value: 'zoomOut', label: '물러나기', icon: Shrink },
+];
+const APPEARS: { value: OverlayMotion; label: string }[] = [
+  { value: 'none', label: '바로' },
+  { value: 'fade', label: '서서히' },
+  { value: 'pop', label: '톡 튀기' },
+  { value: 'rise', label: '올라오기' },
+];
+const SHAPES: { value: BlurShape; label: string }[] = [
+  { value: 'circle', label: '동그라미' },
+  { value: 'square', label: '네모' },
+  { value: 'wide', label: '긴 네모' },
+];
+const RATIOS: { value: Ratio; label: string; width: number; height: number }[] = [
+  { value: '9:16', label: '릴스', width: 16, height: 28 },
+  { value: '4:5', label: '피드', width: 22, height: 28 },
+  { value: '3:4', label: '프로필', width: 21, height: 28 },
+  { value: '1:1', label: '정사각', width: 26, height: 26 },
+];
+
+type PlaceKey = keyof Place;
+const PLACES: { key: PlaceKey; label: string }[] = [
+  { key: 'scale', label: '크기' },
+  { key: 'rotation', label: '각도' },
+  { key: 'x', label: '가로' },
+  { key: 'y', label: '세로' },
+];
+
+const percent = (value: number) => `${Math.round(value * 100)}%`;
+const signed = (value: number) => {
+  const shown = Math.round(value * 100);
+  return shown > 0 ? `+${shown}` : String(shown);
+};
+
+function Chip(props: { label: string; selected: boolean; disabled?: boolean; onPress: () => void }) {
+  const { label, selected, disabled = false, onPress } = props;
+  return (
+    <Pressable
+      style={styles.chipTouch}
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityState={{ selected, disabled }}
+    >
+      <View style={[styles.chip, selected && styles.chipSelected, disabled && styles.disabled]}>
+        <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
+const Row = ({ children }: { children: ReactNode }) => (
+  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+    {children}
+  </ScrollView>
+);
+
+function Colors({ value, onPick }: { value: string; onPick: (color: string) => void }) {
+  return (
+    <Row>
+      {TEXT_COLORS.map(({ value: color, label }) => (
+        <Pressable
+          key={color}
+          style={styles.swatchTouch}
+          onPress={() => onPick(color)}
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityState={{ selected: color === value }}
+        >
+          <View style={[styles.swatchRing, color === value && styles.swatchSelected]}>
+            <View style={[styles.swatch, { backgroundColor: color }]} />
+          </View>
+        </Pressable>
+      ))}
+    </Row>
+  );
+}
+
+export default function Panel(props: Props) {
+  const { panel, project, selection, scene, thumbUri, edit, onSelectClip, onClose } = props;
+  const insets = useSafeAreaInsets();
+  const [adjustKey, setAdjustKey] = useState<AdjustKey>('brightness');
+  const [placeKey, setPlaceKey] = useState<PlaceKey>('scale');
+
+  const id = selection?.id ?? '';
+  const clip = selection?.type === 'clip' ? project.clips.find((c) => c.id === id) : undefined;
+  const caption = selection?.type === 'caption' ? project.captions.find((c) => c.id === id) : undefined;
+  const overlay = selection?.type === 'overlay' ? project.overlays.find((o) => o.id === id) : undefined;
+  const content = overlay?.content;
+
+  const slide = { onStart: edit.begin, onEnd: edit.end };
+  const toAll = (change: Change, count: number) =>
+    count > 1 && (
+      <Pressable style={styles.headerButton} onPress={() => edit.apply(change)} accessibilityRole="button">
+        <Text style={styles.headerText}>모두 적용</Text>
+      </Pressable>
+    );
+
+  const placeSlider = (place: Place, center: number, set: (patch: Partial<Place>) => Change) => {
+    const shift = placeKey === 'x' || placeKey === 'y';
+    // 크기는 작은 쪽도 넉넉히 고를 수 있게 배로 늘어나는 눈금을 쓴다
+    const scale = placeKey === 'scale';
+    return (
+      <>
+        <Row>
+          {PLACES.map(({ key, label }) => (
+            <Chip key={key} label={label} selected={key === placeKey} onPress={() => setPlaceKey(key)} />
+          ))}
+        </Row>
+        <Slider
+          key={placeKey}
+          label={PLACES.find(({ key }) => key === placeKey)!.label}
+          value={scale ? Math.log2(place.scale) : place[placeKey]}
+          min={scale ? Math.log2(SCALE_LIMIT.min) : shift ? center - 0.5 : -180}
+          max={scale ? Math.log2(SCALE_LIMIT.max) : shift ? center + 0.5 : 180}
+          rest={shift ? center : 0}
+          format={(v) => (scale ? percent(2 ** v) : shift ? signed((v - center) * 2) : `${Math.round(v)}°`)}
+          {...slide}
+          onChange={(v) => edit.preview(set({ [placeKey]: scale ? 2 ** v : v }))}
+        />
+      </>
+    );
+  };
+
+  const body = () => {
+    if (panel === 'order') {
+      return (
+        <ReorderStrip
+          project={project}
+          selectedId={clip?.id}
+          thumbUri={thumbUri}
+          onSelect={onSelectClip}
+          onPlace={(clipId, index) => edit.apply((p) => placeClip(p, clipId, index))}
+        />
+      );
+    }
+    if (panel === 'ratio') {
+      return (
+        <Row>
+          {RATIOS.map(({ value, label, width, height }) => (
+            <ToolItem
+              key={value}
+              label={`${label} ${value}`}
+              selected={project.ratio === value}
+              onPress={() => edit.apply((p) => ({ ...p, ratio: value }))}
+            >
+              <View style={[styles.ratio, { width, height }]} />
+            </ToolItem>
+          ))}
+        </Row>
+      );
+    }
+    if (clip) return clipBody(clip);
+    if (caption) {
+      const set = (patch: Parameters<typeof editCaption>[2]) => edit.apply((p) => editCaption(p, id, patch));
+      if (panel === 'font') return fontRow(caption.font, (font) => set({ font }));
+      if (panel === 'color') return <Colors value={caption.color} onPick={(color) => set({ color })} />;
+      if (panel === 'style') {
+        return <Row>{CAPTION_STYLES.map(({ value, label }) => chip(value, label, caption.style, (style) => set({ style })))}</Row>;
+      }
+      if (panel === 'size') {
+        return (
+          <Row>
+            {SIZES.map(({ value, label, icon }) => (
+              <ToolItem key={value} label={label} selected={caption.size === value} onPress={() => set({ size: value })}>
+                <ALargeSmall size={icon} color={colors.text} />
+              </ToolItem>
+            ))}
+          </Row>
+        );
+      }
+      return iconRow(POSITIONS, caption.position, (position) => set({ position }));
+    }
+    return overlay ? overlayBody(overlay) : null;
+  };
+
+  const chip = <T extends string>(value: T, label: string, current: string, pick: (value: T) => void) => (
+    <Chip key={value} label={label} selected={value === current} onPress={() => pick(value)} />
+  );
+  const iconRow = <T extends string | number>(
+    items: { value: T; label: string; icon: LucideIcon }[],
+    current: T,
+    pick: (value: T) => void,
+  ) => (
+    <Row>
+      {items.map(({ value, label, icon: Icon }) => (
+        <ToolItem key={value} label={label} selected={value === current} onPress={() => pick(value)}>
+          <Icon size={ICON_SIZE} color={colors.text} />
+        </ToolItem>
+      ))}
+    </Row>
+  );
+  const fontRow = (current: string, pick: (font: (typeof TEXT_FONTS)[number]['key']) => void) => (
+    <Row>
+      {TEXT_FONTS.map(({ key, label, family }) => (
+        <ToolItem key={key} label={label} selected={key === current} onPress={() => pick(key)}>
+          <Text style={[styles.sample, { fontFamily: family }]}>가나</Text>
+        </ToolItem>
+      ))}
+    </Row>
+  );
+
+  const clipBody = (current: Project['clips'][number]) => {
+    const { look, frame, transition } = current;
+    const still = project.media.find((m) => m.id === current.mediaId)!.kind === 'image';
+    const setLook = (patch: Partial<typeof look>): Change => (p) =>
+      updateClip(p, id, { look: { ...p.clips.find((c) => c.id === id)!.look, ...patch } });
+    const setFrame = (patch: Partial<typeof frame>): Change => (p) =>
+      updateClip(p, id, { frame: { ...p.clips.find((c) => c.id === id)!.frame, ...patch } });
+
+    if (panel === 'speed') {
+      return (
+        <Row>
+          {SPEEDS.map((speed) => (
+            <Chip
+              key={speed}
+              label={`${speed}배`}
+              selected={current.speed === speed}
+              disabled={still || !canSpeed(current, speed)}
+              onPress={() => edit.apply((p) => updateClip(p, id, { speed }))}
+            />
+          ))}
+        </Row>
+      );
+    }
+    if (panel === 'filter') {
+      return (
+        <>
+          <FilterStrip
+            scene={scene}
+            selected={look.filter}
+            onSelect={(filter) => edit.apply(setLook({ filter, strength: 1 }))}
+          />
+          {look.filter !== 'none' && (
+            <Slider
+              label="필터 세기"
+              value={look.strength}
+              min={0}
+              max={1}
+              format={percent}
+              {...slide}
+              onChange={(strength) => edit.preview(setLook({ strength }))}
+            />
+          )}
+        </>
+      );
+    }
+    if (panel === 'adjust') {
+      return (
+        <>
+          <Row>
+            {ADJUSTS.map(({ key, label }) => (
+              <Chip key={key} label={label} selected={key === adjustKey} onPress={() => setAdjustKey(key)} />
+            ))}
+            <Chip
+              label="처음으로"
+              selected={false}
+              onPress={() => edit.apply(setLook({ ...DEFAULT_LOOK, filter: look.filter, strength: look.strength }))}
+            />
+          </Row>
+          <Slider
+            key={adjustKey}
+            label={ADJUSTS.find(({ key }) => key === adjustKey)!.label}
+            value={look[adjustKey]}
+            min={-1}
+            max={1}
+            rest={0}
+            format={signed}
+            {...slide}
+            onChange={(value) => edit.preview(setLook({ [adjustKey]: value }))}
+          />
+        </>
+      );
+    }
+    if (panel === 'motion') {
+      return iconRow(MOTIONS, current.motion, (motion) => edit.apply((p) => updateClip(p, id, { motion })));
+    }
+    if (panel === 'transition') {
+      const seconds = transition?.seconds ?? TRANSITION_SECONDS.start;
+      const set = (next: typeof transition): Change => (p) => updateClip(p, id, { transition: next });
+      return (
+        <>
+          <Row>
+            <Chip label="없음" selected={transition === null} onPress={() => edit.apply(set(null))} />
+            {TRANSITIONS.map(({ key, label }) => (
+              <Chip
+                key={key}
+                label={label}
+                selected={transition?.kind === key}
+                onPress={() => edit.apply(set({ kind: key, seconds }))}
+              />
+            ))}
+          </Row>
+          {transition && (
+            <Slider
+              label="전환 길이"
+              value={seconds}
+              min={TRANSITION_SECONDS.min}
+              max={TRANSITION_SECONDS.max}
+              format={(v) => `${v.toFixed(1)}초`}
+              {...slide}
+              onChange={(v) => edit.preview(set({ ...transition, seconds: Math.round(v * 10) / 10 }))}
+            />
+          )}
+        </>
+      );
+    }
+    return (
+      <>
+        <Row>
+          <ToolItem label="채우기" selected={frame.fit === 'cover'} onPress={() => edit.apply(setFrame({ fit: 'cover' }))}>
+            <Maximize size={ICON_SIZE} color={colors.text} />
+          </ToolItem>
+          <ToolItem
+            label="맞추기"
+            selected={frame.fit === 'contain'}
+            onPress={() => edit.apply(setFrame({ fit: 'contain' }))}
+          >
+            <Minimize size={ICON_SIZE} color={colors.text} />
+          </ToolItem>
+          <ToolItem
+            label="검은 배경"
+            selected={frame.backdrop === 'black'}
+            onPress={() => edit.apply(setFrame({ backdrop: 'black' }))}
+          >
+            <Square size={ICON_SIZE} color={colors.text} />
+          </ToolItem>
+          <ToolItem
+            label="흐린 배경"
+            selected={frame.backdrop === 'blur'}
+            onPress={() => edit.apply(setFrame({ backdrop: 'blur' }))}
+          >
+            <Sparkles size={ICON_SIZE} color={colors.text} />
+          </ToolItem>
+          <ToolItem label="좌우 반전" selected={frame.flip} onPress={() => edit.apply(setFrame({ flip: !frame.flip }))}>
+            <CaretsToAxisDashedVertical size={ICON_SIZE} color={colors.text} />
+          </ToolItem>
+          <ToolItem label="처음으로" onPress={() => edit.apply(setFrame(DEFAULT_FRAME))}>
+            <RotateCcw size={ICON_SIZE} color={colors.text} />
+          </ToolItem>
+        </Row>
+        {placeSlider(frame, 0, setFrame)}
+      </>
+    );
+  };
+
+  const overlayBody = (current: Overlay) => {
+    if (panel === 'appear') {
+      return (
+        <Row>
+          {APPEARS.map(({ value, label }) =>
+            chip(value, label, current.motion, (motion) =>
+              edit.apply((p) => updateOverlay(p, id, (o) => ({ ...o, motion }))),
+            ),
+          )}
+        </Row>
+      );
+    }
+    if (content?.kind === 'text') {
+      if (panel === 'font') return fontRow(content.font, (font) => edit.apply((p) => editContent(p, id, { font })));
+      if (panel === 'style') {
+        return (
+          <Row>
+            {TEXT_STYLES.map(({ value, label }) =>
+              chip(value, label, content.style, (style) => edit.apply((p) => editContent(p, id, { style }))),
+            )}
+          </Row>
+        );
+      }
+    }
+    if (panel === 'color' && content && 'color' in content) {
+      return <Colors value={content.color} onPick={(color) => edit.apply((p) => editContent(p, id, { color }))} />;
+    }
+    if (panel === 'shape' && content?.kind === 'blur') {
+      return (
+        <Row>
+          {SHAPES.map(({ value, label }) =>
+            chip(value, label, content.shape, (shape) => edit.apply((p) => editContent(p, id, { shape }))),
+          )}
+        </Row>
+      );
+    }
+    return placeSlider(current, 0.5, (patch) => (p) => updateOverlay(p, id, (o) => ({ ...o, ...patch })));
+  };
+
+  return (
+    <View style={[styles.root, { paddingBottom: insets.bottom }]}>
+      <View style={styles.header}>
+        <Text style={styles.title}>{TITLE[panel]}</Text>
+        <View style={styles.actions}>
+          {clip && (panel === 'filter' || panel === 'adjust') &&
+            toAll((p) => applyClipToAll(p, id, 'look'), project.clips.length)}
+          {clip && panel === 'transition' && toAll((p) => applyClipToAll(p, id, 'transition'), project.clips.length)}
+          {caption && toAll((p) => applyLookToAll(p, id), project.captions.length)}
+          <Pressable style={styles.headerButton} onPress={onClose} accessibilityRole="button">
+            <Text style={styles.headerText}>닫기</Text>
+          </Pressable>
+        </View>
+      </View>
+      <View style={styles.body}>{body()}</View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    borderTopLeftRadius: radius.md,
+    borderTopRightRadius: radius.md,
+    backgroundColor: colors.raised,
+  },
+  // 아래에 깔린 도구 줄을 모두 덮는다
+  body: { minHeight: size.toolRow, justifyContent: 'center', paddingBottom: space.sm },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    height: size.hit,
+    paddingLeft: space.lg,
+    paddingRight: space.sm,
+  },
+  title: { color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.body },
+  actions: { flexDirection: 'row' },
+  headerButton: { ...hitArea, paddingHorizontal: space.sm },
+  headerText: { color: colors.text, fontFamily: fonts.regular, fontSize: fontSize.body },
+  row: { minWidth: '100%', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md },
+  chipTouch: { height: size.hit, justifyContent: 'center', paddingHorizontal: space.xs },
+  chip: { height: 36, justifyContent: 'center', paddingHorizontal: space.md, borderRadius: radius.sm, backgroundColor: colors.line },
+  chipSelected: { backgroundColor: colors.text },
+  chipText: { color: colors.text, fontFamily: fonts.regular, fontSize: fontSize.body },
+  chipTextSelected: { color: colors.bg, fontFamily: fonts.semibold },
+  disabled: { opacity: disabledOpacity },
+  swatchTouch: { ...hitArea },
+  swatchRing: { padding: 3, borderRadius: 18, borderWidth: 2, borderColor: 'transparent' },
+  swatchSelected: { borderColor: colors.text },
+  swatch: { width: 26, height: 26, borderRadius: 13, borderWidth: 1, borderColor: colors.line },
+  sample: { height: 28, lineHeight: 28, fontSize: fontSize.title, color: colors.text },
+  ratio: { borderWidth: 2, borderRadius: 3, borderColor: colors.text },
+});

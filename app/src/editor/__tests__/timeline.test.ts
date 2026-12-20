@@ -7,6 +7,7 @@ import {
   offsetToTime,
   tickStep,
   timeToOffset,
+  packRows,
 } from '../timeline';
 
 test('타임라인 배율', () => {
@@ -56,4 +57,11 @@ test.each([
 ])('formatWhen은 %p밀리초 전을 %p로 적는다', (ago, text) => {
   const now = new Date(2026, 11, 20, 12).getTime();
   expect(formatWhen(now - ago, now)).toBe(text);
+});
+
+test('packRows는 겹치는 구간만 다른 줄에 놓는다', () => {
+  const range = (start: number, end: number) => ({ start, end });
+  expect(packRows([range(0, 3), range(3, 5), range(2, 4)])).toEqual([0, 0, 1]);
+  expect(packRows([range(4, 6), range(0, 5)])).toEqual([1, 0]);
+  expect(packRows([])).toEqual([]);
 });

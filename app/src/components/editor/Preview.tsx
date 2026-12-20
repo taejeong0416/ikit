@@ -7,7 +7,10 @@ import {
   type VideoComposition,
 } from '@azzapp/react-native-skia-video';
 
+import type { Box, Point } from '../../editor/geometry';
+import type { Place } from '../../editor/overlays';
 import { colors, fonts, fontSize, hitArea, radius, space } from '../../theme';
+import StageGestures, { type Grip } from './StageGestures';
 
 export type ReelPlayerController = NonNullable<ReturnType<typeof useVideoCompositionPlayer>['player']>;
 
@@ -76,6 +79,8 @@ type Props = {
   playerKey: string;
   composition: VideoComposition | null;
   drawFrame: FrameDrawer;
+  // 화면 비율을 정하는 캔버스 크기
+  canvas: { width: number; height: number };
   scene: string;
   // 자르는 동안 잘리는 자리의 장면을 위에 덮는다
   coverScene: boolean;
@@ -83,7 +88,12 @@ type Props = {
   playerRef: RefObject<ReelPlayerController | null>;
   redrawRef: RefObject<(() => void) | null>;
   onRetry: () => void;
-  onPress: () => void;
+  selected: Box | null;
+  centered: { x: boolean; y: boolean } | null;
+  onTap: (point: Point) => void;
+  onGrab: (point: Point) => Grip | null;
+  onMove: (place: Place) => void;
+  onDrop: () => void;
   onReady: (composition: VideoComposition) => void;
   onError: (message: string) => void;
   onComplete: () => void;
@@ -93,20 +103,30 @@ export default function Preview({
   playerKey,
   composition,
   drawFrame,
+  canvas,
   scene,
   coverScene,
   failed,
   playerRef,
   redrawRef,
   onRetry,
-  onPress,
+  selected,
+  centered,
+  onTap,
+  onGrab,
+  onMove,
+  onDrop,
   onReady,
   onError,
   onComplete,
 }: Props) {
   const [area, setArea] = useState({ width: 0, height: 0 });
-  const height = Math.max(0, Math.floor(Math.min(area.height - 2 * space.xs, ((area.width - 2 * space.lg) * 16) / 9)));
-  const width = Math.floor((height * 9) / 16);
+  const fitted = Math.min(
+    (area.width - 2 * space.lg) / canvas.width,
+    (area.height - 2 * space.xs) / canvas.height,
+  );
+  const width = Math.max(0, Math.floor(canvas.width * fitted));
+  const height = Math.max(0, Math.floor(canvas.height * fitted));
 
   return (
     <View
@@ -118,29 +138,37 @@ export default function Preview({
       }}
     >
       {width > 0 && (
-        <Pressable
-          style={{ width, height, backgroundColor: colors.surface, overflow: 'hidden' }}
-          onPress={onPress}
-          accessibilityLabel="미리보기"
-        >
-          <NativeImage source={{ uri: scene }} style={{ position: 'absolute', width, height }} resizeMode="cover" />
-          <View style={StyleSheet.absoluteFill} pointerEvents="none">
-            <ReelPlayer
-              key={playerKey}
-              composition={composition}
-              drawFrame={drawFrame}
-              width={width}
-              height={height}
-              playerRef={playerRef}
-              redrawRef={redrawRef}
-              onReady={onReady}
-              onError={onError}
-              onComplete={onComplete}
-            />
-          </View>
-          {coverScene && (
+        <View style={{ width, height, backgroundColor: colors.surface }}>
+          <StageGestures
+            width={width}
+            height={height}
+            canvasWidth={canvas.width}
+            selected={selected}
+            centered={centered}
+            onTap={onTap}
+            onGrab={onGrab}
+            onMove={onMove}
+            onDrop={onDrop}
+          >
             <NativeImage source={{ uri: scene }} style={{ position: 'absolute', width, height }} resizeMode="cover" />
-          )}
+            <View style={StyleSheet.absoluteFill} pointerEvents="none">
+              <ReelPlayer
+                key={playerKey}
+                composition={composition}
+                drawFrame={drawFrame}
+                width={width}
+                height={height}
+                playerRef={playerRef}
+                redrawRef={redrawRef}
+                onReady={onReady}
+                onError={onError}
+                onComplete={onComplete}
+              />
+            </View>
+            {coverScene && (
+              <NativeImage source={{ uri: scene }} style={{ position: 'absolute', width, height }} resizeMode="cover" />
+            )}
+          </StageGestures>
           {failed && (
             <View style={styles.overlay}>
               <Text style={styles.message}>영상을 불러오지 못했어요</Text>
@@ -149,7 +177,7 @@ export default function Preview({
               </Pressable>
             </View>
           )}
-        </Pressable>
+        </View>
       )}
     </View>
   );

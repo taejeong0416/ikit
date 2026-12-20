@@ -11,16 +11,23 @@ import Button from '../Button';
 type Props = {
   state: ExportState;
   saveState: SaveState;
+  coverState: SaveState;
   cover: string;
+  // 가로를 세로로 나눈 값
+  aspect: number;
+  // 커버를 이미지로 저장할 수 있는지
+  canSaveCover: boolean;
   // 완성한 뒤 할 일
   note: string | null;
   onSave: () => void;
+  onSaveCover: () => void;
   onShare: () => void;
   onRetry: () => void;
   onClose: () => void;
 };
 
 const SHEET_OFFSET = 320;
+const COVER_HEIGHT = 144;
 const SAVE_LABEL: Record<SaveState, string> = {
   idle: '갤러리에 저장',
   saving: '저장하는 중',
@@ -28,13 +35,15 @@ const SAVE_LABEL: Record<SaveState, string> = {
   denied: '갤러리에 저장',
   failed: '갤러리에 저장',
 };
+const COVER_LABEL = { saving: '저장하는 중', saved: '커버를 저장했어요' } as Partial<Record<SaveState, string>>;
 const SAVE_ERROR: Partial<Record<SaveState, string>> = {
   denied: '사진과 동영상 권한을 허용하면 저장할 수 있어요',
   failed: '저장하지 못했어요. 저장 공간을 확인하고 다시 눌러 주세요',
 };
 
 export default function ExportSheet(props: Props) {
-  const { state, saveState, cover, note, onSave, onShare, onRetry, onClose } = props;
+  const { state, saveState, coverState, cover, aspect, canSaveCover, note } = props;
+  const { onSave, onSaveCover, onShare, onRetry, onClose } = props;
   const insets = useSafeAreaInsets();
   const slide = useRef(new Animated.Value(SHEET_OFFSET)).current;
   useEffect(() => {
@@ -42,6 +51,7 @@ export default function ExportSheet(props: Props) {
   }, [slide]);
 
   const exporting = state.status === 'idle' || state.status === 'exporting';
+  const error = SAVE_ERROR[saveState] ?? SAVE_ERROR[coverState];
   const percent = state.status === 'exporting' ? exportPercent(state.completed, state.total) : 0;
 
   return (
@@ -66,11 +76,11 @@ export default function ExportSheet(props: Props) {
         {state.status === 'done' && (
           <>
             <View style={styles.result}>
-              <Image source={{ uri: cover }} style={styles.cover} resizeMethod="resize" />
+              <Image source={{ uri: cover }} style={[styles.cover, { width: COVER_HEIGHT * aspect }]} resizeMethod="resize" />
               <View style={styles.resultText}>
                 <Text style={styles.title}>릴스를 완성했어요</Text>
                 {note && <Text style={styles.info}>{note}</Text>}
-                {SAVE_ERROR[saveState] && <Text style={styles.info}>{SAVE_ERROR[saveState]}</Text>}
+                {error && <Text style={styles.info}>{error}</Text>}
               </View>
             </View>
             <Button
@@ -79,6 +89,12 @@ export default function ExportSheet(props: Props) {
               onPress={onSave}
             />
             <Button label="공유하기" kind="secondary" onPress={onShare} />
+            <Button
+              label={COVER_LABEL[coverState] ?? '커버 이미지 저장'}
+              kind="secondary"
+              disabled={!canSaveCover || coverState === 'saving' || coverState === 'saved'}
+              onPress={onSaveCover}
+            />
             <Button label="편집으로 돌아가기" kind="text" onPress={onClose} />
           </>
         )}
@@ -116,7 +132,7 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   result: { flexDirection: 'row', alignItems: 'center', gap: space.lg, marginBottom: space.md },
-  cover: { width: 81, height: 144, borderRadius: radius.sm, backgroundColor: colors.raised },
+  cover: { height: COVER_HEIGHT, borderRadius: radius.sm, backgroundColor: colors.raised },
   resultText: { flex: 1, gap: space.sm },
   info: { color: colors.sub, fontFamily: fonts.regular, fontSize: fontSize.body, lineHeight: 22 },
 });

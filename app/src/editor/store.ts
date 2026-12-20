@@ -1,6 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system';
 
-import { sceneAt, totalDuration, type Project } from './project';
+import { CAPTION_DEFAULTS, CLIP_DEFAULTS, coverTime, sceneAt, totalDuration, type Project } from './project';
 
 type Saved = { version: 1; updatedAt: number; project: Project };
 export type ReelSummary = {
@@ -13,6 +13,7 @@ export type ReelSummary = {
 };
 
 const FILE_NAME = 'reel.json';
+const EMPTY = { dealId: null, ratio: '9:16', cover: null, overlays: [] } satisfies Partial<Project>;
 const root = () => new Directory(Paths.document, 'reels');
 
 export const reelDir = (id: string) => new Directory(root(), id);
@@ -26,9 +27,17 @@ export function parse(text: string): Saved | null {
     const saved = JSON.parse(text) as Saved;
     if (saved.version !== 1 || saved.project.clips.length === 0) return null;
     const { project } = saved;
-    // 연결과 자막 크기가 없던 때 저장한 릴스도 읽는다
-    const captions = project.captions.map((c) => ({ ...c, size: c.size ?? 'medium' }));
-    return { ...saved, project: { ...project, dealId: project.dealId ?? null, captions } };
+    // 나중에 생긴 항목이 없는 릴스도 읽는다
+    return {
+      ...saved,
+      project: {
+        ...EMPTY,
+        ...project,
+        media: project.media.map((m) => ({ ...m, kind: m.kind ?? 'video' })),
+        clips: project.clips.map((c) => ({ ...CLIP_DEFAULTS, ...c })),
+        captions: project.captions.map((c) => ({ ...CAPTION_DEFAULTS, ...c })),
+      },
+    };
   } catch {
     return null;
   }
@@ -70,7 +79,7 @@ export function listReels(): ReelSummary[] {
           dealId: project.dealId,
           duration: totalDuration(project),
           updatedAt,
-          cover: reelFile(project.id, sceneAt(project, 0)).uri,
+          cover: reelFile(project.id, sceneAt(project, coverTime(project))).uri,
         },
       ];
     })

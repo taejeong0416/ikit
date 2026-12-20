@@ -2,17 +2,19 @@ import { useEffect, useState } from 'react';
 import { Asset } from 'expo-asset';
 import { Skia, type SkTypefaceFontProvider } from 'react-native-skia';
 
-import { CAPTION_FONT_FAMILY } from './drawReel';
-
-const FONT_MODULE: number = require('../../assets/fonts/Pretendard-SemiBold.otf');
+import { TEXT_FONTS } from './textFonts';
 
 async function load(): Promise<SkTypefaceFontProvider> {
-  const asset = Asset.fromModule(FONT_MODULE);
-  await asset.downloadAsync();
-  const typeface = Skia.Typeface.MakeFromData(await Skia.Data.fromURI(asset.localUri ?? asset.uri));
-  if (!typeface) throw new Error('글꼴을 읽지 못함');
   const fontMgr = Skia.TypefaceFontProvider.Make();
-  fontMgr.registerFont(typeface, CAPTION_FONT_FAMILY);
+  await Promise.all(
+    TEXT_FONTS.map(async ({ family, module }) => {
+      const asset = Asset.fromModule(module);
+      await asset.downloadAsync();
+      const typeface = Skia.Typeface.MakeFromData(await Skia.Data.fromURI(asset.localUri ?? asset.uri));
+      if (!typeface) throw new Error('글꼴을 읽지 못함');
+      fontMgr.registerFont(typeface, family);
+    }),
+  );
   return fontMgr;
 }
 

@@ -1,5 +1,7 @@
+import { addOverlay, anchorRange, spotAt } from '../overlays';
 import {
   addCaption,
+  addFreeze,
   addMedia,
   applyLookToAll,
   canCut,
@@ -8,13 +10,17 @@ import {
   captionRanges,
   clipRanges,
   clipsKey,
+  coverTime,
   createProject,
   cutClip,
   deleteCaption,
   deleteClip,
+  duplicateClip,
   editCaption,
   mergeClip,
   moveClip,
+  placeClip,
+  replaceClip,
   sceneAt,
   splitClip,
   timeForSelection,
@@ -22,12 +28,14 @@ import {
   totalDuration,
   trimCaption,
   trimClip,
+  updateClip,
   type Media,
   type Project,
 } from '../project';
 
 const media = (id: string, duration: number): Media => ({
   id,
+  kind: 'video',
   file: `${id}.mp4`,
   duration,
   thumbs: Array.from({ length: duration }, (_, i) => `${id}-${i}.jpg`),
@@ -260,4 +268,115 @@ test('선택한 블록 안이면 재생선을 그대로 둔다', () => {
 test('clipsKey는 자막만 바뀌면 같고 클립이 바뀌면 다르다', () => {
   expect(clipsKey(withCaption(base, 5).project)).toBe(clipsKey(base));
   expect(clipsKey(toggleMute(base, a))).not.toBe(clipsKey(base));
+});
+
+const still: Media = { id: 'p', kind: 'image', file: 'p.jpg', duration: 3600, thumbs: ['p.jpg'], thumbEvery: 3600 };
+
+describe('속도', () => {
+  // a는 2초, b는 6초로 보인다
+  const fast = updateClip(base, a, { speed: 2 });
+
+  test('클립 길이가 속도만큼 줄고 뒤 클립이 당겨진다', () => {
+    expect(clipRanges(fast).map(({ start, end }) => [start, end])).toEqual([
+      [0, 2],
+      [2, 8],
+    ]);
+  });
+
+  test('자막은 같은 장면에 남고 빨라진 만큼 짧게 보인다', () => {
+    const { project } = withCaption(base, 2);
+    expect(captionRanges(project)[0]).toMatchObject({ start: 2, end: 4 });
+    expect(captionRanges(updateClip(project, a, { speed: 2 }))[0]).toMatchObject({ start: 1, end: 2 });
+  });
+
+  test('새 자막은 속도와 상관없이 2초 동안 보인다', () => {
+    const slow = updateClip(base, a, { speed: 0.5 });
+    expect(captionRanges(withCaption(slow, 1).project)[0]).toMatchObject({ start: 1, end: 3 });
+  });
+
+  test('나누고 자르는 위치는 원본 시각으로 바꿔 센다', () => {
+    expect(splitClip(fast, 1).clips[0]).toMatchObject({ start: 0, end: 2, speed: 2 });
+    expect(trimClip(fast, a, 'end', -0.5).clips[0].end).toBe(3);
+    expect(cutClip(fast, 0.5, 'start').clips[0].start).toBe(1);
+    expect(canSplit(fast, 0.4)).toBe(false);
+  });
+
+  test('속도가 다른 클립은 합치지 않는다', () => {
+    const split = splitClip(base, 6);
+    expect(mergeClip(split, 6)).not.toBeNull();
+    expect(mergeClip(updateClip(split, b, { speed: 2 }), 6)).toBeNull();
+  });
+});
+
+describe('클립 다루기', () => {
+  test('사진은 3초이고 앞뒤로 늘릴 수 있다', () => {
+    const photo = createProject('r', [still], null);
+    expect(totalDuration(photo)).toBe(3);
+    const { id } = photo.clips[0];
+    expect(totalDuration(trimClip(trimClip(photo, id, 'start', -4), id, 'end', 5))).toBe(12);
+  });
+
+  test('끌어 놓은 자리로 옮긴다', () => {
+    const three = addMedia(base, [media('c', 2)], 10).project;
+    expect(placeClip(three, a, 2).clips.map((c) => c.mediaId)).toEqual(['b', 'c', 'a']);
+    expect(placeClip(three, three.clips[2].id, 0).clips.map((c) => c.mediaId)).toEqual(['c', 'a', 'b']);
+  });
+
+  test('복제하면 바로 뒤에 자막까지 같은 클립이 생긴다', () => {
+    const { project, id } = duplicateClip(withCaption(base, 1).project, a);
+    expect(project.clips.map((c) => c.mediaId)).toEqual(['a', 'a', 'b']);
+    expect(project.clips[1].id).toBe(id);
+    expect(captionRanges(project).map((r) => r.start)).toEqual([1, 5]);
+  });
+
+  test('교체하면 길이와 자막 자리는 그대로이고 원본만 바뀐다', () => {
+    const { project } = withCaption(base, 1);
+    const next = replaceClip(project, a, media('c', 9));
+    expect(next.clips[0]).toMatchObject({ mediaId: 'c', start: 0, end: 4 });
+    const photo = replaceClip(project, a, still);
+    expect(totalDuration(photo)).toBe(10);
+    expect(captionRanges(photo)[0]).toMatchObject({ start: 1, end: 3 });
+  });
+
+  test('짧은 영상으로 교체하면 그 길이로 줄어든다', () => {
+    expect(totalDuration(replaceClip(base, a, media('c', 1)))).toBe(7);
+  });
+
+  test('정지 화면은 재생선 자리에 2초로 들어간다', () => {
+    const { project, id } = addFreeze(base, 1, still);
+    expect(project.clips.map((c) => c.mediaId)).toEqual(['a', 'p', 'a', 'b']);
+    expect(clipRanges(project).find((r) => r.id === id)).toMatchObject({ start: 1, end: 3 });
+  });
+
+  test('나눌 수 없는 자리의 정지 화면은 가까운 경계에 들어간다', () => {
+    expect(addFreeze(base, 0.1, still).project.clips.map((c) => c.mediaId)).toEqual(['p', 'a', 'b']);
+    expect(addFreeze(base, 3.9, still).project.clips.map((c) => c.mediaId)).toEqual(['a', 'p', 'b']);
+  });
+});
+
+describe('장면에 묶인 요소', () => {
+  const blur = { kind: 'blur', shape: 'circle' } as const;
+  const { project: placed } = addOverlay(base, 5, blur);
+  const startOf = (project: Project) => anchorRange(project, project.overlays[0]).start;
+
+  test('클립을 옮기거나 빠르게 해도 같은 장면에서 시작한다', () => {
+    expect(startOf(placed)).toBe(5);
+    expect(startOf(moveClip(placed, b, -1))).toBe(1);
+    expect(startOf(updateClip(placed, b, { speed: 2 }))).toBe(4.5);
+  });
+
+  test('나누고 합쳐도 시작이 그대로다', () => {
+    const split = splitClip(placed, 4.5);
+    expect(split.overlays[0].clipId).toBe(split.clips[2].id);
+    expect(startOf(split)).toBe(5);
+    const merged = mergeClip(split, 4.5)!.project;
+    expect([merged.overlays[0].clipId, startOf(merged)]).toEqual([b, 5]);
+  });
+
+  test('클립을 지우면 요소와 커버도 지워진다', () => {
+    const covered = { ...placed, cover: spotAt(placed, 6) };
+    expect(coverTime(covered)).toBe(6);
+    expect(deleteClip(covered, b)).toMatchObject({ overlays: [], cover: null });
+    expect(deleteClip(covered, a).overlays).toHaveLength(1);
+  });
 });

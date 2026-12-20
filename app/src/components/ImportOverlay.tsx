@@ -7,7 +7,7 @@ export default function ImportOverlay({ current, total }: ImportProgress) {
   return (
     <View style={styles.root}>
       <ActivityIndicator size="large" color={colors.text} />
-      <Text style={styles.text}>{total === 0 ? '영상 가져오는 중' : `영상 가져오는 중 ${current}/${total}`}</Text>
+      <Text style={styles.text}>{total === 0 ? '가져오는 중' : `가져오는 중 ${current}/${total}`}</Text>
     </View>
   );
 }

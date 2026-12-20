@@ -1,65 +1,56 @@
 import type { VideoComposition } from '@azzapp/react-native-skia-video';
 
-export const CANVAS_WIDTH = 1080;
-export const CANVAS_HEIGHT = 1920;
-export const CAPTION_WIDTH = 960;
-export const CAPTION_BOX_OPACITY = 0.6;
+import { clipLength, clipRanges, RATIO_SIZE, totalDuration, type Project, type Ratio } from '../editor/project';
+import { cutsOf } from '../editor/transition';
 
 const FPS = 30;
 const MAX_LONG_SIDE = 1920;
 
-export type ClipInput = { id: string; path: string; start: number; end: number; muted: boolean };
-
-export function buildComposition(clips: ClipInput[]): VideoComposition {
-  let at = 0;
-  const items = clips.map(({ id, path, start, end, muted }) => {
-    const duration = end - start;
-    const item = {
+// 전환에 걸친 클립은 앞뒤로 더 읽는다. 원본이 끝난 뒤에는 디코더가 마지막 프레임을 준다.
+// 소리는 자른 구간만 낸다.
+// 사진 클립은 그리기 함수가 그리므로 넣지 않는다
+export function buildComposition(project: Project, pathOf: (file: string) => string): VideoComposition {
+  const cuts = cutsOf(project);
+  const ranges = clipRanges(project);
+  const items = project.clips.flatMap((clip, i): VideoComposition['items'] => {
+    const media = project.media.find((m) => m.id === clip.mediaId)!;
+    if (media.kind === 'image') return [];
+    const { id, start, speed } = clip;
+    const path = pathOf(media.file);
+    const lead = Math.min((cuts[i - 1]?.seconds ?? 0) / 2, start / speed);
+    const tail = (cuts[i]?.seconds ?? 0) / 2;
+    const video = {
       id,
       path,
-      compositionStartTime: at,
-      startTime: start,
-      duration,
-      audio: !muted,
+      compositionStartTime: ranges[i].start - lead,
+      startTime: start - lead * speed,
+      duration: lead + clipLength(clip) + tail,
+      speed,
+      audio: false,
       maxLongSide: MAX_LONG_SIDE,
     };
-    at += duration;
-    return item;
+    if (clip.muted) return [video];
+    const sound = {
+      kind: 'audio' as const,
+      id: `${id}:sound`,
+      path,
+      compositionStartTime: ranges[i].start,
+      startTime: start,
+      duration: clipLength(clip),
+      speed,
+    };
+    return [video, sound];
   });
-  return { items, duration: at };
+  return { items, duration: totalDuration(project) };
 }
 
 export function exportBitRate(width: number, height: number, fps: number): number {
   return Math.round(width * height * fps * 0.15);
 }
 
-export function exportOptions() {
-  return {
-    width: CANVAS_WIDTH,
-    height: CANVAS_HEIGHT,
-    frameRate: FPS,
-    codec: 'h264' as const,
-    bitRate: exportBitRate(CANVAS_WIDTH, CANVAS_HEIGHT, FPS),
-  };
-}
-
-export function coverRect(srcWidth: number, srcHeight: number, dstWidth: number, dstHeight: number) {
-  'worklet';
-  if (srcWidth * dstHeight > dstWidth * srcHeight) {
-    const width = (srcHeight * dstWidth) / dstHeight;
-    return { x: (srcWidth - width) / 2, y: 0, width, height: srcHeight };
-  }
-  const height = (srcWidth * dstHeight) / dstWidth;
-  return { x: 0, y: (srcHeight - height) / 2, width: srcWidth, height };
-}
-
-export function clipIndexAt(composition: VideoComposition, time: number): number {
-  'worklet';
-  let index = 0;
-  for (let i = 0; i < composition.items.length; i++) {
-    if (time >= composition.items[i].compositionStartTime) index = i;
-  }
-  return index;
+export function exportOptions(ratio: Ratio) {
+  const { width, height } = RATIO_SIZE[ratio];
+  return { width, height, frameRate: FPS, codec: 'h264' as const, bitRate: exportBitRate(width, height, FPS) };
 }
 
 export type ExportState =

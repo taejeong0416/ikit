@@ -1,0 +1,64 @@
+import { applyPinch, hitBox, normalizeDegrees, pinchOf, SCALE_LIMIT, type Box } from '../geometry';
+
+const box = (id: string, patch: Partial<Box> = {}): Box => ({
+  id,
+  x: 500,
+  y: 500,
+  width: 400,
+  height: 100,
+  scale: 1,
+  rotation: 0,
+  ...patch,
+});
+const still = { x: 0.5, y: 0.5, scale: 1, rotation: 0 };
+const view = { width: 300, height: 500 };
+
+describe('hitBox', () => {
+  test('겹치면 위에 있는 것을 고르고, 밖이면 null이다', () => {
+    expect(hitBox([box('a'), box('b')], { x: 600, y: 500 })).toBe('b');
+    expect(hitBox([box('a')], { x: 900, y: 500 })).toBeNull();
+  });
+
+  test('돌린 요소는 돌아간 모양대로 닿는다', () => {
+    const turned = [box('a', { rotation: 90 })];
+    expect(hitBox(turned, { x: 500, y: 680 })).toBe('a');
+    expect(hitBox(turned, { x: 680, y: 500 })).toBeNull();
+  });
+});
+
+describe('손가락 조작', () => {
+  test('한 손가락은 옮기기만 한다', () => {
+    const pinch = pinchOf([{ x: 10, y: 10 }], [{ x: 70, y: 110 }]);
+    expect(applyPinch(still, pinch, view, 0.5)).toEqual({ x: 0.7, y: 0.7, scale: 1, rotation: 0 });
+  });
+
+  test('두 손가락은 벌린 만큼 키우고 돌린 만큼 돌린다', () => {
+    const from = [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+    ];
+    const to = [
+      { x: 50, y: -100 },
+      { x: 50, y: 100 },
+    ];
+    const next = applyPinch(still, pinchOf(from, to), view, 0.5);
+    expect(next.scale).toBeCloseTo(2);
+    expect(next.rotation).toBe(90);
+    expect(next.x).toBe(0.5);
+  });
+
+  test('가운데와 수평 근처에서는 딱 맞춘다', () => {
+    const near = { x: 0.6, y: 0.2, scale: 1, rotation: 0 };
+    const next = applyPinch(near, { dx: -29, dy: 0, scale: 1, rotation: 3 }, view, 0.5);
+    expect([next.x, next.rotation]).toEqual([0.5, 0]);
+  });
+
+  test('크기는 정한 범위를 벗어나지 않는다', () => {
+    const grow = (scale: number) => applyPinch(still, { dx: 0, dy: 0, scale, rotation: 0 }, view, 0.5).scale;
+    expect([grow(0.001), grow(100)]).toEqual([SCALE_LIMIT.min, SCALE_LIMIT.max]);
+  });
+
+  test('각도는 -180에서 180 사이로 맞춘다', () => {
+    expect([190, -190, 360, 180].map(normalizeDegrees)).toEqual([-170, 170, 0, 180]);
+  });
+});

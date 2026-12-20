@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ComponentRef, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import {
   Image,
   PanResponder,
@@ -10,11 +10,13 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
-import { Plus, VolumeX } from 'lucide-react-native';
+import { Blend, Flag, Plus, VolumeX } from 'lucide-react-native';
 
+import { anchorRange, OVERLAY_NAME, type Overlay } from '../../editor/overlays';
 import {
   captionRanges,
   clipRanges,
+  coverTime,
   thumbAt,
   totalDuration,
   type Edge,
@@ -27,6 +29,7 @@ import {
   DEFAULT_SCALE,
   formatTime,
   offsetToTime,
+  packRows,
   tickStep,
   timeToOffset,
 } from '../../editor/timeline';
@@ -52,7 +55,10 @@ type Props = {
   onScrub: (time: number, final: boolean) => void;
   onTrimStart: () => void;
   onTrim: (edge: Edge, seconds: number) => void;
+  // 얹은 요소를 끌어 시간을 옮긴다
+  onSlide: (seconds: number) => void;
   onTrimEnd: () => void;
+  onTransition: (clipId: string) => void;
   onAddVideo: () => void;
   onAddCaption: () => void;
 };
@@ -61,12 +67,53 @@ const RULER_HEIGHT = 20;
 const CLIP_HEIGHT = 56;
 const BLOCK_BORDER = 2;
 const HANDLE_WIDTH = 18;
+const JOINT = 24;
+// 전환 버튼을 보이는 클립의 최소 너비
+const JOINT_ROOM = 40;
+// 얹은 요소가 많으면 이만큼만 보이고 위아래로 민다
+const MAX_ROWS = 2;
 const THUMB_WIDTH = 60;
 // 손을 뗀 뒤 관성 스크롤이 시작되는지 기다리는 시간
 const MOMENTUM_WAIT_MS = 120;
 
 type Touches = readonly { pageX: number; pageY: number }[];
 const fingerGap = ([a, b]: Touches) => Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY);
+
+const titleOf = ({ content }: Overlay) => {
+  if (content.kind === 'text' || content.kind === 'emoji') return content.text;
+  return OVERLAY_NAME[content.kind];
+};
+
+type SlideProps = {
+  scale: number;
+  children: ReactNode;
+  onStart: () => void;
+  onMove: (seconds: number) => void;
+  onEnd: () => void;
+};
+
+// 고른 요소는 좌우로 끌어 옮긴다
+function SlideBlock(props: SlideProps) {
+  const latest = useRef(props);
+  useEffect(() => {
+    latest.current = props;
+  });
+  const pan = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: () => latest.current.onStart(),
+      onPanResponderMove: (_, gesture) => latest.current.onMove(gesture.dx / latest.current.scale),
+      onPanResponderRelease: () => latest.current.onEnd(),
+      onPanResponderTerminate: () => latest.current.onEnd(),
+    }),
+  ).current;
+  return (
+    <View {...pan.panHandlers} style={styles.fill} accessible accessibilityLabel="끌어서 시간 옮기기">
+      {props.children}
+    </View>
+  );
+}
 
 type HandleProps = {
   scale: number;
@@ -111,16 +158,23 @@ function TrimHandle(props: HandleProps) {
 
 export default function Timeline(props: Props) {
   const { ref, project, time, playing, selection, leadSeconds, thumbUri } = props;
-  const { onSelect, onClear, onScrubStart, onScrub, onTrimStart, onTrim, onTrimEnd, onAddVideo, onAddCaption } = props;
+  const { onSelect, onClear, onScrubStart, onScrub, onTrimStart, onTrim, onSlide, onTrimEnd } = props;
+  const { onTransition, onAddVideo, onAddCaption } = props;
   const [viewWidth, setViewWidth] = useState(0);
   const [scale, setScale] = useState(DEFAULT_SCALE);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const rowsRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const touching = useRef(false);
   const trimming = useRef(false);
   const releaseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const total = totalDuration(project);
   const clips = clipRanges(project);
   const captions = captionRanges(project);
+  const overlays = project.overlays.map((overlay) => ({ overlay, range: anchorRange(project, overlay) }));
+  const rows = packRows(overlays.map(({ range }) => range));
+  const rowCount = Math.max(0, ...rows.map((row) => row + 1));
+  // 자막이 없으면 얹은 요소가 그 줄부터 쓴다
+  const captionRows = captions.length > 0 || rowCount === 0 ? 1 : 0;
   const lead = Math.max(0, viewWidth / 2 + leadSeconds * scale);
 
   const scrollTo = useCallback(
@@ -182,22 +236,32 @@ export default function Timeline(props: Props) {
 
   const timeOf = (e: NativeSyntheticEvent<NativeScrollEvent>) => offsetToTime(e.nativeEvent.contentOffset.x, total, scale);
 
-  const isSelected = (type: 'clip' | 'caption', id: string) => selection?.type === type && selection.id === id;
+  const isSelected = (type: NonNullable<Selection>['type'], id: string) => selection?.type === type && selection.id === id;
   const selectedClip = clips.find((range) => isSelected('clip', range.id));
-  const trimTarget = selectedClip ?? captions.find((range) => isSelected('caption', range.id));
-  const trimProps = {
+  const overlayAt = overlays.findIndex(({ overlay }) => isSelected('overlay', overlay.id));
+  const trimTarget =
+    selectedClip ?? captions.find((range) => isSelected('caption', range.id)) ?? overlays[overlayAt]?.range;
+  const dragging = {
     scale,
-    top: space.xs + (selectedClip ? RULER_HEIGHT : RULER_HEIGHT + CLIP_HEIGHT),
-    height: (selectedClip ? CLIP_HEIGHT : size.hit) - 2 * space.xs,
     onStart: () => {
       trimming.current = true;
       onTrimStart();
     },
-    onMove: onTrim,
     onEnd: () => {
       trimming.current = false;
       onTrimEnd();
     },
+  };
+  const selectedRow = rows[overlayAt] ?? -1;
+  useEffect(() => {
+    rowsRef.current?.scrollTo({ y: Math.max(0, selectedRow + 1 - MAX_ROWS) * size.hit });
+  }, [selectedRow]);
+  const trackTop = selectedClip ? 0 : CLIP_HEIGHT + (overlayAt >= 0 ? (rows[overlayAt] + captionRows) * size.hit : 0);
+  const trimProps = {
+    ...dragging,
+    top: space.xs + RULER_HEIGHT + trackTop,
+    height: (selectedClip ? CLIP_HEIGHT : size.hit) - 2 * space.xs,
+    onMove: onTrim,
   };
 
   const step = tickStep(scale);
@@ -206,146 +270,222 @@ export default function Timeline(props: Props) {
   return (
     <View
       {...pinchPan.panHandlers}
-      style={[styles.root, { height: RULER_HEIGHT + CLIP_HEIGHT + size.hit }]}
+      style={[styles.root, { height: RULER_HEIGHT + CLIP_HEIGHT + (captionRows + Math.min(rowCount, MAX_ROWS)) * size.hit }]}
       onLayout={(e) => setViewWidth(e.nativeEvent.layout.width)}
     >
       <ScrollView
-        ref={scrollRef}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        scrollEventThrottle={16}
-        onContentSizeChange={() => {
-          if (!playing && !touching.current && !trimming.current) scrollTo(time);
-        }}
-        onScrollBeginDrag={() => {
-          clearReleaseTimer();
-          touching.current = true;
-          onScrubStart();
-        }}
-        onScrollEndDrag={(e) => {
-          onScrub(timeOf(e), true);
-          clearReleaseTimer();
-          releaseTimer.current = setTimeout(() => {
-            touching.current = false;
-          }, MOMENTUM_WAIT_MS);
-        }}
-        onMomentumScrollBegin={clearReleaseTimer}
-        onMomentumScrollEnd={(e) => {
-          if (!touching.current) return;
-          onScrub(timeOf(e), true);
-          touching.current = false;
-        }}
-        onScroll={(e) => {
-          if (touching.current) onScrub(timeOf(e), false);
-        }}
+        ref={rowsRef}
+        nestedScrollEnabled
+        scrollEnabled={rowCount > MAX_ROWS}
+        showsVerticalScrollIndicator={false}
       >
-        <Pressable
-          accessible={false}
-          onPress={onClear}
-          style={{ width: lead + total * scale + viewWidth / 2, paddingLeft: lead }}
+        <ScrollView
+          ref={scrollRef}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          scrollEventThrottle={16}
+          onContentSizeChange={() => {
+            if (!playing && !touching.current && !trimming.current) scrollTo(time);
+          }}
+          onScrollBeginDrag={() => {
+            clearReleaseTimer();
+            touching.current = true;
+            onScrubStart();
+          }}
+          onScrollEndDrag={(e) => {
+            onScrub(timeOf(e), true);
+            clearReleaseTimer();
+            releaseTimer.current = setTimeout(() => {
+              touching.current = false;
+            }, MOMENTUM_WAIT_MS);
+          }}
+          onMomentumScrollBegin={clearReleaseTimer}
+          onMomentumScrollEnd={(e) => {
+            if (!touching.current) return;
+            onScrub(timeOf(e), true);
+            touching.current = false;
+          }}
+          onScroll={(e) => {
+            if (touching.current) onScrub(timeOf(e), false);
+          }}
         >
-          <View style={styles.ruler}>
-            {ticks.map((second) => (
-              <View key={second} style={[styles.tick, { left: second * scale }]}>
-                <View style={styles.tickLine} />
-                <Text style={styles.tickText}>{formatTime(second)}</Text>
-              </View>
-            ))}
-          </View>
-
-          <View style={styles.clipTrack}>
-            {clips.map((range, index) => {
-              const clip = project.clips[index];
-              const media = project.media.find((m) => m.id === clip.mediaId)!;
-              const selected = isSelected('clip', clip.id);
-              const length = range.end - range.start;
-              return (
-                <Pressable
-                  key={clip.id}
-                  style={{ width: length * scale, height: CLIP_HEIGHT }}
-                  onPress={() => onSelect({ type: 'clip', id: clip.id }, range)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`클립 ${index + 1}`}
-                  accessibilityState={{ selected }}
+          <Pressable
+            accessible={false}
+            onPress={onClear}
+            style={{ width: lead + total * scale + viewWidth / 2, paddingLeft: lead }}
+          >
+            <View style={styles.ruler}>
+              {ticks.map((second) => (
+                <View key={second} style={[styles.tick, { left: second * scale }]}>
+                  <View style={styles.tickLine} />
+                  <Text style={styles.tickText}>{formatTime(second)}</Text>
+                </View>
+              ))}
+              {project.cover && (
+                <View
+                  style={[styles.cover, { left: coverTime(project) * scale }]}
+                  accessible
+                  accessibilityLabel={`커버 ${formatTime(coverTime(project))}`}
                 >
-                  <View style={[styles.block, styles.clipBlock, selected && styles.selected]}>
-                    {Array.from({ length: Math.ceil((length * scale) / THUMB_WIDTH) }, (_, k) => (
-                      <Image
-                        key={k}
-                        source={{ uri: thumbUri(thumbAt(media, clip.start + (k * THUMB_WIDTH) / scale)) }}
-                        style={styles.thumb}
-                        resizeMode="cover"
-                        resizeMethod="resize"
-                      />
-                    ))}
-                    {clip.muted && (
-                      <View style={styles.muted}>
-                        <VolumeX size={14} color={colors.text} />
+                  <Flag size={12} color={colors.bg} />
+                </View>
+              )}
+            </View>
+
+            <View style={styles.clipTrack}>
+              {clips.map((range, index) => {
+                const clip = project.clips[index];
+                const media = project.media.find((m) => m.id === clip.mediaId)!;
+                const selected = isSelected('clip', clip.id);
+                const length = range.end - range.start;
+                return (
+                  <Pressable
+                    key={clip.id}
+                    style={{ width: length * scale, height: CLIP_HEIGHT }}
+                    onPress={() => onSelect({ type: 'clip', id: clip.id }, range)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`클립 ${index + 1}`}
+                    accessibilityState={{ selected }}
+                  >
+                    <View style={[styles.block, styles.clipBlock, selected && styles.selected]}>
+                      {Array.from({ length: Math.ceil((length * scale) / THUMB_WIDTH) }, (_, k) => (
+                        <Image
+                          key={k}
+                          source={{ uri: thumbUri(thumbAt(media, clip.start + ((k * THUMB_WIDTH) / scale) * clip.speed)) }}
+                          style={styles.thumb}
+                          resizeMode="cover"
+                          resizeMethod="resize"
+                        />
+                      ))}
+                      {clip.muted && (
+                        <View style={styles.muted}>
+                          <VolumeX size={14} color={colors.text} />
+                        </View>
+                      )}
+                    </View>
+                  </Pressable>
+                );
+              })}
+              {clips.slice(0, -1).map((range, index) => {
+                const next = clips[index + 1];
+                const room = Math.min(range.end - range.start, next.end - next.start) * scale;
+                const { id, transition } = project.clips[index];
+                if (room < JOINT_ROOM || isSelected('clip', id) || isSelected('clip', next.id)) return null;
+                return (
+                  <Pressable
+                    key={`${id}-joint`}
+                    style={[
+                      styles.joint,
+                      { left: range.end * scale - JOINT / 2 },
+                      transition !== null && styles.jointOn,
+                    ]}
+                    hitSlop={(size.hit - JOINT) / 2}
+                    onPress={() => onTransition(id)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`클립 ${index + 1}, ${index + 2} 사이 전환`}
+                    accessibilityState={{ selected: transition !== null }}
+                  >
+                    <Blend size={14} color={transition ? colors.bg : colors.text} />
+                  </Pressable>
+                );
+              })}
+              <Pressable
+                style={[styles.add, { left: total * scale + HANDLE_WIDTH + space.sm }]}
+                onPress={onAddVideo}
+                accessibilityRole="button"
+                accessibilityLabel="끝에 장면 추가"
+              >
+                <Plus size={24} color={colors.bg} />
+              </Pressable>
+            </View>
+
+            {captionRows > 0 && (
+              <View style={styles.track}>
+                {captions.map((range) => {
+                  const caption = project.captions.find((c) => c.id === range.id)!;
+                  const selected = isSelected('caption', range.id);
+                  return (
+                    <Pressable
+                      key={range.id}
+                      style={[
+                        styles.placed,
+                        { left: range.start * scale, width: (range.end - range.start) * scale },
+                      ]}
+                      onPress={() => onSelect({ type: 'caption', id: range.id }, range)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`자막: ${caption.text}`}
+                      accessibilityState={{ selected }}
+                    >
+                      <View style={[styles.block, styles.textBlock, selected && styles.selected]}>
+                        <Text style={styles.blockText} numberOfLines={1}>
+                          {caption.text}
+                        </Text>
                       </View>
-                    )}
-                  </View>
-                </Pressable>
-              );
-            })}
-            <Pressable
-              style={[styles.add, { left: total * scale + HANDLE_WIDTH + space.sm }]}
-              onPress={onAddVideo}
-              accessibilityRole="button"
-              accessibilityLabel="끝에 영상 추가"
-            >
-              <Plus size={24} color={colors.bg} />
-            </Pressable>
-          </View>
+                    </Pressable>
+                  );
+                })}
+                {captions.length === 0 && (
+                  <Pressable style={styles.hint} onPress={onAddCaption} accessibilityRole="button">
+                    <Plus size={16} color={colors.sub} />
+                    <Text style={styles.hintText}>자막을 넣어 보세요</Text>
+                  </Pressable>
+                )}
+              </View>
+            )}
 
-          <View style={styles.track}>
-            {captions.map((range) => {
-              const caption = project.captions.find((c) => c.id === range.id)!;
-              const selected = isSelected('caption', range.id);
-              return (
-                <Pressable
-                  key={range.id}
-                  style={[
-                    styles.placed,
-                    { left: range.start * scale, width: (range.end - range.start) * scale },
-                  ]}
-                  onPress={() => onSelect({ type: 'caption', id: range.id }, range)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`자막: ${caption.text}`}
-                  accessibilityState={{ selected }}
-                >
-                  <View style={[styles.block, styles.textBlock, selected && styles.selected]}>
+            <View style={{ height: rowCount * size.hit }}>
+              {overlays.map(({ overlay, range }, i) => {
+                const selected = isSelected('overlay', overlay.id);
+                const block = (
+                  <View style={[styles.block, styles.overlayBlock, selected && styles.selected]}>
                     <Text style={styles.blockText} numberOfLines={1}>
-                      {caption.text}
+                      {titleOf(overlay)}
                     </Text>
                   </View>
-                </Pressable>
-              );
-            })}
-            {captions.length === 0 && (
-              <Pressable style={styles.hint} onPress={onAddCaption} accessibilityRole="button">
-                <Plus size={16} color={colors.sub} />
-                <Text style={styles.hintText}>자막을 넣어 보세요</Text>
-              </Pressable>
-            )}
-          </View>
+                );
+                const place = {
+                  top: rows[i] * size.hit,
+                  left: range.start * scale,
+                  width: (range.end - range.start) * scale,
+                };
+                return selected ? (
+                  <View key={overlay.id} style={[styles.placed, place]}>
+                    <SlideBlock {...dragging} onMove={onSlide}>
+                      {block}
+                    </SlideBlock>
+                  </View>
+                ) : (
+                  <Pressable
+                    key={overlay.id}
+                    style={[styles.placed, place]}
+                    onPress={() => onSelect({ type: 'overlay', id: overlay.id }, range)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${OVERLAY_NAME[overlay.content.kind]} ${titleOf(overlay)}`}
+                  >
+                    {block}
+                  </Pressable>
+                );
+              })}
+            </View>
 
-          {trimTarget && (
-            <>
-              <TrimHandle
-                key={`${trimTarget.id}-start`}
-                edge="start"
-                x={lead + trimTarget.start * scale}
-                {...trimProps}
-              />
-              <TrimHandle
-                key={`${trimTarget.id}-end`}
-                edge="end"
-                x={lead + trimTarget.end * scale}
-                {...trimProps}
-              />
-            </>
-          )}
-        </Pressable>
+            {trimTarget && (
+              <>
+                <TrimHandle
+                  key={`${trimTarget.id}-start`}
+                  edge="start"
+                  x={lead + trimTarget.start * scale}
+                  {...trimProps}
+                />
+                <TrimHandle
+                  key={`${trimTarget.id}-end`}
+                  edge="end"
+                  x={lead + trimTarget.end * scale}
+                  {...trimProps}
+                />
+              </>
+            )}
+          </Pressable>
+        </ScrollView>
       </ScrollView>
       <View style={[styles.playhead, { left: viewWidth / 2 - 1 }]} pointerEvents="none" />
     </View>
@@ -353,6 +493,7 @@ export default function Timeline(props: Props) {
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   root: { backgroundColor: colors.surface },
   ruler: { height: RULER_HEIGHT },
   tick: { position: 'absolute', top: 0, flexDirection: 'row', alignItems: 'flex-end', height: RULER_HEIGHT },
@@ -384,6 +525,27 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     backgroundColor: colors.overlay,
   },
+  joint: {
+    position: 'absolute',
+    top: (CLIP_HEIGHT - JOINT) / 2,
+    width: JOINT,
+    height: JOINT,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.sm,
+    backgroundColor: colors.bg,
+  },
+  jointOn: { backgroundColor: colors.text },
+  cover: {
+    position: 'absolute',
+    top: 2,
+    width: 16,
+    height: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 4,
+    backgroundColor: colors.text,
+  },
   add: {
     position: 'absolute',
     top: space.xs,
@@ -399,6 +561,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.sm,
     borderColor: colors.line,
     backgroundColor: colors.raised,
+  },
+  overlayBlock: {
+    justifyContent: 'center',
+    paddingHorizontal: space.sm,
+    borderColor: colors.hairline,
+    backgroundColor: colors.line,
   },
   blockText: { color: colors.text, fontFamily: fonts.regular, fontSize: fontSize.body },
   hint: {

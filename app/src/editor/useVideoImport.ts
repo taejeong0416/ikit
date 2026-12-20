@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Alert } from 'react-native';
 
-import { importVideos, pickVideos } from './importMedia';
+import { importMedia, pickAssets } from './importMedia';
 import type { Media } from './project';
 
 // 고른 영상을 시스템이 앱으로 복사하는 동안에는 개수를 몰라 total이 0이다
@@ -11,15 +11,15 @@ export function useVideoImport() {
   const [progress, setProgress] = useState<ImportProgress | null>(null);
 
   // 고르기를 취소하면 null이다
-  const pick = useCallback(async (reelId: string): Promise<Media[] | null> => {
+  const pick = useCallback(async (reelId: string, limit?: number): Promise<Media[] | null> => {
     setProgress({ current: 0, total: 0 });
     try {
-      const assets = await pickVideos();
+      const assets = await pickAssets(['images', 'videos'], limit);
       if (assets.length === 0) return null;
-      const media = await importVideos(reelId, assets, (current) => setProgress({ current, total: assets.length }));
-      if (media.length === 0) Alert.alert('열 수 있는 영상이 없어요', '다른 영상을 골라 주세요.');
+      const media = await importMedia(reelId, assets, (current) => setProgress({ current, total: assets.length }));
+      if (media.length === 0) Alert.alert('열 수 있는 영상이나 사진이 없어요', '다른 것을 골라 주세요.');
       else if (media.length < assets.length) {
-        Alert.alert(`영상 ${assets.length - media.length}개는 열 수 없어서 뺐어요`);
+        Alert.alert(`${assets.length - media.length}개는 열 수 없어서 뺐어요`);
       }
       return media;
     } finally {

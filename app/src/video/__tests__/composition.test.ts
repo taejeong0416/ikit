@@ -1,7 +1,6 @@
+import { createProject, toggleMute, trimClip, updateClip, type Media } from '../../editor/project';
 import {
   buildComposition,
-  clipIndexAt,
-  coverRect,
   exportBitRate,
   exportOptions,
   exportReducer,
@@ -9,21 +8,59 @@ import {
   type ExportState,
 } from '../composition';
 
-const clips = (...durations: number[]) =>
-  durations.map((duration, i) => ({ id: `clip${i + 1}`, path: `/data/clip${i + 1}.mp4`, start: 0, end: duration, muted: false }));
+const media = (id: string, duration: number, kind: Media['kind'] = 'video'): Media => ({
+  id,
+  kind,
+  file: `${id}.mp4`,
+  duration,
+  thumbs: [],
+  thumbEvery: 1,
+});
+const pathOf = (file: string) => `/${file}`;
 
-test('buildComposition은 자른 구간과 소리 끄기를 담아 이어 붙인다', () => {
-  const composition = buildComposition([
-    { id: 'a', path: '/a.mp4', start: 1, end: 4, muted: false },
-    { id: 'b', path: '/b.mp4', start: 0, end: 2.5, muted: true },
-  ]);
-  expect(composition).toEqual({
-    duration: 5.5,
+test('buildComposition은 영상과 소리를 자른 구간대로 이어 붙인다', () => {
+  const base = createProject('r', [media('a', 4), media('b', 6)], null);
+  const [a, b] = base.clips.map((c) => c.id);
+  const project = toggleMute(updateClip(trimClip(base, a, 'start', 1), a, { speed: 2 }), b);
+  const shared = { maxLongSide: 1920, audio: false };
+  expect(buildComposition(project, pathOf)).toEqual({
+    duration: 7.5,
     items: [
-      { id: 'a', path: '/a.mp4', compositionStartTime: 0, startTime: 1, duration: 3, audio: true, maxLongSide: 1920 },
-      { id: 'b', path: '/b.mp4', compositionStartTime: 3, startTime: 0, duration: 2.5, audio: false, maxLongSide: 1920 },
+      { id: a, path: '/a.mp4', compositionStartTime: 0, startTime: 1, duration: 1.5, speed: 2, ...shared },
+      {
+        kind: 'audio',
+        id: `${a}:sound`,
+        path: '/a.mp4',
+        compositionStartTime: 0,
+        startTime: 1,
+        duration: 1.5,
+        speed: 2,
+      },
+      { id: b, path: '/b.mp4', compositionStartTime: 1.5, startTime: 0, duration: 6, speed: 1, ...shared },
     ],
   });
+});
+
+test('전환에 걸친 영상은 앞뒤로 더 읽고, 소리와 전체 길이는 그대로다', () => {
+  const base = createProject('r', [media('a', 4), media('b', 6)], null);
+  const [a, b] = base.clips.map((c) => c.id);
+  const trimmed = trimClip(trimClip(base, a, 'end', -2), b, 'start', 0.2);
+  const project = updateClip(trimmed, a, { transition: { kind: 'dissolve', seconds: 1 } });
+  const { items, duration } = buildComposition(project, pathOf);
+  expect(duration).toBe(7.8);
+  const find = (id: string) => items.find((item) => item.id === id)!;
+  expect(find(a)).toMatchObject({ compositionStartTime: 0, startTime: 0, duration: 2.5 });
+  expect(find(b).compositionStartTime).toBeCloseTo(1.8);
+  expect(find(b).startTime).toBeCloseTo(0);
+  expect(find(`${a}:sound`)).toMatchObject({ compositionStartTime: 0, duration: 2 });
+  expect(find(`${b}:sound`)).toMatchObject({ compositionStartTime: 2, startTime: 0.2 });
+});
+
+test('사진 클립은 길이만 차지한다', () => {
+  const project = createProject('r', [media('p', 3600, 'image'), media('a', 4)], null);
+  const { items, duration } = buildComposition(project, pathOf);
+  expect(duration).toBe(7);
+  expect(items.map((item) => item.compositionStartTime)).toEqual([3, 3]);
 });
 
 test('exportBitRate는 가로×세로×fps×0.15를 반올림한다', () => {
@@ -31,31 +68,15 @@ test('exportBitRate는 가로×세로×fps×0.15를 반올림한다', () => {
   expect(exportBitRate(1081, 1921, 30)).toBe(9344705);
 });
 
-test('exportOptions는 1080x1920 30fps H.264 9331200bps다', () => {
-  expect(exportOptions()).toEqual({
+test('exportOptions는 비율에 맞는 크기의 30fps H.264다', () => {
+  expect(exportOptions('9:16')).toEqual({
     width: 1080,
     height: 1920,
     frameRate: 30,
     codec: 'h264',
     bitRate: 9331200,
   });
-});
-
-test('coverRect는 비율을 지키며 가운데를 잘라 낸다', () => {
-  expect(coverRect(1920, 1080, 1080, 1920)).toEqual({ x: 656.25, y: 0, width: 607.5, height: 1080 });
-  expect(coverRect(1080, 1920, 1080, 1920)).toEqual({ x: 0, y: 0, width: 1080, height: 1920 });
-  expect(coverRect(1080, 2400, 1080, 1920)).toEqual({ x: 0, y: 240, width: 1080, height: 1920 });
-});
-
-test('clipIndexAt은 구간 경계와 범위 밖 시각을 처리한다', () => {
-  const c = buildComposition(clips(5, 5, 5));
-  expect(clipIndexAt(c, -1)).toBe(0);
-  expect(clipIndexAt(c, 0)).toBe(0);
-  expect(clipIndexAt(c, 4.999)).toBe(0);
-  expect(clipIndexAt(c, 5)).toBe(1);
-  expect(clipIndexAt(c, 10)).toBe(2);
-  expect(clipIndexAt(c, 15)).toBe(2);
-  expect(clipIndexAt(c, 20)).toBe(2);
+  expect(exportOptions('1:1')).toMatchObject({ width: 1080, height: 1080, bitRate: 5248800 });
 });
 
 describe('exportReducer', () => {

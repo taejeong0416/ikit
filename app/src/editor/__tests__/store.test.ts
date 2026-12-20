@@ -5,7 +5,7 @@ jest.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Path
 
 const project = createProject(
   'r',
-  [{ id: 'a', file: 'a.mp4', duration: 3, thumbs: ['a-0.jpg'], thumbEvery: 1 }],
+  [{ id: 'a', kind: 'video', file: 'a.mp4', duration: 3, thumbs: ['a-0.jpg'], thumbEvery: 1 }],
   { id: 'd', brand: '라운드랩' },
 );
 
@@ -24,6 +24,14 @@ test('크기 없이 저장된 자막은 보통 크기다', () => {
   const { size: _, ...old } = withCaption.captions[0];
   const saved = parse(JSON.stringify({ version: 1, updatedAt: 5, project: { ...withCaption, captions: [old] } }));
   expect(saved?.project).toEqual(withCaption);
+});
+
+test('속도와 전환, 얹은 요소가 없던 릴스는 기본값으로 채운다', () => {
+  const { ratio: _r, cover: _c, overlays: _o, ...rest } = project;
+  const media = project.media.map(({ kind: _, ...m }) => m);
+  const clips = project.clips.map(({ id, mediaId, start, end, muted }) => ({ id, mediaId, start, end, muted }));
+  const saved = parse(JSON.stringify({ version: 1, updatedAt: 5, project: { ...rest, media, clips } }));
+  expect(saved?.project).toEqual(project);
 });
 
 test.each([['{"version":1'], ['{}'], ['null'], ['{"version":2}'], ['{"version":1,"project":{"clips":[]}}']])(
