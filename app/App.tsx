@@ -7,8 +7,10 @@ import { StatusBar } from 'expo-status-bar';
 import ImportOverlay from './src/components/ImportOverlay';
 import TabBar, { type Tab } from './src/components/TabBar';
 import { ToastProvider } from './src/components/Toast';
-import { dealOf, type Deal, type Kind, type Stage } from './src/data/example';
-import { createProject, newId, type Project } from './src/editor/project';
+import TextSheet from './src/components/editor/TextSheet';
+import { dealOf, type Deal, type Message } from './src/data/example';
+import { useReplies } from './src/data/useReplies';
+import { createProject, freeName, newId, type Project } from './src/editor/project';
 import { deleteReel, listReels, loadReel, saveReel } from './src/editor/store';
 import { useVideoImport } from './src/editor/useVideoImport';
 import CreateScreen from './src/screens/CreateScreen';
@@ -28,8 +30,11 @@ export default function App() {
     [fonts.heading]: require('./assets/fonts/WantedSans-Bold.otf'),
   });
   const [tab, setTab] = useState<Tab>('today');
-  const [stage, setStage] = useState<Stage>('제안');
-  const [talkKind, setTalkKind] = useState<Kind>('질문');
+  const replies = useReplies();
+  const [finished, setFinished] = useState<string[]>([]);
+  // 답장을 쓰고 있는 댓글
+  const [message, setMessage] = useState<Message | null>(null);
+  const [writingDeal, setWritingDeal] = useState(false);
   const [dealId, setDealId] = useState<string | null>(null);
   const [reel, setReel] = useState<Project | null>(null);
   const [reels, setReels] = useState(listReels);
@@ -43,7 +48,9 @@ export default function App() {
     if (reel) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (importing) return true;
-      if (dealId) setDealId(null);
+      if (message) setMessage(null);
+      else if (writingDeal) setWritingDeal(false);
+      else if (dealId) setDealId(null);
       else if (tab !== 'today') setTab('today');
       else return false;
       return true;
@@ -51,7 +58,7 @@ export default function App() {
     return () => subscription.remove();
   });
 
-  const newReel = async (from: Deal | null) => {
+  const newReel = async ({ from = null, name }: { from?: Deal | null; name?: string }) => {
     const reelId = newId('r');
     const media = await pick(reelId);
     if (!media) return;
@@ -59,12 +66,9 @@ export default function App() {
       deleteReel(reelId);
       return;
     }
-    const project = createProject(
-      reelId,
-      media,
-      from,
-      reels.map((item) => item.name),
-    );
+    const taken = reels.map((item) => item.name);
+    const created = createProject(reelId, media, from, taken);
+    const project = name ? { ...created, name: freeName(name, taken) } : created;
     saveReel(project);
     setReel(project);
   };
@@ -73,7 +77,7 @@ export default function App() {
   const editDeal = (id: string) => {
     const made = reelOf(id);
     if (made) setReel(loadReel(made.id));
-    else newReel(dealOf(id));
+    else newReel({ from: dealOf(id) });
   };
 
   const screen = () => {
@@ -82,6 +86,9 @@ export default function App() {
         <EditorScreen
           key={reel.id}
           initial={reel}
+          onExported={() => {
+            if (reel.dealId) setFinished((ids) => [...ids, reel.dealId!]);
+          }}
           onBack={() => {
             setReel(null);
             refresh();
@@ -93,6 +100,9 @@ export default function App() {
       return (
         <DealScreen
           deal={deal}
+          replies={replies}
+          writing={writingDeal}
+          onWriting={setWritingDeal}
           hasReel={reelOf(deal.id) !== undefined}
           onEdit={() => editDeal(deal.id)}
           onBack={() => setDealId(null)}
@@ -103,34 +113,44 @@ export default function App() {
       <>
         {tab === 'today' && (
           <TodayScreen
+            replies={replies}
+            finished={finished}
             hasReel={(id) => reelOf(id) !== undefined}
             onOpenDeal={setDealId}
             onEditDeal={editDeal}
-            onOpenPraise={() => {
-              setTalkKind('칭찬');
-              setTab('talk');
-            }}
+            onOpenTalk={() => setTab('talk')}
+            onNewReel={() => newReel({})}
           />
         )}
-        {tab === 'deals' && <DealsScreen stage={stage} onStage={setStage} onOpenDeal={setDealId} />}
+        {tab === 'deals' && <DealsScreen replies={replies} onOpenDeal={setDealId} />}
         {tab === 'create' && (
           <CreateScreen
             reels={reels}
-            onNew={() => newReel(null)}
+            onNew={(name) => newReel({ name })}
             onOpen={(id) => setReel(loadReel(id))}
             onEditDeal={editDeal}
             onDeleted={refresh}
           />
         )}
-        {tab === 'talk' && <TalkScreen initialKind={talkKind} />}
-        {tab === 'stats' && <StatsScreen />}
+        {tab === 'talk' && <TalkScreen replies={replies} onWrite={setMessage} />}
+        {tab === 'stats' && <StatsScreen onMake={() => setTab('create')} />}
         <TabBar
           tab={tab}
-          onChange={(next) => {
-            setTalkKind('질문');
-            setTab(next);
-          }}
+          onChange={setTab}
         />
+        {message && (
+          <TextSheet
+            title="답장"
+            placeholder="보낼 답장을 입력해요"
+            multiline
+            initialText={replies.textOf(message.id, message.reply)}
+            onDone={(text) => {
+              if (text.trim() !== '') replies.edit(message.id, text.trim());
+              setMessage(null);
+            }}
+            onClose={() => setMessage(null)}
+          />
+        )}
       </>
     );
   };

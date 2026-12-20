@@ -4,7 +4,7 @@ import { colors, disabledOpacity, fonts, fontSize, radius, size, space } from '.
 
 type Props = {
   label: string;
-  kind?: 'primary' | 'secondary' | 'outline' | 'text';
+  kind?: 'primary' | 'secondary' | 'outline' | 'text' | 'white';
   small?: boolean;
   disabled?: boolean;
   // 같은 이름의 버튼이 여럿일 때 무엇의 버튼인지 읽어 주는 이름
@@ -24,7 +24,7 @@ export default function Button(props: Props) {
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled }}
     >
-      <Text style={[styles.label, small && styles.smallLabel, kind === 'primary' && styles.onPrimary]}>{label}</Text>
+      <Text style={[styles.label, small && styles.smallLabel, kind === 'primary' && styles.onPrimary, kind === 'white' && styles.onWhite]}>{label}</Text>
     </Pressable>
   );
 }
@@ -44,8 +44,11 @@ const styles = StyleSheet.create({
   secondary: { backgroundColor: colors.line },
   outline: { borderWidth: 1, borderColor: colors.line },
   text: {},
+  // 강조색 카드 위나, 강조색을 이미 쓴 화면의 실행 버튼
+  white: { backgroundColor: colors.text },
   dim: { opacity: disabledOpacity },
   label: { color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.large },
   smallLabel: { fontSize: fontSize.small },
   onPrimary: { color: colors.onAccent },
+  onWhite: { color: colors.bg },
 });

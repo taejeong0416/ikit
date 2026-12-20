@@ -4,15 +4,10 @@ import { StyleSheet, Text, View } from 'react-native';
 import { colors, fonts, fontSize, radius, size, space } from '../theme';
 
 const SHOW_MS = 2500;
-const NOT_READY = '아직 준비 중인 기능이에요. 지금은 릴스 편집을 쓸 수 있어요.';
 
 const ToastContext = createContext<(message: string) => void>(() => {});
 
-// 만들지 않은 기능의 버튼이 부른다
-export function useNotReady() {
-  const show = useContext(ToastContext);
-  return useCallback(() => show(NOT_READY), [show]);
-}
+export const useToast = () => useContext(ToastContext);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [message, setMessage] = useState<string | null>(null);

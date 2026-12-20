@@ -1,63 +1,60 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
-import Button from '../components/Button';
-import { Dot, kit, Label, Segments, TabScreen } from '../components/kit';
-import { useNotReady } from '../components/Toast';
-import { dayFrom, DEALS, SCHEDULE, STAGES, type Stage } from '../data/example';
-import { space } from '../theme';
+import { kit, Row, Section, TabScreen } from '../components/kit';
+import { DEALS, expectedIncome, type Deal } from '../data/example';
+import type { Replies } from '../data/useReplies';
+import { colors, fonts, fontSize, space } from '../theme';
 
-type Props = { stage: Stage; onStage: (stage: Stage) => void; onOpenDeal: (dealId: string) => void };
+type Props = { replies: Replies; onOpenDeal: (dealId: string) => void };
 
-export default function DealsScreen({ stage, onStage, onOpenDeal }: Props) {
-  const notReady = useNotReady();
+export default function DealsScreen({ replies, onOpenDeal }: Props) {
+  const groups: { title: string; has: (deal: Deal) => boolean }[] = [
+    { title: '답장할 제안', has: (deal) => deal.draft !== undefined && !replies.isSent(deal.id) },
+    { title: '답을 기다리는 중', has: (deal) => deal.draft !== undefined && replies.isSent(deal.id) },
+    { title: '만드는 중', has: (deal) => deal.stage === '제작' },
+    { title: '입금을 기다리는 중', has: (deal) => deal.stage === '게시' },
+    { title: '끝난 협찬', has: (deal) => deal.stage === '정산' },
+  ];
   return (
     <TabScreen
-      title="협찬"
+      name="협찬"
       example
-      right={<Button label="제안 추가" small kind="outline" onPress={notReady} />}
-      top={
-        <Segments
-          items={STAGES}
-          count={(item) => DEALS.filter((deal) => deal.stage === item).length}
-          value={stage}
-          onChange={onStage}
-        />
+      headline={
+        <View accessibilityRole="header" accessible>
+          <Text style={kit.sub}>받을 돈</Text>
+          <Text style={styles.money}>{`${expectedIncome()}만 원`}</Text>
+        </View>
       }
     >
-      {DEALS.filter((deal) => deal.stage === stage).map((deal) => (
-        <Pressable key={deal.id} style={kit.card} onPress={() => onOpenDeal(deal.id)} accessibilityRole="button">
-          <View style={kit.between}>
-            <Text style={kit.cardTitle}>{deal.brand}</Text>
-            <Text style={kit.cardTitle}>{deal.fee}</Text>
+      {groups.map(({ title, has }) => {
+        const deals = DEALS.filter(has);
+        if (deals.length === 0) return null;
+        return (
+          <View key={title}>
+            <Section>{title}</Section>
+            {deals.map((deal) => (
+              <Row
+                key={deal.id}
+                mark={deal.brand[0]}
+                title={deal.brand}
+                sub={deal.draft && replies.isSent(deal.id) ? '답장을 보냈어요' : deal.due}
+                right={deal.fee}
+                onPress={() => onOpenDeal(deal.id)}
+              />
+            ))}
           </View>
-          <Text style={kit.sub}>{`${deal.work}, ${deal.due}`}</Text>
-          <View style={kit.between}>
-            <Text style={kit.sub}>{deal.source}</Text>
-            {deal.urgent ? <Dot tone="accent">{deal.status}</Dot> : <Text style={kit.sub}>{deal.status}</Text>}
-          </View>
-        </Pressable>
-      ))}
-
-      <View style={[kit.card, styles.money]}>
-        <Text style={kit.sub}>입금 예정</Text>
-        <Text style={[kit.cardTitle, styles.fill]}>120만 원</Text>
-        <Text style={kit.sub}>{dayFrom(7)}</Text>
-      </View>
-
-      <Label>다가오는 일정</Label>
-      {SCHEDULE.map(({ day, text }) => (
-        <View key={text} style={styles.plan}>
-          <Text style={[kit.sub, styles.day]}>{day}</Text>
-          <Text style={kit.text}>{text}</Text>
-        </View>
-      ))}
+        );
+      })}
     </TabScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  money: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: 'transparent' },
-  plan: { flexDirection: 'row', alignItems: 'center' },
-  day: { width: 80 },
+  money: {
+    marginBottom: space.xs,
+    color: colors.text,
+    fontFamily: fonts.heading,
+    fontSize: fontSize.number,
+    lineHeight: 48,
+  },
 });

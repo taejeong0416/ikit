@@ -1,112 +1,103 @@
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Check } from 'lucide-react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import Button from '../components/Button';
-import { Draft, kit, Segments, TabScreen } from '../components/kit';
-import { useNotReady } from '../components/Toast';
-import { KINDS, MESSAGES, type Kind } from '../data/example';
-import { colors, fonts, fontSize, hitArea, space } from '../theme';
+import { Bubble, kit, Section, TabScreen } from '../components/kit';
+import { useToast } from '../components/Toast';
+import { MESSAGES, type Message } from '../data/example';
+import type { Replies } from '../data/useReplies';
+import { space } from '../theme';
 
-export default function TalkScreen({ initialKind }: { initialKind: Kind }) {
-  const notReady = useNotReady();
-  const [kind, setKind] = useState(initialKind);
-  // 위험이 낮은 칭찬 답장만 미리 골라 둔다
-  const [checked, setChecked] = useState<string[]>(() =>
-    MESSAGES.filter((m) => m.kind === '칭찬' && m.reply).map((m) => m.id),
-  );
-  const shown = MESSAGES.filter((m) => m.kind === kind);
-  const picked = shown.filter((m) => checked.includes(m.id)).length;
-  const toggle = (id: string) =>
-    setChecked((ids) => (ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]));
+type Props = { replies: Replies; onWrite: (message: Message) => void };
+
+export default function TalkScreen({ replies, onWrite }: Props) {
+  const toast = useToast();
+  const left = MESSAGES.filter((m) => m.kind !== '스팸' && !replies.isSent(m.id));
+  const praise = left.filter((m) => m.kind === '칭찬' && m.reply);
+  const others = left.filter((m) => !praise.includes(m));
+  const ready = left.filter((m) => m.reply).length;
+  const spam = MESSAGES.filter((m) => m.kind === '스팸').length;
+
+  const send = (...messages: Message[]) => {
+    replies.send(...messages.map((m) => m.id));
+    toast('예시 화면이라 실제로 보내지는 않았어요.');
+  };
+
+  const talk = (m: Message) => {
+    const reply = replies.textOf(m.id, m.reply);
+    return (
+      <View style={styles.talk}>
+        <Text style={kit.sub}>{`${m.name}, ${m.when}`}</Text>
+        <Bubble>{m.text}</Bubble>
+        {reply !== '' && (
+          <>
+            <Text style={[kit.sub, kit.right]}>{replies.isEdited(m.id) ? '내가 쓴 답장' : 'AI가 쓴 답장'}</Text>
+            <Bubble mine>{reply}</Bubble>
+          </>
+        )}
+      </View>
+    );
+  };
 
   return (
     <TabScreen
-      title="소통"
+      name="소통"
+      headline={
+        ready > 0 ? `답장 ${ready}개를\n써 뒀어요` : left.length > 0 ? `댓글 ${left.length}개가\n남았어요` : '답장을 모두\n보냈어요'
+      }
       example
-      right={<Button label="모든 플랫폼" small kind="outline" onPress={notReady} />}
-      top={
-        <Segments
-          items={KINDS}
-          count={(item) => MESSAGES.filter((m) => m.kind === item).length}
-          value={kind}
-          onChange={setKind}
-        />
-      }
-      bottom={
-        picked > 0 && (
-          <View style={styles.send}>
-            <View style={styles.fill}>
-              <Text style={kit.strong}>{`답장 ${picked}건 선택`}</Text>
-              <Text style={kit.sub}>고른 답장만 보내요</Text>
-            </View>
-            <Button label={`${picked}건 보내기`} onPress={notReady} />
-          </View>
-        )
-      }
     >
-      <View>
-        {shown.map((m, i) => {
-          const on = checked.includes(m.id);
-          return (
-            <View key={m.id} style={[styles.message, i > 0 && styles.divided]}>
-              {m.reply && (
-                <Pressable
-                  style={[hitArea, styles.check]}
-                  onPress={() => toggle(m.id)}
-                  accessibilityRole="checkbox"
-                  accessibilityLabel={`${m.name} 답장 고르기`}
-                  accessibilityState={{ checked: on }}
-                >
-                  <View style={[styles.box, on && styles.boxOn]}>
-                    {on && <Check size={16} color={colors.bg} strokeWidth={3} />}
-                  </View>
-                </Pressable>
+      {praise.length > 0 && (
+        <>
+          <Section>칭찬 댓글은 한 번에 보내요</Section>
+          {praise.map((m) => (
+            <View key={m.id}>{talk(m)}</View>
+          ))}
+          <View style={styles.all}>
+            <Button label={`${praise.length}개 모두 보내기`} kind="white" onPress={() => send(...praise)} />
+          </View>
+        </>
+      )}
+
+      {others.length > 0 && <Section>하나씩 확인해요</Section>}
+      {others.map((m) => {
+        const written = replies.textOf(m.id, m.reply) !== '';
+        return (
+          <View key={m.id} style={styles.item}>
+            {talk(m)}
+            {m.note && !written && <Text style={[kit.sub, styles.note]}>{m.note}</Text>}
+            <View style={[styles.actions, !written && styles.start]}>
+              <Button
+                label={written ? '고치기' : '직접 답하기'}
+                small
+                kind="secondary"
+                accessibilityLabel={`${m.name} 답장 ${written ? '고치기' : '직접 쓰기'}`}
+                onPress={() => onWrite(m)}
+              />
+              {written && (
+                <Button
+                  label="보내기"
+                  small
+                  kind="white"
+                  accessibilityLabel={`${m.name} 답장 보내기`}
+                  onPress={() => send(m)}
+                />
               )}
-              <View style={styles.content}>
-                <View style={kit.between}>
-                  <Text style={styles.name}>{m.name}</Text>
-                  <Text style={kit.sub}>{m.when}</Text>
-                </View>
-                <Text style={kit.text}>{m.text}</Text>
-                {m.reply && <Draft text={m.reply} />}
-                {m.note && <Text style={kit.sub}>{m.note}</Text>}
-              </View>
             </View>
-          );
-        })}
-      </View>
+          </View>
+        );
+      })}
+
+      <Text style={[kit.sub, styles.spam]}>{`스팸 ${spam}개는 답장하지 않고 따로 모아 뒀어요.`}</Text>
     </TabScreen>
   );
 }
 
-// 체크 칸이 없는 메시지도 글이 같은 자리에서 시작하게 둔다
-const CHECK_WIDTH = 36;
-
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  message: { paddingLeft: CHECK_WIDTH, paddingVertical: space.md },
-  divided: { borderTopWidth: 1, borderTopColor: colors.hairline },
-  check: { position: 'absolute', left: -space.md, top: 0 },
-  box: {
-    width: 22,
-    height: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 6,
-    borderWidth: 2,
-    borderColor: colors.sub,
-  },
-  boxOn: { borderColor: colors.text, backgroundColor: colors.text },
-  content: { gap: space.xs },
-  name: { color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.small },
-  send: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    paddingHorizontal: space.lg,
-    paddingVertical: space.sm,
-    borderTopWidth: 1,
-    borderTopColor: colors.hairline,
-  },
+  talk: { gap: space.sm, marginTop: space.md },
+  all: { marginTop: space.lg },
+  item: { marginBottom: space.md },
+  note: { marginTop: space.sm },
+  actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: space.sm, marginTop: space.md },
+  start: { justifyContent: 'flex-start' },
+  spam: { marginTop: space.lg },
 });

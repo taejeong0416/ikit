@@ -3,92 +3,131 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronLeft } from 'lucide-react-native';
 
 import Button from '../components/Button';
-import { Dot, Draft, kit, Label } from '../components/kit';
-import { useNotReady } from '../components/Toast';
+import TextSheet from '../components/editor/TextSheet';
+import { Bubble, kit, Mark, Section } from '../components/kit';
+import { useToast } from '../components/Toast';
 import type { Deal } from '../data/example';
+import type { Replies } from '../data/useReplies';
 import { colors, fonts, fontSize, hitArea, size, space } from '../theme';
 
 type Line = { label: string; value: string; missing?: boolean };
 
-function Table({ lines }: { lines: Line[] }) {
-  return (
-    <View style={[kit.card, styles.table]}>
-      {lines.map(({ label, value, missing }, i) => (
-        <View key={label} style={[styles.line, i > 0 && styles.divided]}>
-          <Text style={[kit.sub, styles.key]}>{label}</Text>
-          {missing ? <Dot tone="warn">{value}</Dot> : <Text style={[kit.strong, styles.fill]}>{value}</Text>}
-        </View>
-      ))}
+const Lines = ({ lines }: { lines: Line[] }) =>
+  lines.map(({ label, value, missing }) => (
+    <View key={label} style={styles.line}>
+      <Text style={[kit.sub, styles.key]}>{label}</Text>
+      <Text style={[kit.strong, styles.fill, missing && styles.missing]}>{value}</Text>
     </View>
-  );
-}
+  ));
 
-type Props = { deal: Deal; hasReel: boolean; onEdit: () => void; onBack: () => void };
+type Props = {
+  deal: Deal;
+  replies: Replies;
+  hasReel: boolean;
+  // 답장을 쓰는 창이 열려 있는지. 시스템 뒤로 가기를 App이 처리한다
+  writing: boolean;
+  onWriting: (writing: boolean) => void;
+  onEdit: () => void;
+  onBack: () => void;
+};
 
-export default function DealScreen({ deal, hasReel, onEdit, onBack }: Props) {
+export default function DealScreen({ deal, replies, hasReel, writing, onWriting, onEdit, onBack }: Props) {
   const insets = useSafeAreaInsets();
-  const notReady = useNotReady();
+  const toast = useToast();
   const guide = deal.reelGuide;
+  const sent = replies.isSent(deal.id);
+  const reply = replies.textOf(deal.id, deal.draft);
+  const footer = guide !== undefined || (deal.draft !== undefined && !sent);
+
   return (
     <View style={styles.fill}>
       <View style={styles.bar}>
         <Pressable style={hitArea} onPress={onBack} accessibilityRole="button" accessibilityLabel="뒤로">
           <ChevronLeft size={28} color={colors.text} />
         </Pressable>
+        <Text style={[kit.sub, styles.example]}>예시 화면</Text>
       </View>
       <ScrollView
         style={styles.fill}
-        contentContainerStyle={[styles.body, { paddingBottom: space.xl + (guide || deal.draft ? 0 : insets.bottom) }]}
+        contentContainerStyle={[styles.body, { paddingBottom: space.xl + (footer ? 0 : insets.bottom) }]}
       >
-        <View>
-          <Text style={kit.sub}>{`${deal.stage} 단계, ${deal.source}`}</Text>
-          <Text style={styles.title} accessibilityRole="header">
-            {deal.brand}
-          </Text>
-          <Text style={kit.sub}>예시로 채운 화면이에요</Text>
+        <View style={styles.head}>
+          <Mark>{deal.brand[0]}</Mark>
+          <View style={styles.fill}>
+            <Text style={kit.strong}>{deal.brand}</Text>
+            <Text style={kit.sub}>{deal.source}</Text>
+          </View>
         </View>
+        <Text style={styles.fee} accessibilityRole="header">
+          {deal.fee}
+        </Text>
+        <Text style={kit.sub}>{`${deal.work}, ${sent ? '답장을 보냈어요' : deal.due}`}</Text>
 
-        <Table lines={deal.conditions} />
+        {deal.original && (
+          <View style={styles.talk}>
+            <Bubble>{deal.original}</Bubble>
+            <Text style={[kit.sub, kit.right]}>
+              {sent ? '보낸 답장' : replies.isEdited(deal.id) ? '내가 고친 답장' : 'AI가 쓴 답장'}
+            </Text>
+            <Bubble mine>{reply}</Bubble>
+          </View>
+        )}
+
+        <Section>{deal.original ? '제안에서 찾은 조건' : '조건'}</Section>
+        <Lines lines={deal.conditions} />
 
         {guide && (
           <>
-            <Label>협찬 가이드</Label>
-            <Table
+            <Section>영상에 지킬 것</Section>
+            <Lines
               lines={[
-                { label: '필수 문구', value: guide.phrases.join(', ') },
-                { label: '필수 장면', value: guide.scenes.join(', ') },
-                { label: '금지 표현', value: guide.banned.join(', ') },
+                { label: '넣을 문구', value: guide.phrases.join(', ') },
+                { label: '찍을 장면', value: guide.scenes.join(', ') },
+                { label: '못 쓰는 말', value: guide.banned.join(', ') },
               ]}
             />
           </>
         )}
-
-        {deal.original && (
-          <>
-            <Label>받은 원문</Label>
-            <Text style={kit.text}>{deal.original}</Text>
-          </>
-        )}
-        {deal.draft && <Draft text={deal.draft} />}
       </ScrollView>
 
-      {(guide || deal.draft) && (
+      {footer && (
         <View style={[styles.footer, { paddingBottom: space.md + insets.bottom }]}>
           {guide ? (
             <View style={styles.fill}>
-              <Button label={hasReel ? '릴스 이어서 편집' : '릴스 편집 시작'} onPress={onEdit} />
+              <Button label={hasReel ? '이어서 편집하기' : '영상 고르기'} onPress={onEdit} />
             </View>
           ) : (
             <>
-              <View style={kit.minor}>
-                <Button label="고치기" kind="outline" onPress={notReady} />
+              <View style={styles.fill}>
+                <Button label="고치기" kind="secondary" onPress={() => onWriting(true)} />
               </View>
-              <View style={kit.major}>
-                <Button label="이대로 보내기" onPress={notReady} />
+              <View style={styles.main}>
+                <Button
+                  label="답장 보내기"
+                  onPress={() => {
+                    replies.send(deal.id);
+                    toast('예시 화면이라 실제로 보내지는 않았어요.');
+                    onBack();
+                  }}
+                />
               </View>
             </>
           )}
         </View>
+      )}
+
+      {writing && (
+        <TextSheet
+          title="답장"
+          placeholder="보낼 답장을 입력해요"
+          multiline
+          initialText={reply}
+          onDone={(text) => {
+            if (text.trim() !== '') replies.edit(deal.id, text.trim());
+            onWriting(false);
+          }}
+          onClose={() => onWriting(false)}
+        />
       )}
     </View>
   );
@@ -96,19 +135,27 @@ export default function DealScreen({ deal, hasReel, onEdit, onBack }: Props) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  bar: { height: size.topBar, justifyContent: 'center', alignItems: 'flex-start', paddingHorizontal: space.xs },
-  body: { gap: space.md, paddingHorizontal: space.lg },
-  title: { color: colors.text, fontFamily: fonts.heading, fontSize: fontSize.display, lineHeight: 36 },
-  table: { gap: 0, paddingVertical: space.xs },
-  line: { flexDirection: 'row', alignItems: 'center', minHeight: size.hit },
-  divided: { borderTopWidth: 1, borderTopColor: colors.hairline },
-  key: { width: 112 },
-  footer: {
+  main: { flex: 2 },
+  bar: {
     flexDirection: 'row',
-    gap: space.sm,
-    paddingHorizontal: space.lg,
-    paddingTop: space.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.hairline,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    height: size.topBar,
+    paddingHorizontal: space.xs,
   },
+  example: { marginRight: space.lg },
+  body: { paddingHorizontal: space.page },
+  head: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  fee: {
+    marginTop: space.md,
+    color: colors.text,
+    fontFamily: fonts.heading,
+    fontSize: fontSize.number,
+    lineHeight: 48,
+  },
+  talk: { gap: space.sm, marginTop: space.xl },
+  line: { flexDirection: 'row', paddingVertical: space.sm },
+  key: { width: 112, lineHeight: 22 },
+  missing: { color: colors.warn },
+  footer: { flexDirection: 'row', gap: space.sm, paddingHorizontal: space.page, paddingTop: space.md },
 });

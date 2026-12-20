@@ -20,10 +20,10 @@ export const fonts = {
   heading: 'WantedSans-Bold',
 } as const;
 
-export const fontSize = { small: 13, body: 15, large: 17, title: 20, display: 28, hero: 36 } as const;
+export const fontSize = { small: 13, body: 15, large: 17, title: 20, hero: 24, display: 29, number: 40 } as const;
 
 // 4의 배수
-export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 } as const;
+export const space = { xs: 4, sm: 8, md: 12, lg: 16, page: 20, xl: 24 } as const;
 
 export const radius = { sm: 8, md: 12, lg: 16 } as const;
 

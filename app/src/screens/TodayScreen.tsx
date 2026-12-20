@@ -1,156 +1,79 @@
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Bell } from 'lucide-react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import Button from '../components/Button';
-import { AiLabel, Dot, Draft, kit, Row, Rows, TabScreen } from '../components/kit';
-import { useNotReady } from '../components/Toast';
-import { dealOf, MESSAGES, SORTED_BY_AI } from '../data/example';
+import { Body, Row, Section, TabScreen } from '../components/kit';
+import { todayTasks, type Task } from '../data/example';
+import type { Replies } from '../data/useReplies';
 import { formatDay } from '../editor/timeline';
-import { colors, fonts, fontSize, hitArea, space } from '../theme';
+import { colors, fonts, fontSize, space } from '../theme';
 
 type Props = {
+  replies: Replies;
+  // 완성본까지 만든 협찬
+  finished: string[];
   hasReel: (dealId: string) => boolean;
   onOpenDeal: (dealId: string) => void;
   onEditDeal: (dealId: string) => void;
-  onOpenPraise: () => void;
+  onOpenTalk: () => void;
+  onNewReel: () => void;
 };
 
 const WEEKDAYS = '일월화수목금토';
 
-export default function TodayScreen({ hasReel, onOpenDeal, onEditDeal, onOpenPraise }: Props) {
-  const notReady = useNotReady();
-  const [opened, setOpened] = useState(false);
+export default function TodayScreen(props: Props) {
+  const { replies, finished, hasReel, onOpenDeal, onEditDeal, onOpenTalk, onNewReel } = props;
   const now = new Date();
-  const offer = dealOf('greenday')!;
-  const making = dealOf('dailyfit')!;
-  const talking = dealOf('monoroom')!;
-  const praise = MESSAGES.filter((m) => m.kind === '칭찬' && m.reply);
+  const tasks = todayTasks((id) => replies.isSent(id) || finished.includes(id));
+  const [first, ...rest] = tasks;
+
+  const open = ({ kind, dealId }: Task) => {
+    if (kind === 'praise') onOpenTalk();
+    else if (kind === 'reel') onEditDeal(dealId!);
+    else onOpenDeal(dealId!);
+  };
+  const resume = first?.kind === 'reel' && hasReel(first.dealId!);
 
   return (
     <TabScreen
-      title="오늘"
-      over={`${formatDay(now)} ${WEEKDAYS[now.getDay()]}요일`}
+      name={`${formatDay(now)} ${WEEKDAYS[now.getDay()]}요일`}
+      headline={first ? `오늘은 ${tasks.length}개만\n하면 돼요` : '오늘 할 일을\n다 끝냈어요'}
       example
-      right={
-        <View style={styles.right}>
-          <Pressable style={hitArea} onPress={notReady} accessibilityRole="button" accessibilityLabel="알림">
-            <Bell size={24} color={colors.text} />
-          </Pressable>
-          <Pressable style={hitArea} onPress={notReady} accessibilityRole="button" accessibilityLabel="내 프로필">
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>나</Text>
-            </View>
-          </Pressable>
-        </View>
-      }
     >
-      <Text style={kit.strong}>할 일 4건</Text>
-
-      <View style={kit.card}>
-        <Pressable onPress={() => onOpenDeal(offer.id)} accessibilityRole="button">
-          <View style={kit.between}>
-            <Text style={kit.sub}>{`협찬 답장, ${offer.source}`}</Text>
-            <Dot tone="accent">오늘 18:00까지</Dot>
-          </View>
-          <Text style={kit.cardTitle}>{`${offer.brand} 제안에 답장`}</Text>
-        </Pressable>
-        <View style={styles.facts}>
-          {[
-            ['요구', offer.work],
-            ['제안 금액', offer.fee],
-            ['내 단가', '80만 원'],
-          ].map(([label, value], i) => (
-            <View key={label} style={i === 0 ? styles.wide : styles.fact}>
-              <Text style={kit.sub}>{label}</Text>
-              <Text style={kit.strong}>{value}</Text>
-            </View>
-          ))}
+      {/* 하나를 끝내면 다음 일이 올라온다 */}
+      <Animated.View key={first?.id ?? 'done'} entering={FadeInDown.duration(260)} style={styles.hero}>
+        {first && <Text style={styles.due}>{first.due}</Text>}
+        <Text style={styles.title}>{first ? first.headline : '다음 릴스를\n미리 만들어 볼까요?'}</Text>
+        <Body style={styles.note}>
+          {!first ? '찍어 둔 영상만 있으면 돼요.' : resume ? '편집하던 내용이 그대로 있어요.' : first.note}
+        </Body>
+        <View style={styles.action}>
+          <Button
+            label={!first ? '새 릴스 만들기' : resume ? '이어서 편집하기' : first.button}
+            kind="white"
+            onPress={() => (first ? open(first) : onNewReel())}
+          />
         </View>
-        <Dot tone="warn">광고 활용 기간이 원문에 없어 초안에서 물어봐요</Dot>
-        <Draft text={offer.draft!} lines={2} />
-        <View style={kit.actions}>
-          <View style={kit.minor}>
-            <Button label="고치기" kind="outline" onPress={notReady} />
-          </View>
-          <View style={kit.major}>
-            <Button label="이대로 보내기" onPress={notReady} />
-          </View>
-        </View>
-      </View>
+      </Animated.View>
 
-      <Rows>
-        {[
-          <Row
-            key="edit"
-            title={`${making.brand} 릴스 편집`}
-            sub={making.due}
-            onPress={() => onOpenDeal(making.id)}
-            action={
-              <Button
-                label={hasReel(making.id) ? '이어서' : '편집'}
-                small
-                kind="outline"
-                accessibilityLabel={`${making.brand} 릴스 편집하기`}
-                onPress={() => onEditDeal(making.id)}
-              />
-            }
-          />,
-          <Row
-            key="praise"
-            title={`칭찬 댓글 답장 ${praise.length}건`}
-            sub="짧은 감사 답장, 고칠 것만 열기"
-            onPress={onOpenPraise}
-            action={<Button label="훑어보기" small kind="outline" onPress={onOpenPraise} />}
-          />,
-          <Row
-            key="fee"
-            title={`${talking.brand} 단가 조율`}
-            sub={`${talking.source}, ${talking.status}`}
-            onPress={() => onOpenDeal(talking.id)}
-            action={
-              <Button
-                label="열기"
-                small
-                kind="outline"
-                accessibilityLabel={`${talking.brand} 협찬 열기`}
-                onPress={() => onOpenDeal(talking.id)}
-              />
-            }
-          />,
-        ]}
-      </Rows>
-
-      <View style={[kit.card, styles.sorted]}>
-        <View style={kit.between}>
-          <AiLabel>{`AI가 정리해 둔 일 ${SORTED_BY_AI.length}건`}</AiLabel>
-          <Button label={opened ? '접기' : '펼치기'} small kind="text" onPress={() => setOpened(!opened)} />
-        </View>
-        {opened &&
-          SORTED_BY_AI.map((item) => (
-            <View key={item.title}>
-              <Text style={kit.strong}>{item.title}</Text>
-              <Text style={kit.sub}>{item.sub}</Text>
-            </View>
-          ))}
-      </View>
+      {rest.length > 0 && <Section>그다음 할 일</Section>}
+      {rest.map((task) => (
+        <Row key={task.id} mark={task.mark} title={task.title} sub={task.due} onPress={() => open(task)} />
+      ))}
     </TabScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  right: { flexDirection: 'row' },
-  avatar: {
-    width: 32,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 16,
-    backgroundColor: colors.line,
+  hero: { marginTop: space.page, padding: space.page, borderRadius: space.xl, backgroundColor: colors.accent },
+  due: { color: colors.onAccent, fontFamily: fonts.semibold, fontSize: fontSize.small, lineHeight: 19 },
+  title: {
+    marginTop: space.sm,
+    color: colors.onAccent,
+    fontFamily: fonts.heading,
+    fontSize: fontSize.hero,
+    lineHeight: 33,
   },
-  avatarText: { color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.small },
-  facts: { flexDirection: 'row', gap: space.sm, marginVertical: space.xs },
-  wide: { flex: 1.4 },
-  fact: { flex: 1 },
-  sorted: { backgroundColor: colors.bg, paddingVertical: space.sm, paddingRight: space.sm },
+  note: { marginTop: space.sm, color: colors.onAccent },
+  action: { marginTop: space.page },
 });

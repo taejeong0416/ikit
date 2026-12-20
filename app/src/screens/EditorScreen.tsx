@@ -73,7 +73,14 @@ const startOf = (project: Project, clipId: string) => clipRanges(project).find((
 
 type Trim = { base: Project; draft: Project };
 
-export default function EditorScreen({ initial, onBack }: { initial: Project; onBack: () => void }) {
+type Props = {
+  initial: Project;
+  // 완성본을 만들었을 때 부른다
+  onExported: () => void;
+  onBack: () => void;
+};
+
+export default function EditorScreen({ initial, onExported, onBack }: Props) {
   const [history, setHistory] = useState<History<Project>>(() => createHistory(initial));
   const [selection, setSelection] = useState<Selection>(null);
   const [time, setTime] = useState(0);
@@ -372,6 +379,12 @@ export default function EditorScreen({ initial, onBack }: { initial: Project; on
     setExportOpen(true);
     exporter.run({ project, composition: toComposition(project), fontMgr });
   };
+
+  const exported = exporter.state.status === 'done';
+  useEffect(() => {
+    if (exported) onExported();
+    // 완성본이 생긴 순간에만 부른다
+  }, [exported]);
 
   const exportBusy = exporter.state.status === 'idle' || exporter.state.status === 'exporting';
   const leave = () => {
