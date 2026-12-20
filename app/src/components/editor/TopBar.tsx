@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { ChevronLeft } from 'lucide-react-native';
+import { ChevronDown, ChevronLeft } from 'lucide-react-native';
 
 import { colors, disabledOpacity, fonts, fontSize, hitArea, radius, size, space } from '../../theme';
 
@@ -8,26 +8,37 @@ const NAME_SIDE = 112;
 
 type Props = {
   name: string;
-  brand: string | null;
+  // 협찬과 연결된 릴스면 게시 마감
+  deal: string | null;
   canExport: boolean;
   onBack: () => void;
+  onDeal: () => void;
   onExport: () => void;
 };
 
-export default function TopBar({ name, brand, canExport, onBack, onExport }: Props) {
+export default function TopBar({ name, deal, canExport, onBack, onDeal, onExport }: Props) {
   return (
     <View style={styles.bar}>
-      <View style={styles.title}>
+      <Pressable
+        style={styles.title}
+        onPress={onDeal}
+        disabled={deal === null}
+        accessibilityRole={deal === null ? undefined : 'button'}
+        accessibilityLabel={deal === null ? name : `${name}, ${deal}, 협찬 가이드 보기`}
+      >
         <Text style={styles.name} numberOfLines={1}>
           {name}
         </Text>
-        {brand !== null && (
-          <Text style={styles.brand} numberOfLines={1}>
-            {`${brand} 협찬`}
-          </Text>
+        {deal !== null && (
+          <View style={styles.deal}>
+            <Text style={styles.dealText} numberOfLines={1}>
+              {deal}
+            </Text>
+            <ChevronDown size={14} color={colors.sub} />
+          </View>
         )}
-      </View>
-      <Pressable style={hitArea} onPress={onBack} accessibilityRole="button" accessibilityLabel="홈으로 돌아가기">
+      </Pressable>
+      <Pressable style={hitArea} onPress={onBack} accessibilityRole="button" accessibilityLabel="편집 마치기">
         <ChevronLeft size={28} color={colors.text} />
       </Pressable>
       <Pressable
@@ -53,9 +64,17 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: space.sm,
   },
-  title: { position: 'absolute', left: NAME_SIDE, right: NAME_SIDE, alignItems: 'center' },
+  title: {
+    position: 'absolute',
+    left: NAME_SIDE,
+    right: NAME_SIDE,
+    height: size.topBar,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   name: { color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.large },
-  brand: { color: colors.sub, fontFamily: fonts.regular, fontSize: fontSize.small },
+  deal: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  dealText: { color: colors.sub, fontFamily: fonts.regular, fontSize: fontSize.small },
   exportHit: { ...hitArea, paddingHorizontal: space.sm },
   export: {
     height: 36,

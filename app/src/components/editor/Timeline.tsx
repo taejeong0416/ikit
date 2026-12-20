@@ -10,9 +10,8 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
-import { Lock, Plus, VolumeX } from 'lucide-react-native';
+import { Plus, VolumeX } from 'lucide-react-native';
 
-import { AD_TEXT } from '../../editor/caption';
 import {
   captionRanges,
   clipRanges,
@@ -160,11 +159,10 @@ export default function Timeline(props: Props) {
   };
 
   const ticks = Array.from({ length: Math.floor(total) + 1 }, (_, i) => i);
-  const sponsored = project.brand !== null;
 
   return (
     <View
-      style={[styles.root, { height: RULER_HEIGHT + CLIP_HEIGHT + size.hit * (sponsored ? 2 : 1) }]}
+      style={[styles.root, { height: RULER_HEIGHT + CLIP_HEIGHT + size.hit }]}
       onLayout={(e) => setViewWidth(e.nativeEvent.layout.width)}
     >
       <ScrollView
@@ -287,23 +285,6 @@ export default function Timeline(props: Props) {
             )}
           </View>
 
-          {sponsored && (
-            <Pressable
-              style={{ width: total * PX_PER_SECOND, height: size.hit }}
-              onPress={() => onSelect({ type: 'ad' }, { id: 'ad', start: 0, end: total })}
-              accessibilityRole="button"
-              accessibilityLabel="광고 표시"
-              accessibilityState={{ selected: selection?.type === 'ad' }}
-            >
-              <View
-                style={[styles.block, styles.textBlock, styles.adBlock, selection?.type === 'ad' && styles.selected]}
-              >
-                <Lock size={16} color={colors.sub} />
-                <Text style={styles.blockText}>{AD_TEXT}</Text>
-              </View>
-            </Pressable>
-          )}
-
           {trimTarget && (
             <>
               <TrimHandle
@@ -375,7 +356,6 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     backgroundColor: colors.raised,
   },
-  adBlock: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: space.sm },
   blockText: { color: colors.text, fontFamily: fonts.regular, fontSize: fontSize.body },
   hint: {
     alignSelf: 'flex-start',

@@ -12,7 +12,6 @@ type Props = {
   state: ExportState;
   saveState: SaveState;
   cover: string;
-  sponsored: boolean;
   onSave: () => void;
   onShare: () => void;
   onRetry: () => void;
@@ -33,7 +32,7 @@ const SAVE_ERROR: Partial<Record<SaveState, string>> = {
 };
 
 export default function ExportSheet(props: Props) {
-  const { state, saveState, cover, sponsored, onSave, onShare, onRetry, onClose } = props;
+  const { state, saveState, cover, onSave, onShare, onRetry, onClose } = props;
   const insets = useSafeAreaInsets();
   const slide = useRef(new Animated.Value(SHEET_OFFSET)).current;
   useEffect(() => {
@@ -68,7 +67,6 @@ export default function ExportSheet(props: Props) {
               <Image source={{ uri: cover }} style={styles.cover} resizeMethod="resize" />
               <View style={styles.resultText}>
                 <Text style={styles.title}>릴스를 완성했어요</Text>
-                {sponsored && <Text style={styles.info}>#광고 표시가 처음부터 끝까지 들어갔어요</Text>}
                 {SAVE_ERROR[saveState] && <Text style={styles.info}>{SAVE_ERROR[saveState]}</Text>}
               </View>
             </View>

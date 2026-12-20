@@ -3,7 +3,14 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { sceneAt, totalDuration, type Project } from './project';
 
 type Saved = { version: 1; updatedAt: number; project: Project };
-export type ReelSummary = { id: string; name: string; duration: number; updatedAt: number; cover: string };
+export type ReelSummary = {
+  id: string;
+  name: string;
+  dealId: string | null;
+  duration: number;
+  updatedAt: number;
+  cover: string;
+};
 
 const FILE_NAME = 'reel.json';
 const root = () => new Directory(Paths.document, 'reels');
@@ -17,7 +24,8 @@ export const serialize = (project: Project, updatedAt: number) =>
 export function parse(text: string): Saved | null {
   try {
     const saved = JSON.parse(text) as Saved;
-    return saved.version === 1 && saved.project.clips.length > 0 ? saved : null;
+    if (saved.version !== 1 || saved.project.clips.length === 0) return null;
+    return { ...saved, project: { ...saved.project, dealId: saved.project.dealId ?? null } };
   } catch {
     return null;
   }
@@ -56,6 +64,7 @@ export function listReels(): ReelSummary[] {
         {
           id: project.id,
           name: project.name,
+          dealId: project.dealId,
           duration: totalDuration(project),
           updatedAt,
           cover: reelFile(project.id, sceneAt(project, 0)).uri,

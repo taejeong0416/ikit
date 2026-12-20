@@ -23,13 +23,14 @@ export type Caption = {
 export type Project = {
   id: string;
   name: string;
-  brand: string | null;
+  // 협찬과 연결하지 않은 릴스는 null이다
+  dealId: string | null;
   media: Media[];
   clips: Clip[];
   captions: Caption[];
 };
 
-export type Selection = null | { type: 'clip'; id: string } | { type: 'caption'; id: string } | { type: 'ad' };
+export type Selection = null | { type: 'clip' | 'caption'; id: string };
 export type Range = { id: string; start: number; end: number };
 export type Edge = 'start' | 'end';
 
@@ -48,9 +49,14 @@ const clipOf = (media: Media): Clip => ({
   muted: false,
 });
 
-export function createProject(id: string, media: Media[], brand: string | null, now = new Date()): Project {
-  const name = brand ? `${brand} 릴스` : `${now.getMonth() + 1}월 ${now.getDate()}일 릴스`;
-  return { id, name, brand, media, clips: media.map(clipOf), captions: [] };
+export function createProject(
+  id: string,
+  media: Media[],
+  deal: { id: string; brand: string } | null,
+  now = new Date(),
+): Project {
+  const name = deal ? `${deal.brand} 릴스` : `${now.getMonth() + 1}월 ${now.getDate()}일 릴스`;
+  return { id, name, dealId: deal?.id ?? null, media, clips: media.map(clipOf), captions: [] };
 }
 
 export const clipLength = (clip: Clip) => clip.end - clip.start;
@@ -127,6 +133,61 @@ export function splitClip(project: Project, time: number): Project {
     ];
   });
   return { ...project, clips, captions };
+}
+
+// 자르기로 다시 맞춘 경계는 조금 어긋날 수 있어 한 프레임까지 이어진 것으로 본다
+const JOIN_TOLERANCE = 1 / 30;
+
+const joins = (left: Clip | undefined, right: Clip | undefined) =>
+  left !== undefined &&
+  right !== undefined &&
+  left.mediaId === right.mediaId &&
+  Math.abs(right.start - left.end) <= JOIN_TOLERANCE;
+
+// 클립 앞뒤에서 원본이 이어지는 경계 가운데 재생선에 가까운 쪽의 왼쪽 클립 번호
+function joinAt(project: Project, index: number, time: number): number | null {
+  const { clips } = project;
+  const range = clipRanges(project)[index];
+  const before = joins(clips[index - 1], clips[index]);
+  const after = joins(clips[index], clips[index + 1]);
+  if (before && after) return time - range.start < range.end - time ? index - 1 : index;
+  if (before) return index - 1;
+  return after ? index : null;
+}
+
+// 클립을 고르지 않았으면 재생선이 놓인 클립을 합친다
+export function mergeClip(project: Project, time: number, id?: string): { project: Project; id: string } | null {
+  const index = id === undefined ? clipIndexAt(project, time) : project.clips.findIndex((clip) => clip.id === id);
+  const at = joinAt(project, index, time);
+  if (at === null) return null;
+  const left = project.clips[at];
+  const right = project.clips[at + 1];
+  const merged: Clip = { ...left, end: right.end };
+
+  // 클립 밖으로 잘려 나가 보이지 않던 부분은 버려서 합친 뒤에 겹치지 않게 한다
+  const visible = (clip: Clip) =>
+    project.captions
+      .filter((c) => c.clipId === clip.id && c.end > clip.start && c.start < clip.end)
+      .map((c) => ({ ...c, clipId: left.id, start: Math.max(c.start, clip.start), end: Math.min(c.end, clip.end) }));
+  const before = visible(left);
+  const after = visible(right);
+  const a = before.find((c) => c.end === left.end);
+  const b = after.find((c) => c.start === right.start);
+  const same = a && b && a.text === b.text && a.style === b.style && a.position === b.position;
+  const captions = same
+    ? [...before.map((c) => (c === a ? { ...a, end: b.end } : c)), ...after.filter((c) => c !== b)]
+    : [...before, ...after];
+
+  const clips = [...project.clips];
+  clips.splice(at, 2, merged);
+  return {
+    project: {
+      ...project,
+      clips,
+      captions: [...project.captions.filter((c) => c.clipId !== left.id && c.clipId !== right.id), ...captions],
+    },
+    id: left.id,
+  };
 }
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);

@@ -10,6 +10,7 @@ import {
   CheckCheck,
   ChevronLeft,
   Film,
+  FoldHorizontal,
   MoveVertical,
   Pencil,
   SplitSquareHorizontal,
@@ -27,6 +28,7 @@ const ICON_SIZE = 24;
 
 export type ToolKey =
   | 'split'
+  | 'merge'
   | 'addCaption'
   | 'addVideo'
   | 'mute'
@@ -66,7 +68,9 @@ function Item({ label, selected = false, disabled = false, onPress, children }: 
       accessibilityState={{ disabled, selected }}
     >
       {children}
-      <Text style={styles.label}>{label}</Text>
+      <Text style={styles.label} numberOfLines={1}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -88,14 +92,6 @@ export default function ToolBar({ project, selection, canSplit, onTool, onLook }
       <Icon size={ICON_SIZE} color={colors.text} />
     </Item>
   );
-
-  if (selection?.type === 'ad') {
-    return (
-      <View style={styles.row}>
-        <Text style={styles.guide}>협찬 영상이라 광고 표시는 지울 수 없어요</Text>
-      </View>
-    );
-  }
 
   const caption = selection?.type === 'caption' ? project.captions.find((c) => c.id === selection.id) : undefined;
   if (caption && panel) {
@@ -144,12 +140,15 @@ export default function ToolBar({ project, selection, canSplit, onTool, onLook }
     );
   }
 
+  // 이어지지 않는 클립이면 누를 때 이유를 알린다
+  const merge = tool('merge', '합치기', FoldHorizontal, project.clips.length === 1);
   const index = selection?.type === 'clip' ? project.clips.findIndex((c) => c.id === selection.id) : -1;
   if (index >= 0) {
     const { muted } = project.clips[index];
     return (
       <View style={styles.row}>
         {tool('split', '나누기', SplitSquareHorizontal, !canSplit)}
+        {merge}
         {tool('mute', muted ? '소리 켜기' : '소리 끄기', muted ? Volume2 : VolumeX)}
         {tool('forward', '앞으로', ArrowLeft, index === 0)}
         {tool('backward', '뒤로', ArrowRight, index === project.clips.length - 1)}
@@ -161,6 +160,7 @@ export default function ToolBar({ project, selection, canSplit, onTool, onLook }
   return (
     <View style={styles.row}>
       {tool('split', '나누기', SplitSquareHorizontal, !canSplit)}
+      {merge}
       {tool('addCaption', '자막 추가', Captions)}
       {tool('addVideo', '영상 추가', Film)}
     </View>
@@ -173,11 +173,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: space.xs,
+    paddingHorizontal: space.xs,
     backgroundColor: colors.bg,
   },
   item: {
-    width: 66,
+    flex: 1,
+    maxWidth: 72,
     height: 60,
     alignItems: 'center',
     justifyContent: 'center',
@@ -197,7 +198,6 @@ const styles = StyleSheet.create({
     lineHeight: ICON_SIZE,
     color: colors.onAccent,
   },
-  guide: { color: colors.text, fontFamily: fonts.regular, fontSize: fontSize.body, textAlign: 'center' },
 });
 
 const SAMPLE_STYLES = StyleSheet.create({

@@ -3,10 +3,12 @@ export const colors = {
   surface: '#151515',
   raised: '#1E1E1E',
   line: '#3A3A3A',
+  hairline: '#262626',
   text: '#F5F5F5',
   sub: '#ABABAB',
   accent: '#8A3FFC',
   onAccent: '#FFFFFF',
+  warn: '#F5B544',
   overlay: 'rgba(0, 0, 0, 0.6)',
   sample: '#6B6B6B',
 } as const;
@@ -15,16 +17,17 @@ export const fonts = {
   regular: 'Pretendard-Regular',
   semibold: 'Pretendard-SemiBold',
   bold: 'Pretendard-Bold',
+  heading: 'WantedSans-Bold',
 } as const;
 
-export const fontSize = { small: 13, body: 15, large: 17, title: 20, display: 28 } as const;
+export const fontSize = { small: 13, body: 15, large: 17, title: 20, display: 28, hero: 36 } as const;
 
 // 4의 배수
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 } as const;
 
-export const radius = { sm: 8, md: 12 } as const;
+export const radius = { sm: 8, md: 12, lg: 16 } as const;
 
-export const size = { hit: 48, topBar: 52, playbar: 48, toolRow: 68, cta: 52 } as const;
+export const size = { hit: 48, topBar: 52, playbar: 48, toolRow: 68, cta: 52, tabBar: 56 } as const;
 
 export const disabledOpacity = 0.4;
 

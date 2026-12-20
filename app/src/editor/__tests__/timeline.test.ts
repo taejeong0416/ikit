@@ -1,4 +1,4 @@
-import { exportPercent, formatTime, formatWhen, offsetToTime, PX_PER_SECOND, timeToOffset } from '../timeline';
+import { exportPercent, formatDay, formatTime, formatWhen, offsetToTime, PX_PER_SECOND, timeToOffset } from '../timeline';
 
 test('타임라인 배율', () => {
   expect(PX_PER_SECOND).toBe(60);
@@ -23,6 +23,10 @@ test.each([
   [450, 450, 100],
 ])('exportPercent %p/%p은 %p', (completed, total, percent) => {
   expect(exportPercent(completed, total)).toBe(percent);
+});
+
+test('formatDay', () => {
+  expect(formatDay(new Date(2026, 11, 9))).toBe('12월 9일');
 });
 
 test.each([

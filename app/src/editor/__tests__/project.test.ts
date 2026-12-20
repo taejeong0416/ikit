@@ -10,6 +10,7 @@ import {
   deleteCaption,
   deleteClip,
   editCaption,
+  mergeClip,
   moveClip,
   sceneAt,
   splitClip,
@@ -31,7 +32,7 @@ const media = (id: string, duration: number): Media => ({
 });
 
 // 4초, 6초 영상
-const base = createProject('r', [media('a', 4), media('b', 6)], '라운드랩');
+const base = createProject('r', [media('a', 4), media('b', 6)], { id: 'd', brand: '라운드랩' });
 const [a, b] = base.clips.map((c) => c.id);
 
 const withCaption = (project: Project, time: number, text = '자막') => {
@@ -40,7 +41,7 @@ const withCaption = (project: Project, time: number, text = '자막') => {
 };
 
 test('새 릴스는 영상 전체를 순서대로 담는다', () => {
-  expect(base.name).toBe('라운드랩 릴스');
+  expect([base.name, base.dealId]).toEqual(['라운드랩 릴스', 'd']);
   expect(clipRanges(base).map(({ start, end }) => [start, end])).toEqual([
     [0, 4],
     [4, 10],
@@ -156,6 +157,47 @@ describe('자막', () => {
     expect(editCaption(project, id, { text: ' 새 문구 ' }).captions[0].text).toBe('새 문구');
     expect(editCaption(project, id, { text: ' ' }).captions).toEqual([]);
     expect(deleteCaption(project, id).captions).toEqual([]);
+  });
+});
+
+describe('합치기', () => {
+  test('나눈 클립을 합치면 나누기 전과 같다', () => {
+    const before = withCaption(base, 5).project;
+    const split = splitClip(before, 6);
+    expect(split.captions).toHaveLength(2);
+    expect(mergeClip(split, 6)).toEqual({ project: before, id: b });
+    expect(mergeClip(split, 6, split.clips[2].id)?.project).toEqual(before);
+  });
+
+  test('앞뒤가 모두 이어지면 재생선에 가까운 쪽과 합친다', () => {
+    const split = splitClip(splitClip(base, 6), 8);
+    const middle = split.clips[2].id;
+    const spans = (time: number) => mergeClip(split, time, middle)!.project.clips.map(({ start, end }) => [start, end]);
+    expect(spans(6.2)).toEqual([
+      [0, 4],
+      [0, 4],
+      [4, 6],
+    ]);
+    expect(spans(7.8)).toEqual([
+      [0, 4],
+      [0, 2],
+      [2, 6],
+    ]);
+  });
+
+  test('다른 영상이거나 사이를 잘랐거나 순서가 바뀌면 합치지 않는다', () => {
+    expect(mergeClip(base, 4)).toBeNull();
+    const split = splitClip(base, 6);
+    const right = split.clips[2].id;
+    expect(mergeClip(trimClip(split, right, 'start', 1), 6, right)).toBeNull();
+    expect(mergeClip(moveClip(split, right, -1), 4, right)).toBeNull();
+  });
+
+  test('잘려 나가 보이지 않던 자막은 합친 뒤에 나타나지 않는다', () => {
+    const split = splitClip(base, 6);
+    const hidden = withCaption(trimClip(split, b, 'end', 2), 6.5).project;
+    const merged = mergeClip(trimClip(hidden, b, 'end', -2), 6)!.project;
+    expect(merged.captions).toEqual([]);
   });
 });
 

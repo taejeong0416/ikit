@@ -5,12 +5,14 @@ import type { FrameDrawer, VideoComposition } from '@azzapp/react-native-skia-vi
 
 import CaptionSheet from '../components/editor/CaptionSheet';
 import ExportSheet from '../components/editor/ExportSheet';
+import GuideSheet from '../components/editor/GuideSheet';
 import PlaybackBar from '../components/editor/PlaybackBar';
 import Preview, { type ReelPlayerController } from '../components/editor/Preview';
 import Timeline, { type TimelineHandle } from '../components/editor/Timeline';
 import ToolBar, { type ToolKey } from '../components/editor/ToolBar';
 import TopBar from '../components/editor/TopBar';
 import ImportOverlay from '../components/ImportOverlay';
+import { dealOf } from '../data/example';
 import { buildReelTexts, createReelDrawer } from '../editor/drawReel';
 import { applyEdit, createHistory, redo, undo, type History } from '../editor/history';
 import { importVideos, pickVideos } from '../editor/importMedia';
@@ -26,6 +28,7 @@ import {
   deleteCaption,
   deleteClip,
   editCaption,
+  mergeClip,
   moveClip,
   sceneAt,
   splitClip,
@@ -75,6 +78,7 @@ export default function EditorScreen({ initial, onBack }: { initial: Project; on
   // 새 자막은 id가 null이다
   const [writing, setWriting] = useState<{ id: string | null; text: string } | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [importing, setImporting] = useState<{ current: number; total: number } | null>(null);
   const [readyFor, setReadyFor] = useState<VideoComposition | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -91,6 +95,7 @@ export default function EditorScreen({ initial, onBack }: { initial: Project; on
 
   const project = history.present;
   const total = totalDuration(project);
+  const deal = dealOf(project.dealId);
   const { fontMgr, failed: fontFailed } = useCaptionFont(attempt);
   const exporter = useReelExport();
   const thumbUri = useCallback((name: string) => reelFile(initial.id, name).uri, [initial.id]);
@@ -229,7 +234,7 @@ export default function EditorScreen({ initial, onBack }: { initial: Project; on
   };
   const trimBy = (edge: Edge, seconds: number) => {
     const current = trimRef.current;
-    if (!current || selection === null || selection.type === 'ad') return;
+    if (!current || selection === null) return;
     const change = selection.type === 'clip' ? trimClip : trimCaption;
     trimRef.current = { base: current.base, draft: change(current.base, selection.id, edge, seconds) };
     setTrim(trimRef.current);
@@ -302,7 +307,20 @@ export default function EditorScreen({ initial, onBack }: { initial: Project; on
       setSelection(null);
       return;
     }
-    if (selection === null || selection.type === 'ad') return;
+    if (tool === 'merge') {
+      const merged = mergeClip(project, timeRef.current, selection?.id);
+      if (!merged) {
+        Alert.alert(
+          '이어지는 클립이 없어요',
+          '한 영상을 나눈 클립끼리 붙어 있을 때 합칠 수 있어요. 사이를 잘랐으면 손잡이로 다시 늘리고, 순서를 바꿨으면 제자리로 옮겨 주세요.',
+        );
+        return;
+      }
+      commit(merged.project);
+      setSelection({ type: 'clip', id: merged.id });
+      return;
+    }
+    if (selection === null) return;
     const { id } = selection;
     if (selection.type === 'caption') {
       if (tool === 'text') setWriting({ id, text: project.captions.find((c) => c.id === id)!.text });
@@ -357,7 +375,8 @@ export default function EditorScreen({ initial, onBack }: { initial: Project; on
   };
   const closeOnBack = () => {
     if (importing) return;
-    if (exportOpen) {
+    if (guideOpen) setGuideOpen(false);
+    else if (exportOpen) {
       if (!exportBusy) setExportOpen(false);
     } else if (writing) setWriting(null);
     else if (selection) setSelection(null);
@@ -383,15 +402,19 @@ export default function EditorScreen({ initial, onBack }: { initial: Project; on
     if (leadSeconds !== 0) sceneTime = range.start;
     else if (after.end !== before.end) sceneTime = range.end - FRAME_SECONDS;
   }
-  const selectionKey = selection ? `${selection.type}:${'id' in selection ? selection.id : ''}` : 'none';
+  const selectionKey = selection ? `${selection.type}:${selection.id}` : 'none';
 
   return (
     <SafeAreaView style={styles.safe} edges={['bottom', 'left', 'right']}>
       <TopBar
         name={project.name}
-        brand={project.brand}
+        deal={deal && deal.due}
         canExport={fontMgr !== null && !failed}
         onBack={leave}
+        onDeal={() => {
+          pausePreview();
+          setGuideOpen(true);
+        }}
         onExport={startExport}
       />
       <Preview
@@ -463,12 +486,14 @@ export default function EditorScreen({ initial, onBack }: { initial: Project; on
           onClose={() => setWriting(null)}
         />
       )}
+      {guideOpen && deal?.reelGuide && (
+        <GuideSheet deal={deal} guide={deal.reelGuide} project={project} onClose={() => setGuideOpen(false)} />
+      )}
       {exportOpen && (
         <ExportSheet
           state={exporter.state}
           saveState={exporter.saveState}
           cover={thumbUri(sceneAt(project, 0))}
-          sponsored={project.brand !== null}
           onSave={exporter.save}
           onShare={exporter.share}
           onRetry={exporter.retry}
