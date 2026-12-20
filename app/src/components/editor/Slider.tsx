@@ -18,6 +18,8 @@ type Props = {
 
 const KNOB = 24;
 const SNAP_DP = 8;
+// 0에서 끌 때 화면 끝의 뒤로 가기 쓸기에 걸리지 않는 거리
+const EDGE = 36;
 // 화면 읽기에서 한 번에 바꾸는 정도
 const STEP = 0.05;
 
@@ -80,7 +82,7 @@ export default function Slider(props: Props) {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', height: size.hit, paddingHorizontal: space.lg, gap: space.md },
+  row: { flexDirection: 'row', alignItems: 'center', height: size.hit, paddingLeft: EDGE, paddingRight: space.lg, gap: space.md },
   touch: { flex: 1, height: size.hit, justifyContent: 'center', paddingHorizontal: KNOB / 2 },
   track: { height: 4, borderRadius: 2, backgroundColor: colors.line },
   filled: { position: 'absolute', height: 4, borderRadius: 2, backgroundColor: colors.text },

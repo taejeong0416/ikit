@@ -13,7 +13,7 @@ export type ReelSummary = {
 };
 
 const FILE_NAME = 'reel.json';
-const EMPTY = { dealId: null, ratio: '9:16', cover: null, overlays: [] } satisfies Partial<Project>;
+const EMPTY = { dealId: null, ratio: '9:16', cover: null, overlays: [], sounds: [] } satisfies Partial<Project>;
 const root = () => new Directory(Paths.document, 'reels');
 
 export const reelDir = (id: string) => new Directory(root(), id);

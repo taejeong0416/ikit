@@ -6,6 +6,7 @@ import {
   ArrowLeftToLine,
   ArrowRight,
   ArrowRightToLine,
+  AudioLines,
   Blend,
   BringToFront,
   Captions,
@@ -17,8 +18,10 @@ import {
   Grid3x3,
   ImageIcon,
   ListOrdered,
+  Mic,
   Move,
   MoveVertical,
+  Music,
   Palette,
   Pencil,
   Proportions,
@@ -30,7 +33,9 @@ import {
   Star,
   SunMedium,
   Trash2,
+  TrendingUp,
   Type,
+  Volume1,
   Volume2,
   VolumeX,
   ZoomIn,
@@ -39,6 +44,7 @@ import {
 
 import { OVERLAY_NAME, type Content } from '../../editor/overlays';
 import type { Project, Selection } from '../../editor/project';
+import { SOUND_NAME } from '../../editor/sounds';
 import { colors, fonts, fontSize, hitArea, size, space } from '../../theme';
 import type { PanelKey } from './Panel';
 import ToolItem, { ICON_SIZE } from './ToolItem';
@@ -54,6 +60,9 @@ export type ToolKey =
   | 'addSticker'
   | 'addPhoto'
   | 'addBlur'
+  | 'addMusic'
+  | 'addEffect'
+  | 'record'
   | 'freeze'
   | 'cover'
   | 'mute'
@@ -65,17 +74,18 @@ export type ToolKey =
   | 'delete'
   | 'text';
 
-type Group = 'cut' | 'deco' | 'screen';
+type Group = 'cut' | 'deco' | 'sound' | 'screen';
 const GROUPS: { key: Group; label: string }[] = [
   { key: 'cut', label: '자르기' },
   { key: 'deco', label: '꾸미기' },
+  { key: 'sound', label: '소리' },
   { key: 'screen', label: '화면' },
 ];
 
 type Props = {
   project: Project;
   selection: Selection;
-  can: { split: boolean; cutStart: boolean; cutEnd: boolean };
+  can: { split: boolean; splitSound: boolean; cutStart: boolean; cutEnd: boolean };
   // 재생선이 자막 위에 있는지
   onCaption: boolean;
   onTool: (key: ToolKey) => void;
@@ -119,6 +129,11 @@ export default function ToolBar({ project, selection, can, onCaption, onTool, on
       tool('addPhoto', '사진', ImageIcon),
       tool('addBlur', '모자이크', Grid3x3),
     ],
+    sound: () => [
+      tool('addMusic', '음악', Music),
+      tool('addEffect', '효과음', AudioLines),
+      tool('record', '녹음', Mic),
+    ],
     screen: () => [
       panel('ratio', '비율', Proportions),
       panel('filter', '필터', Blend),
@@ -136,6 +151,7 @@ export default function ToolBar({ project, selection, can, onCaption, onTool, on
       split,
       panel('speed', '속도', Gauge, still),
       !still && tool('mute', clip.muted ? '소리 켜기' : '소리 끄기', clip.muted ? Volume2 : VolumeX),
+      !still && panel('volume', '소리 크기', Volume1),
       tool('delete', '삭제', Trash2, single),
       panel('place', '크기', Move),
       panel('filter', '필터', Blend),
@@ -175,9 +191,24 @@ export default function ToolBar({ project, selection, can, onCaption, onTool, on
     tool('delete', '삭제', Trash2),
   ];
 
+  const soundTools = [
+    panel('volume', '소리 크기', Volume1),
+    panel('fade', '서서히', TrendingUp),
+    tool('split', '나누기', SplitSquareHorizontal, !can.splitSound),
+    tool('duplicate', '복제', Copy),
+    tool('delete', '삭제', Trash2),
+  ];
+
   const index = selection?.type === 'clip' ? project.clips.findIndex((c) => c.id === selection.id) : -1;
   const overlay = selection?.type === 'overlay' ? project.overlays.find((o) => o.id === selection.id) : undefined;
-  const name = overlay ? OVERLAY_NAME[overlay.content.kind] : index >= 0 ? `클립 ${index + 1}` : '자막';
+  const sound = selection?.type === 'sound' ? project.sounds.find((s) => s.id === selection.id) : undefined;
+  const name = overlay
+    ? OVERLAY_NAME[overlay.content.kind]
+    : sound
+      ? SOUND_NAME[sound.kind]
+      : index >= 0
+        ? `클립 ${index + 1}`
+        : '자막';
 
   return (
     <View style={styles.root}>
@@ -213,9 +244,11 @@ export default function ToolBar({ project, selection, can, onCaption, onTool, on
           ? groupTools[group]()
           : overlay
             ? overlayTools(overlay.content)
-            : index >= 0
-              ? clipTools(index)
-              : captionTools}
+            : sound
+              ? soundTools
+              : index >= 0
+                ? clipTools(index)
+                : captionTools}
       </ScrollView>
     </View>
   );
@@ -236,5 +269,5 @@ const styles = StyleSheet.create({
   tab: { ...hitArea, paddingHorizontal: space.md },
   tabText: { color: colors.sub, fontFamily: fonts.regular, fontSize: fontSize.body },
   selectedTab: { color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.body },
-  row: { minWidth: '100%', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.sm },
+  row: { minWidth: '100%', alignItems: 'center', justifyContent: 'space-around', paddingHorizontal: space.sm },
 });

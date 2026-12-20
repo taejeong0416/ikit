@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, BackHandler, StyleSheet, View } from 'react-native';
+import { Alert, BackHandler, Linking, StyleSheet, View } from 'react-native';
+import { requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { FrameDrawer, VideoComposition } from '@azzapp/react-native-skia-video';
 
@@ -9,6 +10,8 @@ import Preview, { type ReelPlayerController } from '../components/editor/Preview
 import Timeline, { type TimelineHandle } from '../components/editor/Timeline';
 import PlaybackBar from '../components/editor/PlaybackBar';
 import Panel, { type Edit, type PanelKey } from '../components/editor/Panel';
+import RecordPanel from '../components/editor/RecordPanel';
+import SoundSheet from '../components/editor/SoundSheet';
 import StickerSheet from '../components/editor/StickerSheet';
 import ToolBar, { type ToolKey } from '../components/editor/ToolBar';
 import TextSheet from '../components/editor/TextSheet';
@@ -20,7 +23,9 @@ import { captionCenter, captionFrame } from '../editor/caption';
 import { buildReelScene, createReelDrawer } from '../editor/drawReel';
 import { hitBox, type Box, type Point } from '../editor/geometry';
 import { applyEdit, createHistory, redo, undo, type History } from '../editor/history';
+import type { Effect } from '../editor/effects';
 import { freezeFrame, pickPhoto } from '../editor/importMedia';
+import { importEffect, importRecording, pickMusic } from '../editor/importSound';
 import {
   addOverlay,
   anchorRange,
@@ -47,7 +52,7 @@ import {
   clampTime,
   clipIndexAt,
   clipRanges,
-  clipsKey,
+  compositionKey,
   coverTime,
   cutClip,
   deleteCaption,
@@ -74,6 +79,18 @@ import {
   type Range,
   type Selection,
 } from '../editor/project';
+import {
+  addSound,
+  canSplitSound,
+  deleteSound,
+  duplicateSound,
+  moveSound,
+  soundRange,
+  splitSound,
+  trimSound,
+  type SoundKind,
+  type Source,
+} from '../editor/sounds';
 import { reelFile, saveReel } from '../editor/store';
 import { useCaptionFont } from '../editor/useCaptionFont';
 import { useReelExport } from '../editor/useReelExport';
@@ -116,6 +133,9 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   const [writing, setWriting] = useState<Writing | null>(null);
   const [panel, setPanel] = useState<PanelKey | null>(null);
   const [stickerOpen, setStickerOpen] = useState(false);
+  const [soundSheet, setSoundSheet] = useState<'music' | 'effect' | null>(null);
+  const [recordOpen, setRecordOpen] = useState(false);
+  const [readingSound, setReadingSound] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -150,7 +170,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   const { images, ready: imagesReady } = useReelImages(project);
 
   // 클립이 그대로면 composition 객체도 그대로 두어 자막만 고칠 때 플레이어를 다시 만들지 않는다
-  const key = clipsKey(project);
+  const key = compositionKey(project);
   const projectRef = useRef(project);
   projectRef.current = project;
   const composition = useMemo(() => (exportOpen ? null : toComposition(projectRef.current)), [key, exportOpen]);
@@ -287,7 +307,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   const commitInPlace = (next: Project) => {
     const spot = spotAt(project, timeRef.current);
     commit(next);
-    if (clipsKey(next) !== clipsKey(project)) moveTo(clampTime(spotTime(next, spot), totalDuration(next)));
+    if (compositionKey(next) !== compositionKey(project)) moveTo(clampTime(spotTime(next, spot), totalDuration(next)));
   };
 
   const beginDraft = (kind: Draft['kind']) => {
@@ -314,11 +334,16 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     updateDraft((base) => {
       if (type === 'clip') return trimClip(base, id, edge, seconds);
       if (type === 'caption') return trimCaption(base, id, edge, seconds);
+      if (type === 'sound') return trimSound(base, id, edge, seconds);
       return updateOverlay(base, id, (o) => trimAnchor(base, o, edge, seconds));
     });
   };
   const slideBy = (seconds: number) => {
-    if (selection) updateDraft((base) => updateOverlay(base, selection.id, (o) => moveAnchor(base, o, seconds)));
+    if (!selection) return;
+    const { type, id } = selection;
+    updateDraft((base) =>
+      type === 'sound' ? moveSound(base, id, seconds) : updateOverlay(base, id, (o) => moveAnchor(base, o, seconds)),
+    );
   };
   const endTrim = () => {
     const done = endDraft();
@@ -370,6 +395,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     return id === null ? null : { type: 'overlay', id };
   };
   const placeOf = (target: Target): { place: Place; center: number } | null => {
+    if (target.type === 'sound') return null;
     if (target.type === 'clip') {
       const index = clipIndexAt(project, timeRef.current);
       return project.clips[index].id === target.id ? { place: project.clips[index].frame, center: 0 } : null;
@@ -450,6 +476,70 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     moveTo(startOf(next, id));
   };
 
+  const placeSound = (kind: SoundKind, source: Source, at: number) => {
+    // 파일을 읽는 동안 바뀐 릴스에 넣는다
+    const added = addSound(projectRef.current, at, kind, source);
+    commit(added.project);
+    choose({ type: 'sound', id: added.id });
+    moveTo(soundRange(added.project, added.id)!.start);
+  };
+  const addMusic = async (from: 'file' | 'video') => {
+    setSoundSheet(null);
+    try {
+      const source = await pickMusic(project.id, from, () => setReadingSound(true));
+      if (source) placeSound('music', source, timeRef.current);
+    } catch {
+      Alert.alert(
+        '소리를 가져올 수 없어요',
+        from === 'file' ? '다른 음악 파일을 골라 주세요.' : '소리가 있는 영상을 골라 주세요.',
+      );
+    } finally {
+      setReadingSound(false);
+    }
+  };
+  const addEffect = async (effect: Effect) => {
+    setSoundSheet(null);
+    placeSound('effect', await importEffect(project.id, effect), timeRef.current);
+  };
+
+  const openRecord = async () => {
+    const { granted } = await requestRecordingPermissionsAsync();
+    if (!granted) {
+      Alert.alert('마이크를 쓸 수 없어요', '휴대폰 설정에서 마이크 권한을 허용해 주세요.', [
+        { text: '닫기' },
+        { text: '설정 열기', onPress: () => Linking.openSettings() },
+      ]);
+      return;
+    }
+    await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+    choose(null);
+    setRecordOpen(true);
+  };
+  const recordFrom = useRef(0);
+  // 스피커로 나온 릴스 소리가 함께 녹음되지 않게 끈다
+  const startRecord = () => {
+    if (playerRef.current) playerRef.current.volume = 0;
+    togglePlay();
+    recordFrom.current = timeRef.current;
+  };
+  const closeRecord = () => {
+    setRecordOpen(false);
+    if (playerRef.current) playerRef.current.volume = 1;
+    setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+  };
+  const finishRecord = async (uri: string | null) => {
+    closeRecord();
+    setReadingSound(true);
+    try {
+      if (uri === null) throw new Error('No recording');
+      placeSound('voice', await importRecording(project.id, uri), recordFrom.current);
+    } catch {
+      Alert.alert('녹음하지 못했어요', '다른 앱이 마이크를 쓰고 있는지 확인하고 다시 눌러 주세요.');
+    } finally {
+      setReadingSound(false);
+    }
+  };
+
   const openPanel = (key: PanelKey) => {
     pausePreview();
     const index = clipIndexAt(project, timeRef.current);
@@ -521,10 +611,27 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     if (tool === 'addSticker') return setStickerOpen(true);
     if (tool === 'addPhoto') return void addPhoto();
     if (tool === 'addBlur') return add({ kind: 'blur', shape: 'circle' });
+    if (tool === 'addMusic') return setSoundSheet('music');
+    if (tool === 'addEffect') return setSoundSheet('effect');
+    if (tool === 'record') return void openRecord();
     if (tool === 'freeze') return void freeze();
     if (tool === 'cover') {
       commit({ ...project, cover: spotAt(project, timeRef.current) });
       toast('이 장면을 커버로 정했어요');
+      return;
+    }
+    if (selection?.type === 'sound') {
+      const { id } = selection;
+      if (tool === 'split' || tool === 'duplicate') {
+        const made = tool === 'split' ? splitSound(project, id, timeRef.current) : duplicateSound(project, id);
+        commit(made.project);
+        choose({ type: 'sound', id: made.id });
+        moveTo(soundRange(made.project, made.id)!.start);
+      }
+      if (tool === 'delete') {
+        commit(deleteSound(project, id));
+        choose(null);
+      }
       return;
     }
     if (tool === 'split') {
@@ -630,13 +737,19 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     onBack();
   };
   const closeOnBack = () => {
-    if (importing) return;
+    if (importing || readingSound) return;
     if (guideOpen) setGuideOpen(false);
     else if (exportOpen) {
       if (!exportBusy) setExportOpen(false);
     } else if (renaming) setRenaming(false);
     else if (writing) setWriting(null);
     else if (stickerOpen) setStickerOpen(false);
+    else if (soundSheet) setSoundSheet(null);
+    else if (recordOpen) {
+      // 녹음 중이면 멈추고 넣는다
+      if (playing) pausePreview();
+      else closeRecord();
+    }
     else if (panel) setPanel(null);
     else if (selection) choose(null);
     else leave();
@@ -754,6 +867,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
         selection={selection}
         can={{
           split: canSplit(project, time),
+          splitSound: selection?.type === 'sound' && canSplitSound(project, selection.id, time),
           cutStart: canCut(project, time, 'start'),
           cutEnd: canCut(project, time, 'end'),
         }}
@@ -781,6 +895,19 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
         </View>
       )}
 
+      {recordOpen && (
+        <View style={styles.panel}>
+          <RecordPanel
+            canRecord={ready && !failed}
+            playing={playing}
+            onStart={startRecord}
+            onStop={pausePreview}
+            onRecorded={finishRecord}
+            onClose={closeRecord}
+          />
+        </View>
+      )}
+
       {writing && (
         <TextSheet
           key={writing.id ?? 'new'}
@@ -799,6 +926,14 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
             add(content);
           }}
           onClose={() => setStickerOpen(false)}
+        />
+      )}
+      {soundSheet && (
+        <SoundSheet
+          kind={soundSheet}
+          onPickMusic={addMusic}
+          onPickEffect={addEffect}
+          onClose={() => setSoundSheet(null)}
         />
       )}
       {renaming && (
@@ -834,6 +969,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
         />
       )}
       {importing && <ImportOverlay {...importing} />}
+      {readingSound && <ImportOverlay current={0} total={0} />}
     </SafeAreaView>
   );
 }

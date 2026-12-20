@@ -46,6 +46,7 @@ import {
   type Ratio,
   type Selection,
 } from '../../editor/project';
+import { MAX_FADE_SECONDS, updateSound, type Sound } from '../../editor/sounds';
 import { TEXT_COLORS, TEXT_FONTS } from '../../editor/textFonts';
 import { TRANSITION_SECONDS, TRANSITIONS } from '../../editor/transition';
 import { colors, disabledOpacity, fonts, fontSize, hitArea, radius, size, space } from '../../theme';
@@ -69,7 +70,9 @@ export type PanelKey =
   | 'size'
   | 'position'
   | 'appear'
-  | 'shape';
+  | 'shape'
+  | 'volume'
+  | 'fade';
 
 const TITLE: Record<PanelKey, string> = {
   speed: '속도',
@@ -87,6 +90,8 @@ const TITLE: Record<PanelKey, string> = {
   position: '위치',
   appear: '나타나기',
   shape: '모양',
+  volume: '소리 크기',
+  fade: '서서히',
 };
 
 type Change = (project: Project) => Project;
@@ -156,6 +161,12 @@ const RATIOS: { value: Ratio; label: string; width: number; height: number }[] =
   { value: '1:1', label: '정사각', width: 26, height: 26 },
 ];
 
+type FadeKey = 'fadeIn' | 'fadeOut';
+const FADES: { key: FadeKey; label: string }[] = [
+  { key: 'fadeIn', label: '처음에 커지기' },
+  { key: 'fadeOut', label: '끝에 작아지기' },
+];
+
 type PlaceKey = keyof Place;
 const PLACES: { key: PlaceKey; label: string }[] = [
   { key: 'scale', label: '크기' },
@@ -219,11 +230,13 @@ export default function Panel(props: Props) {
   const insets = useSafeAreaInsets();
   const [adjustKey, setAdjustKey] = useState<AdjustKey>('brightness');
   const [placeKey, setPlaceKey] = useState<PlaceKey>('scale');
+  const [fadeKey, setFadeKey] = useState<FadeKey>('fadeIn');
 
   const id = selection?.id ?? '';
   const clip = selection?.type === 'clip' ? project.clips.find((c) => c.id === id) : undefined;
   const caption = selection?.type === 'caption' ? project.captions.find((c) => c.id === id) : undefined;
   const overlay = selection?.type === 'overlay' ? project.overlays.find((o) => o.id === id) : undefined;
+  const sound = selection?.type === 'sound' ? project.sounds.find((s) => s.id === id) : undefined;
   const content = overlay?.content;
 
   const slide = { onStart: edit.begin, onEnd: edit.end };
@@ -309,6 +322,7 @@ export default function Panel(props: Props) {
       }
       return iconRow(POSITIONS, caption.position, (position) => set({ position }));
     }
+    if (sound) return soundBody(sound);
     return overlay ? overlayBody(overlay) : null;
   };
 
@@ -346,6 +360,11 @@ export default function Panel(props: Props) {
     const setFrame = (patch: Partial<typeof frame>): Change => (p) =>
       updateClip(p, id, { frame: { ...p.clips.find((c) => c.id === id)!.frame, ...patch } });
 
+    if (panel === 'volume') {
+      return volumeSlider(current.muted ? 0 : current.volume, (volume) => (p) =>
+        updateClip(p, id, { volume, muted: volume === 0 }),
+      );
+    }
     if (panel === 'speed') {
       return (
         <Row>
@@ -482,6 +501,40 @@ export default function Panel(props: Props) {
     );
   };
 
+  const volumeSlider = (value: number, set: (volume: number) => Change) => (
+    <Slider
+      label="소리 크기"
+      value={value}
+      min={0}
+      max={1}
+      format={percent}
+      {...slide}
+      onChange={(v) => edit.preview(set(Math.round(v * 100) / 100))}
+    />
+  );
+  const soundBody = (current: Sound) => {
+    if (panel === 'volume') return volumeSlider(current.volume, (volume) => (p) => updateSound(p, id, { volume }));
+    return (
+      <>
+        <Row>
+          {FADES.map(({ key, label }) => (
+            <Chip key={key} label={label} selected={key === fadeKey} onPress={() => setFadeKey(key)} />
+          ))}
+        </Row>
+        <Slider
+          key={fadeKey}
+          label={FADES.find(({ key }) => key === fadeKey)!.label}
+          value={current[fadeKey]}
+          min={0}
+          max={MAX_FADE_SECONDS}
+          format={(v) => `${v.toFixed(1)}초`}
+          {...slide}
+          onChange={(v) => edit.preview((p) => updateSound(p, id, { [fadeKey]: Math.round(v * 10) / 10 }))}
+        />
+      </>
+    );
+  };
+
   const overlayBody = (current: Overlay) => {
     if (panel === 'appear') {
       return (
@@ -528,6 +581,7 @@ export default function Panel(props: Props) {
         <View style={styles.actions}>
           {clip && (panel === 'filter' || panel === 'adjust') &&
             toAll((p) => applyClipToAll(p, id, 'look'), project.clips.length)}
+          {clip && panel === 'volume' && toAll((p) => applyClipToAll(p, id, 'volume'), project.clips.length)}
           {clip && panel === 'transition' && toAll((p) => applyClipToAll(p, id, 'transition'), project.clips.length)}
           {caption && toAll((p) => applyLookToAll(p, id), project.captions.length)}
           <Pressable style={styles.headerButton} onPress={onClose} accessibilityRole="button">

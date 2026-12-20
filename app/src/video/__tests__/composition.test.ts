@@ -1,4 +1,5 @@
 import { createProject, toggleMute, trimClip, updateClip, type Media } from '../../editor/project';
+import { addSound, updateSound } from '../../editor/sounds';
 import {
   buildComposition,
   exportBitRate,
@@ -35,6 +36,7 @@ test('buildComposition은 영상과 소리를 자른 구간대로 이어 붙인�
         startTime: 1,
         duration: 1.5,
         speed: 2,
+        volume: 1,
       },
       { id: b, path: '/b.mp4', compositionStartTime: 1.5, startTime: 0, duration: 6, speed: 1, ...shared },
     ],
@@ -54,6 +56,24 @@ test('전환에 걸친 영상은 앞뒤로 더 읽고, 소리와 전체 길이�
   expect(find(b).startTime).toBeCloseTo(0);
   expect(find(`${a}:sound`)).toMatchObject({ compositionStartTime: 0, duration: 2 });
   expect(find(`${b}:sound`)).toMatchObject({ compositionStartTime: 2, startTime: 0.2 });
+});
+
+test('넣은 소리는 정한 시각, 크기, 서서히 변하는 시간대로 나온다', () => {
+  const base = createProject('r', [media('a', 4), media('b', 6)], null);
+  const source = { name: '음악', file: 's.mp3', length: 60, wave: [] };
+  const added = addSound(base, 3, 'music', source);
+  const project = updateSound(added.project, added.id, { volume: 0.4, fadeIn: 2, fadeOut: 3 });
+  expect(buildComposition(project, pathOf).items.at(-1)).toEqual({
+    kind: 'audio',
+    id: added.id,
+    path: '/s.mp3',
+    compositionStartTime: 3,
+    startTime: 0,
+    duration: 7,
+    volume: 0.4,
+    audioFadeIn: 2,
+    audioFadeOut: 3,
+  });
 });
 
 test('사진 클립은 길이만 차지한다', () => {

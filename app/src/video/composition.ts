@@ -1,6 +1,7 @@
 import type { VideoComposition } from '@azzapp/react-native-skia-video';
 
 import { clipLength, clipRanges, RATIO_SIZE, totalDuration, type Project, type Ratio } from '../editor/project';
+import { soundRanges } from '../editor/sounds';
 import { cutsOf } from '../editor/transition';
 
 const FPS = 30;
@@ -38,10 +39,25 @@ export function buildComposition(project: Project, pathOf: (file: string) => str
       startTime: start,
       duration: clipLength(clip),
       speed,
+      volume: clip.volume,
     };
     return [video, sound];
   });
-  return { items, duration: totalDuration(project) };
+  const sounds = soundRanges(project).map(({ id, start, end }) => {
+    const { file, from, volume, fadeIn, fadeOut } = project.sounds.find((s) => s.id === id)!;
+    return {
+      kind: 'audio' as const,
+      id,
+      path: pathOf(file),
+      compositionStartTime: start,
+      startTime: from,
+      duration: end - start,
+      volume,
+      audioFadeIn: fadeIn,
+      audioFadeOut: fadeOut,
+    };
+  });
+  return { items: [...items, ...sounds], duration: totalDuration(project) };
 }
 
 export function exportBitRate(width: number, height: number, fps: number): number {

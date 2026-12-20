@@ -1,5 +1,6 @@
 import { DEFAULT_LOOK, type Look } from './color';
 import type { Overlay } from './overlays';
+import type { Sound } from './sounds';
 import { DEFAULT_FONT, type FontKey } from './textFonts';
 import { formatDay } from './timeline';
 import type { Transition } from './transition';
@@ -38,6 +39,8 @@ export type Clip = {
   start: number;
   end: number;
   muted: boolean;
+  // 원본 소리에 대한 비율(0-1)
+  volume: number;
   speed: number;
   frame: Frame;
   look: Look;
@@ -71,9 +74,10 @@ export type Project = {
   clips: Clip[];
   captions: Caption[];
   overlays: Overlay[];
+  sounds: Sound[];
 };
 
-export type Selection = null | { type: 'clip' | 'caption' | 'overlay'; id: string };
+export type Selection = null | { type: 'clip' | 'caption' | 'overlay' | 'sound'; id: string };
 export type Range = { id: string; start: number; end: number };
 export type Edge = 'start' | 'end';
 
@@ -103,6 +107,7 @@ export const DEFAULT_FRAME: Frame = {
 };
 export const CLIP_DEFAULTS: Omit<Clip, 'id' | 'mediaId' | 'start' | 'end'> = {
   muted: false,
+  volume: 1,
   speed: 1,
   frame: DEFAULT_FRAME,
   look: DEFAULT_LOOK,
@@ -158,6 +163,7 @@ export function createProject(
     clips: media.map((m) => clipOf(m)),
     captions: [],
     overlays: [],
+    sounds: [],
   };
 }
 
@@ -225,10 +231,15 @@ export function canSplit(project: Project, time: number): boolean {
   return at - clip.start >= min && clip.end - at >= min;
 }
 
-// 클립을 나누거나 합칠 때 얹은 요소와 커버가 가리키는 클립을 바꾼다
+// 클립을 나누거나 합칠 때 얹은 요소, 소리, 커버가 가리키는 클립을 바꾼다
 function moveToClip(project: Project, matches: (spot: Spot) => boolean, clipId: string): Project {
   const move = <T extends Spot>(spot: T): T => (matches(spot) ? { ...spot, clipId } : spot);
-  return { ...project, overlays: project.overlays.map(move), cover: project.cover && move(project.cover) };
+  return {
+    ...project,
+    overlays: project.overlays.map(move),
+    sounds: project.sounds.map((sound) => (sound.clipId === null ? sound : move(sound))),
+    cover: project.cover && move(project.cover),
+  };
 }
 
 export function splitClip(project: Project, time: number): Project {
@@ -365,6 +376,7 @@ export function deleteClip(project: Project, id: string): Project {
     clips: project.clips.filter((clip) => clip.id !== id),
     captions: project.captions.filter((caption) => caption.clipId !== id),
     overlays: project.overlays.filter((overlay) => overlay.clipId !== id),
+    sounds: project.sounds.filter((sound) => sound.clipId !== id),
     cover: project.cover?.clipId === id ? null : project.cover,
   };
 }
@@ -372,7 +384,7 @@ export function deleteClip(project: Project, id: string): Project {
 export function updateClip(
   project: Project,
   id: string,
-  patch: Partial<Pick<Clip, 'speed' | 'frame' | 'look' | 'motion' | 'transition'>>,
+  patch: Partial<Pick<Clip, 'speed' | 'volume' | 'muted' | 'frame' | 'look' | 'motion' | 'transition'>>,
 ): Project {
   return { ...project, clips: project.clips.map((c) => (c.id === id ? { ...c, ...patch } : c)) };
 }
@@ -380,10 +392,11 @@ export function updateClip(
 // 빨라져도 클립이 0.5초보다 짧아지지 않을 때만 바꿀 수 있다
 export const canSpeed = (clip: Clip, speed: number) => (clip.end - clip.start) / speed >= MIN_CLIP_SECONDS;
 
-export function applyClipToAll(project: Project, id: string, key: 'look' | 'transition'): Project {
+export function applyClipToAll(project: Project, id: string, key: 'look' | 'transition' | 'volume'): Project {
   const from = project.clips.find((c) => c.id === id);
   if (!from) return project;
-  return { ...project, clips: project.clips.map((c) => ({ ...c, [key]: from[key] })) };
+  const patch = key === 'volume' ? { volume: from.volume, muted: from.muted } : { [key]: from[key] };
+  return { ...project, clips: project.clips.map((c) => ({ ...c, ...patch })) };
 }
 
 export function duplicateClip(project: Project, id: string): { project: Project; id: string } {
@@ -414,6 +427,7 @@ export function replaceClip(project: Project, id: string, media: Media): Project
       c.clipId === id ? { ...c, start: rebase(c.start), end: rebase(c.end) } : c,
     ),
     overlays: project.overlays.map((o) => (o.clipId === id ? { ...o, at: rebase(o.at) } : o)),
+    sounds: project.sounds.map((s) => (s.clipId === id ? { ...s, at: rebase(s.at) } : s)),
   };
 }
 
@@ -434,7 +448,11 @@ export function addFreeze(project: Project, time: number, media: Media): { proje
 }
 
 export function toggleMute(project: Project, id: string): Project {
-  return { ...project, clips: project.clips.map((c) => (c.id === id ? { ...c, muted: !c.muted } : c)) };
+  return {
+    ...project,
+    // 0%로 줄여서 꺼진 소리는 원래 크기로 켠다
+    clips: project.clips.map((c) => (c.id === id ? { ...c, muted: !c.muted, volume: c.volume || 1 } : c)),
+  };
 }
 
 const lookOf = ({ style, position, size, font, color }: Caption): CaptionLook => ({
@@ -555,8 +573,9 @@ export function sceneAt(project: Project, time: number): string {
   return thumbAt(media, sourceTime(project, index, time));
 }
 
-// 영상 구성이 바뀌었는지 가리는 값. 자막이나 색만 바뀌면 그대로다
-export const clipsKey = (project: Project) =>
-  project.clips
-    .map((c) => `${c.id}:${c.mediaId}:${c.start}:${c.end}:${c.muted}:${c.speed}:${c.transition?.seconds ?? 0}`)
-    .join('|');
+// 영상과 소리의 구성이 바뀌었는지 가리는 값. 자막이나 색만 바뀌면 그대로다
+export const compositionKey = (project: Project) =>
+  JSON.stringify([
+    project.clips.map((c) => [c.id, c.mediaId, c.start, c.end, c.muted, c.volume, c.speed, c.transition?.seconds]),
+    project.sounds.map(({ wave, name, ...sound }) => sound),
+  ]);

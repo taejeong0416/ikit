@@ -3,13 +3,14 @@ import {
   addCaption,
   addFreeze,
   addMedia,
+  applyClipToAll,
   applyLookToAll,
   canCut,
   canSplit,
   captionAt,
   captionRanges,
   clipRanges,
-  clipsKey,
+  compositionKey,
   coverTime,
   createProject,
   cutClip,
@@ -110,6 +111,13 @@ describe('클립', () => {
     const muted = toggleMute(base, a);
     expect(muted.clips.map((c) => c.muted)).toEqual([true, false]);
     expect(toggleMute(muted, a)).toEqual(base);
+    const zero = updateClip(base, a, { volume: 0, muted: true });
+    expect(toggleMute(zero, a)).toEqual(base);
+  });
+
+  test('한 클립의 소리 크기를 모든 클립에 적용한다', () => {
+    const quiet = applyClipToAll(updateClip(base, b, { volume: 0.3 }), b, 'volume');
+    expect(quiet.clips.map((c) => [c.volume, c.muted])).toEqual([[0.3, false], [0.3, false]]);
   });
 });
 
@@ -265,9 +273,10 @@ test('선택한 블록 안이면 재생선을 그대로 둔다', () => {
   expect(timeForSelection(block, 2)).toBe(4);
 });
 
-test('clipsKey는 자막만 바뀌면 같고 클립이 바뀌면 다르다', () => {
-  expect(clipsKey(withCaption(base, 5).project)).toBe(clipsKey(base));
-  expect(clipsKey(toggleMute(base, a))).not.toBe(clipsKey(base));
+test('compositionKey는 자막만 바뀌면 같고 클립이 바뀌면 다르다', () => {
+  expect(compositionKey(withCaption(base, 5).project)).toBe(compositionKey(base));
+  expect(compositionKey(toggleMute(base, a))).not.toBe(compositionKey(base));
+  expect(compositionKey(updateClip(base, a, { volume: 0.5 }))).not.toBe(compositionKey(base));
 });
 
 const still: Media = { id: 'p', kind: 'image', file: 'p.jpg', duration: 3600, thumbs: ['p.jpg'], thumbEvery: 3600 };

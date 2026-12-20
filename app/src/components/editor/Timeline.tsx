@@ -13,6 +13,7 @@ import {
 import { Blend, Flag, Plus, VolumeX } from 'lucide-react-native';
 
 import { anchorRange, OVERLAY_NAME, type Overlay } from '../../editor/overlays';
+import { SOUND_NAME, soundRanges } from '../../editor/sounds';
 import {
   captionRanges,
   clipRanges,
@@ -34,6 +35,7 @@ import {
   timeToOffset,
 } from '../../editor/timeline';
 import { colors, fonts, fontSize, radius, size, space } from '../../theme';
+import Waveform from './Waveform';
 
 export type TimelineHandle = {
   scrollToTime: (time: number) => void;
@@ -55,7 +57,7 @@ type Props = {
   onScrub: (time: number, final: boolean) => void;
   onTrimStart: () => void;
   onTrim: (edge: Edge, seconds: number) => void;
-  // 얹은 요소를 끌어 시간을 옮긴다
+  // 얹은 요소나 소리를 끌어 시간을 옮긴다
   onSlide: (seconds: number) => void;
   onTrimEnd: () => void;
   onTransition: (clipId: string) => void;
@@ -70,7 +72,7 @@ const HANDLE_WIDTH = 18;
 const JOINT = 24;
 // 전환 버튼을 보이는 클립의 최소 너비
 const JOINT_ROOM = 40;
-// 얹은 요소가 많으면 이만큼만 보이고 위아래로 민다
+// 얹은 요소와 소리가 많으면 이만큼만 보이고 위아래로 민다
 const MAX_ROWS = 2;
 const THUMB_WIDTH = 60;
 // 손을 뗀 뒤 관성 스크롤이 시작되는지 기다리는 시간
@@ -172,8 +174,12 @@ export default function Timeline(props: Props) {
   const captions = captionRanges(project);
   const overlays = project.overlays.map((overlay) => ({ overlay, range: anchorRange(project, overlay) }));
   const rows = packRows(overlays.map(({ range }) => range));
-  const rowCount = Math.max(0, ...rows.map((row) => row + 1));
-  // 자막이 없으면 얹은 요소가 그 줄부터 쓴다
+  const overlayRows = Math.max(0, ...rows.map((row) => row + 1));
+  // 소리는 얹은 요소 아래에 놓는다
+  const sounds = soundRanges(project);
+  const soundRows = packRows(sounds).map((row) => overlayRows + row);
+  const rowCount = Math.max(overlayRows, ...soundRows.map((row) => row + 1));
+  // 자막이 없으면 얹은 요소와 소리가 그 줄부터 쓴다
   const captionRows = captions.length > 0 || rowCount === 0 ? 1 : 0;
   const lead = Math.max(0, viewWidth / 2 + leadSeconds * scale);
 
@@ -239,8 +245,12 @@ export default function Timeline(props: Props) {
   const isSelected = (type: NonNullable<Selection>['type'], id: string) => selection?.type === type && selection.id === id;
   const selectedClip = clips.find((range) => isSelected('clip', range.id));
   const overlayAt = overlays.findIndex(({ overlay }) => isSelected('overlay', overlay.id));
+  const soundAt = sounds.findIndex((range) => isSelected('sound', range.id));
   const trimTarget =
-    selectedClip ?? captions.find((range) => isSelected('caption', range.id)) ?? overlays[overlayAt]?.range;
+    selectedClip ??
+    captions.find((range) => isSelected('caption', range.id)) ??
+    overlays[overlayAt]?.range ??
+    sounds[soundAt];
   const dragging = {
     scale,
     onStart: () => {
@@ -252,11 +262,11 @@ export default function Timeline(props: Props) {
       onTrimEnd();
     },
   };
-  const selectedRow = rows[overlayAt] ?? -1;
+  const selectedRow = rows[overlayAt] ?? soundRows[soundAt] ?? -1;
   useEffect(() => {
     rowsRef.current?.scrollTo({ y: Math.max(0, selectedRow + 1 - MAX_ROWS) * size.hit });
   }, [selectedRow]);
-  const trackTop = selectedClip ? 0 : CLIP_HEIGHT + (overlayAt >= 0 ? (rows[overlayAt] + captionRows) * size.hit : 0);
+  const trackTop = selectedClip ? 0 : CLIP_HEIGHT + (selectedRow >= 0 ? (selectedRow + captionRows) * size.hit : 0);
   const trimProps = {
     ...dragging,
     top: space.xs + RULER_HEIGHT + trackTop,
@@ -466,6 +476,43 @@ export default function Timeline(props: Props) {
                   </Pressable>
                 );
               })}
+              {sounds.map((range, i) => {
+                const sound = project.sounds.find((s) => s.id === range.id)!;
+                const selected = isSelected('sound', sound.id);
+                const seconds = range.end - range.start;
+                const block = (
+                  <View style={[styles.block, styles.soundBlock, selected && styles.selected]}>
+                    <Waveform
+                      wave={sound.wave}
+                      from={sound.from}
+                      seconds={seconds}
+                      scale={scale}
+                      height={size.hit - 2 * (space.xs + BLOCK_BORDER)}
+                    />
+                    <Text style={styles.soundText} numberOfLines={1}>
+                      {sound.name}
+                    </Text>
+                  </View>
+                );
+                const place = { top: soundRows[i] * size.hit, left: range.start * scale, width: seconds * scale };
+                return selected ? (
+                  <View key={sound.id} style={[styles.placed, place]}>
+                    <SlideBlock {...dragging} onMove={onSlide}>
+                      {block}
+                    </SlideBlock>
+                  </View>
+                ) : (
+                  <Pressable
+                    key={sound.id}
+                    style={[styles.placed, place]}
+                    onPress={() => onSelect({ type: 'sound', id: sound.id }, range)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${SOUND_NAME[sound.kind]} ${sound.name}`}
+                  >
+                    {block}
+                  </Pressable>
+                );
+              })}
             </View>
 
             {trimTarget && (
@@ -567,6 +614,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.sm,
     borderColor: colors.hairline,
     backgroundColor: colors.line,
+  },
+  soundBlock: { borderColor: colors.hairline, backgroundColor: colors.bg },
+  soundText: {
+    position: 'absolute',
+    top: 0,
+    left: space.sm,
+    right: 0,
+    color: colors.text,
+    fontFamily: fonts.regular,
+    fontSize: fontSize.small,
   },
   blockText: { color: colors.text, fontFamily: fonts.regular, fontSize: fontSize.body },
   hint: {
