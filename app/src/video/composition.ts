@@ -3,7 +3,6 @@ import type { VideoComposition } from '@azzapp/react-native-skia-video';
 export const CANVAS_WIDTH = 1080;
 export const CANVAS_HEIGHT = 1920;
 export const CAPTION_WIDTH = 960;
-export const CAPTION_FONT_SIZE = 56;
 export const CAPTION_BOX_OPACITY = 0.6;
 
 const FPS = 30;

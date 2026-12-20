@@ -13,21 +13,22 @@ import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
   CAPTION_BOX_OPACITY,
-  CAPTION_FONT_SIZE,
   CAPTION_WIDTH,
   clipIndexAt,
   coverRect,
 } from '../video/composition';
-import { CAPTION_STROKE_WIDTH, captionFrame } from './caption';
+import { CAPTION_FONT_SIZE, CAPTION_STROKE_WIDTH, captionFrame } from './caption';
 import { captionRanges, type CaptionPosition, type CaptionStyle, type Project } from './project';
 
 export const CAPTION_FONT_FAMILY = 'PretendardSemiBold';
+const BOX_RADIUS = 12;
 
 type CaptionText = {
   start: number;
   end: number;
   fill: SkParagraph;
   stroke: SkParagraph | null;
+  width: number;
   height: number;
   style: CaptionStyle;
   position: CaptionPosition;
@@ -36,11 +37,12 @@ type CaptionText = {
 function makeParagraph(
   text: string,
   color: string,
+  fontSize: number,
   fontMgr: SkTypefaceFontProvider,
   strokePaint?: ReturnType<typeof Skia.Paint>,
 ) {
   const builder = Skia.ParagraphBuilder.Make({ textAlign: TextAlign.Center }, fontMgr);
-  const textStyle = { color: Skia.Color(color), fontSize: CAPTION_FONT_SIZE, fontFamilies: [CAPTION_FONT_FAMILY] };
+  const textStyle = { color: Skia.Color(color), fontSize, fontFamilies: [CAPTION_FONT_FAMILY] };
   if (strokePaint) builder.pushStyle(textStyle, strokePaint);
   else builder.pushStyle(textStyle);
   const paragraph = builder.addText(text).pop().build();
@@ -56,12 +58,13 @@ export function buildReelTexts(project: Project, fontMgr: SkTypefaceFontProvider
   strokePaint.setStrokeJoin(StrokeJoin.Round);
 
   return captionRanges(project).map(({ id, start, end }) => {
-    const { text, style, position } = project.captions.find((c) => c.id === id)!;
+    const { text, style, position, size } = project.captions.find((c) => c.id === id)!;
     const display = toDisplayText(text);
     const color = style === 'invert' ? 'black' : 'white';
-    const fill = makeParagraph(display, color, fontMgr);
-    const stroke = style === 'outline' ? makeParagraph(display, 'black', fontMgr, strokePaint) : null;
-    return { start, end, fill, stroke, height: fill.getHeight(), style, position };
+    const fontSize = CAPTION_FONT_SIZE[size];
+    const fill = makeParagraph(display, color, fontSize, fontMgr);
+    const stroke = style === 'outline' ? makeParagraph(display, 'black', fontSize, fontMgr, strokePaint) : null;
+    return { start, end, fill, stroke, width: fill.getLongestLine(), height: fill.getHeight(), style, position };
   });
 }
 
@@ -92,9 +95,10 @@ export function createReelDrawer(captions: CaptionText[]): FrameDrawer {
 
     const caption = captions.find((c) => currentTime >= c.start && currentTime < c.end);
     if (caption) {
-      const layout = captionFrame(caption.position, caption.height);
-      if (caption.style === 'box') canvas.drawRect(layout.box, darkBox);
-      if (caption.style === 'invert') canvas.drawRect(layout.box, lightBox);
+      const layout = captionFrame(caption.position, caption.height, caption.width);
+      const box = { rect: layout.box, rx: BOX_RADIUS, ry: BOX_RADIUS };
+      if (caption.style === 'box') canvas.drawRRect(box, darkBox);
+      if (caption.style === 'invert') canvas.drawRRect(box, lightBox);
       if (caption.stroke) caption.stroke.paint(canvas, layout.paragraph.x, layout.paragraph.y);
       caption.fill.paint(canvas, layout.paragraph.x, layout.paragraph.y);
     }

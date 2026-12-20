@@ -1,12 +1,13 @@
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
+import type { ImportProgress } from '../editor/useVideoImport';
 import { colors, fonts, fontSize, space } from '../theme';
 
-export default function ImportOverlay({ current, total }: { current: number; total: number }) {
+export default function ImportOverlay({ current, total }: ImportProgress) {
   return (
     <View style={styles.root}>
       <ActivityIndicator size="large" color={colors.text} />
-      <Text style={styles.text}>{`영상 가져오는 중 ${current}/${total}`}</Text>
+      <Text style={styles.text}>{total === 0 ? '영상 가져오는 중' : `영상 가져오는 중 ${current}/${total}`}</Text>
     </View>
   );
 }

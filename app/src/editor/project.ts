@@ -1,5 +1,8 @@
+import { formatDay } from './timeline';
+
 export type CaptionStyle = 'box' | 'outline' | 'invert';
 export type CaptionPosition = 'top' | 'middle' | 'bottom';
+export type CaptionSize = 'small' | 'medium' | 'large';
 
 // file과 thumbs는 릴스 폴더 안의 파일 이름이다
 export type Media = {
@@ -19,7 +22,9 @@ export type Caption = {
   text: string;
   style: CaptionStyle;
   position: CaptionPosition;
+  size: CaptionSize;
 };
+export type CaptionLook = Pick<Caption, 'style' | 'position' | 'size'>;
 export type Project = {
   id: string;
   name: string;
@@ -34,6 +39,7 @@ export type Selection = null | { type: 'clip' | 'caption'; id: string };
 export type Range = { id: string; start: number; end: number };
 export type Edge = 'start' | 'end';
 
+export const FRAME_SECONDS = 1 / 30;
 export const MIN_CLIP_SECONDS = 0.5;
 export const MIN_CAPTION_SECONDS = 0.5;
 export const NEW_CAPTION_SECONDS = 2;
@@ -49,13 +55,21 @@ const clipOf = (media: Media): Clip => ({
   muted: false,
 });
 
+// 같은 이름이 있으면 2부터 번호를 붙인다
+export function freeName(base: string, taken: string[]): string {
+  let name = base;
+  for (let n = 2; taken.includes(name); n++) name = `${base} ${n}`;
+  return name;
+}
+
 export function createProject(
   id: string,
   media: Media[],
   deal: { id: string; brand: string } | null,
+  taken: string[] = [],
   now = new Date(),
 ): Project {
-  const name = deal ? `${deal.brand} 릴스` : `${now.getMonth() + 1}월 ${now.getDate()}일 릴스`;
+  const name = freeName(deal ? `${deal.brand} 릴스` : `${formatDay(now)} 릴스`, taken);
   return { id, name, dealId: deal?.id ?? null, media, clips: media.map(clipOf), captions: [] };
 }
 
@@ -84,6 +98,12 @@ export function captionRanges(project: Project): Range[] {
       }))
       .sort((a, b) => a.start - b.start);
   });
+}
+
+// 재생선이 놓인 자막
+export function captionAt(project: Project, time: number): Caption | undefined {
+  const range = captionRanges(project).find((r) => time >= r.start && time < r.end);
+  return range && project.captions.find((c) => c.id === range.id);
 }
 
 export function clipIndexAt(project: Project, time: number): number {
@@ -135,8 +155,26 @@ export function splitClip(project: Project, time: number): Project {
   return { ...project, clips, captions };
 }
 
+// 재생선 앞이나 뒤를 지울 수 있는지. 남는 쪽이 0.5초 이상이고 지울 것이 한 프레임 이상이어야 한다
+export function canCut(project: Project, time: number, side: Edge): boolean {
+  const index = clipIndexAt(project, time);
+  const clip = project.clips[index];
+  const at = sourceTime(project, index, time);
+  const [removed, kept] = side === 'start' ? [at - clip.start, clip.end - at] : [clip.end - at, at - clip.start];
+  return removed >= FRAME_SECONDS && kept >= MIN_CLIP_SECONDS;
+}
+
+// side가 start면 재생선 앞을, end면 뒤를 지운다
+export function cutClip(project: Project, time: number, side: Edge): Project {
+  if (!canCut(project, time, side)) return project;
+  const index = clipIndexAt(project, time);
+  const clip = project.clips[index];
+  const at = sourceTime(project, index, time);
+  return trimClip(project, clip.id, side, at - clip[side]);
+}
+
 // 자르기로 다시 맞춘 경계는 조금 어긋날 수 있어 한 프레임까지 이어진 것으로 본다
-const JOIN_TOLERANCE = 1 / 30;
+const JOIN_TOLERANCE = FRAME_SECONDS;
 
 const joins = (left: Clip | undefined, right: Clip | undefined) =>
   left !== undefined &&
@@ -173,7 +211,7 @@ export function mergeClip(project: Project, time: number, id?: string): { projec
   const after = visible(right);
   const a = before.find((c) => c.end === left.end);
   const b = after.find((c) => c.start === right.start);
-  const same = a && b && a.text === b.text && a.style === b.style && a.position === b.position;
+  const same = a && b && a.text === b.text && a.style === b.style && a.position === b.position && a.size === b.size;
   const captions = same
     ? [...before.map((c) => (c === a ? { ...a, end: b.end } : c)), ...after.filter((c) => c !== b)]
     : [...before, ...after];
@@ -264,6 +302,7 @@ export function addCaption(project: Project, time: number, text: string): { proj
     text: trimmed,
     style: last?.style ?? 'box',
     position: last?.position ?? 'bottom',
+    size: last?.size ?? 'medium',
   };
   return { project: { ...project, captions: [...project.captions, caption] }, id: caption.id };
 }
@@ -271,7 +310,7 @@ export function addCaption(project: Project, time: number, text: string): { proj
 export function editCaption(
   project: Project,
   id: string,
-  patch: Partial<Pick<Caption, 'text' | 'style' | 'position'>>,
+  patch: Partial<CaptionLook & { text: string }>,
 ): Project {
   const text = patch.text?.trim();
   if (text === '') return deleteCaption(project, id);
@@ -300,8 +339,8 @@ export function trimCaption(project: Project, id: string, edge: Edge, delta: num
 export function applyLookToAll(project: Project, id: string): Project {
   const from = project.captions.find((c) => c.id === id);
   if (!from) return project;
-  const { style, position } = from;
-  return { ...project, captions: project.captions.map((c) => ({ ...c, style, position })) };
+  const { style, position, size } = from;
+  return { ...project, captions: project.captions.map((c) => ({ ...c, style, position, size })) };
 }
 
 export function deleteCaption(project: Project, id: string): Project {

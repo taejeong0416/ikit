@@ -22,7 +22,14 @@ import {
   type Range,
   type Selection,
 } from '../../editor/project';
-import { formatTime, offsetToTime, PX_PER_SECOND, timeToOffset } from '../../editor/timeline';
+import {
+  clampScale,
+  DEFAULT_SCALE,
+  formatTime,
+  offsetToTime,
+  tickStep,
+  timeToOffset,
+} from '../../editor/timeline';
 import { colors, fonts, fontSize, radius, size, space } from '../../theme';
 
 export type TimelineHandle = {
@@ -54,10 +61,15 @@ const RULER_HEIGHT = 20;
 const CLIP_HEIGHT = 56;
 const BLOCK_BORDER = 2;
 const HANDLE_WIDTH = 18;
+const THUMB_WIDTH = 60;
 // 손을 뗀 뒤 관성 스크롤이 시작되는지 기다리는 시간
 const MOMENTUM_WAIT_MS = 120;
 
+type Touches = readonly { pageX: number; pageY: number }[];
+const fingerGap = ([a, b]: Touches) => Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY);
+
 type HandleProps = {
+  scale: number;
   edge: Edge;
   x: number;
   top: number;
@@ -78,7 +90,7 @@ function TrimHandle(props: HandleProps) {
       onStartShouldSetPanResponder: () => true,
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => latest.current.onStart(),
-      onPanResponderMove: (_, gesture) => latest.current.onMove(edge, gesture.dx / PX_PER_SECOND),
+      onPanResponderMove: (_, gesture) => latest.current.onMove(edge, gesture.dx / latest.current.scale),
       onPanResponderRelease: () => latest.current.onEnd(),
       onPanResponderTerminate: () => latest.current.onEnd(),
     }),
@@ -101,6 +113,7 @@ export default function Timeline(props: Props) {
   const { ref, project, time, playing, selection, leadSeconds, thumbUri } = props;
   const { onSelect, onClear, onScrubStart, onScrub, onTrimStart, onTrim, onTrimEnd, onAddVideo, onAddCaption } = props;
   const [viewWidth, setViewWidth] = useState(0);
+  const [scale, setScale] = useState(DEFAULT_SCALE);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const touching = useRef(false);
   const trimming = useRef(false);
@@ -108,15 +121,43 @@ export default function Timeline(props: Props) {
   const total = totalDuration(project);
   const clips = clipRanges(project);
   const captions = captionRanges(project);
-  const lead = Math.max(0, viewWidth / 2 + leadSeconds * PX_PER_SECOND);
+  const lead = Math.max(0, viewWidth / 2 + leadSeconds * scale);
 
-  const scrollTo = useCallback((t: number) => {
-    scrollRef.current?.scrollTo({ x: timeToOffset(t), animated: false });
-  }, []);
+  const scrollTo = useCallback(
+    (t: number) => {
+      scrollRef.current?.scrollTo({ x: timeToOffset(t, scale), animated: false });
+    },
+    [scale],
+  );
   const clearReleaseTimer = () => {
     if (releaseTimer.current) clearTimeout(releaseTimer.current);
     releaseTimer.current = null;
   };
+
+  // 두 손가락이 닿으면 스크롤 대신 배율을 바꾼다
+  const pinch = useRef({ gap: 1, scale: DEFAULT_SCALE });
+  const onPinchStart = useRef((_: Touches) => {});
+  useEffect(() => {
+    onPinchStart.current = (touches) => {
+      pinch.current = { gap: fingerGap(touches), scale };
+      clearReleaseTimer();
+      touching.current = false;
+      onScrubStart();
+    };
+  });
+  const pinchPan = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponderCapture: (e) => e.nativeEvent.touches.length === 2,
+      onMoveShouldSetPanResponderCapture: (e) => e.nativeEvent.touches.length === 2,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: (e) => onPinchStart.current(e.nativeEvent.touches),
+      onPanResponderMove: (e) => {
+        const { touches } = e.nativeEvent;
+        if (touches.length !== 2) return;
+        setScale(clampScale((pinch.current.scale * fingerGap(touches)) / pinch.current.gap));
+      },
+    }),
+  ).current;
 
   useImperativeHandle(
     ref,
@@ -139,12 +180,13 @@ export default function Timeline(props: Props) {
     if (!playing && !touching.current && !trimming.current) scrollTo(time);
   }, [time, playing, viewWidth, total, scrollTo]);
 
-  const timeOf = (e: NativeSyntheticEvent<NativeScrollEvent>) => offsetToTime(e.nativeEvent.contentOffset.x, total);
+  const timeOf = (e: NativeSyntheticEvent<NativeScrollEvent>) => offsetToTime(e.nativeEvent.contentOffset.x, total, scale);
 
   const isSelected = (type: 'clip' | 'caption', id: string) => selection?.type === type && selection.id === id;
   const selectedClip = clips.find((range) => isSelected('clip', range.id));
   const trimTarget = selectedClip ?? captions.find((range) => isSelected('caption', range.id));
   const trimProps = {
+    scale,
     top: space.xs + (selectedClip ? RULER_HEIGHT : RULER_HEIGHT + CLIP_HEIGHT),
     height: (selectedClip ? CLIP_HEIGHT : size.hit) - 2 * space.xs,
     onStart: () => {
@@ -158,10 +200,12 @@ export default function Timeline(props: Props) {
     },
   };
 
-  const ticks = Array.from({ length: Math.floor(total) + 1 }, (_, i) => i);
+  const step = tickStep(scale);
+  const ticks = Array.from({ length: Math.floor(total / step) + 1 }, (_, i) => i * step);
 
   return (
     <View
+      {...pinchPan.panHandlers}
       style={[styles.root, { height: RULER_HEIGHT + CLIP_HEIGHT + size.hit }]}
       onLayout={(e) => setViewWidth(e.nativeEvent.layout.width)}
     >
@@ -198,11 +242,11 @@ export default function Timeline(props: Props) {
         <Pressable
           accessible={false}
           onPress={onClear}
-          style={{ width: lead + total * PX_PER_SECOND + viewWidth / 2, paddingLeft: lead }}
+          style={{ width: lead + total * scale + viewWidth / 2, paddingLeft: lead }}
         >
           <View style={styles.ruler}>
             {ticks.map((second) => (
-              <View key={second} style={[styles.tick, { left: second * PX_PER_SECOND }]}>
+              <View key={second} style={[styles.tick, { left: second * scale }]}>
                 <View style={styles.tickLine} />
                 <Text style={styles.tickText}>{formatTime(second)}</Text>
               </View>
@@ -218,17 +262,17 @@ export default function Timeline(props: Props) {
               return (
                 <Pressable
                   key={clip.id}
-                  style={{ width: length * PX_PER_SECOND, height: CLIP_HEIGHT }}
+                  style={{ width: length * scale, height: CLIP_HEIGHT }}
                   onPress={() => onSelect({ type: 'clip', id: clip.id }, range)}
                   accessibilityRole="button"
                   accessibilityLabel={`클립 ${index + 1}`}
                   accessibilityState={{ selected }}
                 >
                   <View style={[styles.block, styles.clipBlock, selected && styles.selected]}>
-                    {Array.from({ length: Math.ceil(length) }, (_, k) => (
+                    {Array.from({ length: Math.ceil((length * scale) / THUMB_WIDTH) }, (_, k) => (
                       <Image
                         key={k}
-                        source={{ uri: thumbUri(thumbAt(media, clip.start + k)) }}
+                        source={{ uri: thumbUri(thumbAt(media, clip.start + (k * THUMB_WIDTH) / scale)) }}
                         style={styles.thumb}
                         resizeMode="cover"
                         resizeMethod="resize"
@@ -244,7 +288,7 @@ export default function Timeline(props: Props) {
               );
             })}
             <Pressable
-              style={[styles.add, { left: total * PX_PER_SECOND + HANDLE_WIDTH + space.sm }]}
+              style={[styles.add, { left: total * scale + HANDLE_WIDTH + space.sm }]}
               onPress={onAddVideo}
               accessibilityRole="button"
               accessibilityLabel="끝에 영상 추가"
@@ -262,7 +306,7 @@ export default function Timeline(props: Props) {
                   key={range.id}
                   style={[
                     styles.placed,
-                    { left: range.start * PX_PER_SECOND, width: (range.end - range.start) * PX_PER_SECOND },
+                    { left: range.start * scale, width: (range.end - range.start) * scale },
                   ]}
                   onPress={() => onSelect({ type: 'caption', id: range.id }, range)}
                   accessibilityRole="button"
@@ -290,13 +334,13 @@ export default function Timeline(props: Props) {
               <TrimHandle
                 key={`${trimTarget.id}-start`}
                 edge="start"
-                x={lead + trimTarget.start * PX_PER_SECOND}
+                x={lead + trimTarget.start * scale}
                 {...trimProps}
               />
               <TrimHandle
                 key={`${trimTarget.id}-end`}
                 edge="end"
-                x={lead + trimTarget.end * PX_PER_SECOND}
+                x={lead + trimTarget.end * scale}
                 {...trimProps}
               />
             </>
@@ -331,7 +375,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   clipBlock: { flexDirection: 'row', borderColor: colors.surface },
-  thumb: { width: PX_PER_SECOND, height: '100%' },
+  thumb: { width: THUMB_WIDTH, height: '100%' },
   muted: {
     position: 'absolute',
     left: space.xs,

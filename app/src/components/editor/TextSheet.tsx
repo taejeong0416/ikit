@@ -5,14 +5,18 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fonts, fontSize, hitArea, radius, space } from '../../theme';
 
 type Props = {
+  title: string;
+  placeholder: string;
+  // 줄을 바꿀 수 있는 글인지
+  multiline?: boolean;
   initialText: string;
   onDone: (text: string) => void;
   onClose: () => void;
 };
 
-export default function CaptionSheet({ initialText, onDone, onClose }: Props) {
+export default function TextSheet({ title, placeholder, multiline = false, initialText, onDone, onClose }: Props) {
   const insets = useSafeAreaInsets();
-  const closeRef = useRef(onClose);
+  const hiddenRef = useRef(() => {});
   const rootRef = useRef<ComponentRef<typeof View>>(null);
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const textRef = useRef(initialText);
@@ -28,7 +32,8 @@ export default function CaptionSheet({ initialText, onDone, onClose }: Props) {
   }, []);
 
   useEffect(() => {
-    closeRef.current = onClose;
+    // 쓴 글이 사라지지 않게 키보드를 내리면 완료로 본다
+    hiddenRef.current = () => (textRef.current.trim() === '' ? onClose() : onDone(textRef.current));
   });
 
   useEffect(() => {
@@ -37,7 +42,7 @@ export default function CaptionSheet({ initialText, onDone, onClose }: Props) {
       place();
     });
     // 키보드가 열려 있을 때의 시스템 뒤로 가기는 키보드만 닫고 앱에 오지 않는다
-    const hide = Keyboard.addListener('keyboardDidHide', () => closeRef.current());
+    const hide = Keyboard.addListener('keyboardDidHide', () => hiddenRef.current());
     const timer = setTimeout(() => inputRef.current?.setSelection(initialText.length, initialText.length), 100);
     return () => {
       show.remove();
@@ -53,7 +58,7 @@ export default function CaptionSheet({ initialText, onDone, onClose }: Props) {
           <Pressable style={styles.close} onPress={onClose} accessibilityRole="button">
             <Text style={styles.closeText}>닫기</Text>
           </Pressable>
-          <Text style={styles.title}>문구</Text>
+          <Text style={styles.title}>{title}</Text>
           <Pressable
             style={styles.done}
             onPress={() => onDone(textRef.current)}
@@ -64,17 +69,18 @@ export default function CaptionSheet({ initialText, onDone, onClose }: Props) {
         </View>
         <TextInput
           ref={inputRef}
-          style={styles.input}
+          style={[styles.input, multiline && styles.multiline]}
           defaultValue={initialText}
           onChangeText={(text) => {
             textRef.current = text;
           }}
           autoFocus
-          multiline
-          textAlignVertical="top"
-          placeholder="자막 문구를 입력해요"
+          multiline={multiline}
+          textAlignVertical={multiline ? 'top' : 'center'}
+          returnKeyType={multiline ? undefined : 'done'}
+          placeholder={placeholder}
           placeholderTextColor={colors.sub}
-          accessibilityLabel="자막 문구"
+          accessibilityLabel={title}
         />
       </View>
     </View>
@@ -100,8 +106,6 @@ const styles = StyleSheet.create({
   done: { ...hitArea, paddingHorizontal: space.lg, borderRadius: radius.md, backgroundColor: colors.text },
   doneText: { color: colors.bg, fontFamily: fonts.semibold, fontSize: fontSize.body },
   input: {
-    minHeight: 96,
-    maxHeight: 160,
     padding: space.md,
     borderRadius: radius.md,
     borderWidth: 1,
@@ -111,4 +115,5 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: fontSize.large,
   },
+  multiline: { minHeight: 96, maxHeight: 160 },
 });

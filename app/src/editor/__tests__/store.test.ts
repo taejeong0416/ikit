@@ -1,4 +1,4 @@
-import { createProject } from '../project';
+import { addCaption, createProject } from '../project';
 import { parse, serialize } from '../store';
 
 jest.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: {} }));
@@ -17,6 +17,13 @@ test('협찬 연결 없이 저장된 릴스는 연결이 null이다', () => {
   const { dealId: _, ...rest } = project;
   const saved = parse(JSON.stringify({ version: 1, updatedAt: 5, project: rest }));
   expect(saved?.project).toEqual({ ...project, dealId: null });
+});
+
+test('크기 없이 저장된 자막은 보통 크기다', () => {
+  const { project: withCaption } = addCaption(project, 1, '자막');
+  const { size: _, ...old } = withCaption.captions[0];
+  const saved = parse(JSON.stringify({ version: 1, updatedAt: 5, project: { ...withCaption, captions: [old] } }));
+  expect(saved?.project).toEqual(withCaption);
 });
 
 test.each([['{"version":1'], ['{}'], ['null'], ['{"version":2}'], ['{"version":1,"project":{"clips":[]}}']])(

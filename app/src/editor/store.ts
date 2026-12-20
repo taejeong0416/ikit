@@ -25,7 +25,10 @@ export function parse(text: string): Saved | null {
   try {
     const saved = JSON.parse(text) as Saved;
     if (saved.version !== 1 || saved.project.clips.length === 0) return null;
-    return { ...saved, project: { ...saved.project, dealId: saved.project.dealId ?? null } };
+    const { project } = saved;
+    // 연결과 자막 크기가 없던 때 저장한 릴스도 읽는다
+    const captions = project.captions.map((c) => ({ ...c, size: c.size ?? 'medium' }));
+    return { ...saved, project: { ...project, dealId: project.dealId ?? null, captions } };
   } catch {
     return null;
   }

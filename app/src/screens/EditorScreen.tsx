@@ -3,31 +3,35 @@ import { Alert, BackHandler, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { FrameDrawer, VideoComposition } from '@azzapp/react-native-skia-video';
 
-import CaptionSheet from '../components/editor/CaptionSheet';
 import ExportSheet from '../components/editor/ExportSheet';
 import GuideSheet from '../components/editor/GuideSheet';
 import PlaybackBar from '../components/editor/PlaybackBar';
 import Preview, { type ReelPlayerController } from '../components/editor/Preview';
 import Timeline, { type TimelineHandle } from '../components/editor/Timeline';
 import ToolBar, { type ToolKey } from '../components/editor/ToolBar';
+import TextSheet from '../components/editor/TextSheet';
 import TopBar from '../components/editor/TopBar';
 import ImportOverlay from '../components/ImportOverlay';
 import { dealOf } from '../data/example';
 import { buildReelTexts, createReelDrawer } from '../editor/drawReel';
 import { applyEdit, createHistory, redo, undo, type History } from '../editor/history';
-import { importVideos, pickVideos } from '../editor/importMedia';
 import {
   addCaption,
   addMedia,
   applyLookToAll,
+  canCut,
   canSplit,
+  captionAt,
   captionRanges,
   clampTime,
+  clipIndexAt,
   clipRanges,
   clipsKey,
+  cutClip,
   deleteCaption,
   deleteClip,
   editCaption,
+  FRAME_SECONDS,
   mergeClip,
   moveClip,
   sceneAt,
@@ -37,7 +41,7 @@ import {
   totalDuration,
   trimCaption,
   trimClip,
-  type Caption,
+  type CaptionLook,
   type Edge,
   type Project,
   type Range,
@@ -46,10 +50,10 @@ import {
 import { reelFile, saveReel } from '../editor/store';
 import { useCaptionFont } from '../editor/useCaptionFont';
 import { useReelExport } from '../editor/useReelExport';
+import { useVideoImport } from '../editor/useVideoImport';
 import { colors } from '../theme';
 import { buildComposition, toFilePath } from '../video/composition';
 
-const FRAME_SECONDS = 1 / 30;
 // 플레이어가 1ms 아래를 버려도 블록의 시작 경계를 넘도록 더하는 시간
 const SEEK_MARGIN = 0.002;
 
@@ -79,7 +83,7 @@ export default function EditorScreen({ initial, onBack }: { initial: Project; on
   const [writing, setWriting] = useState<{ id: string | null; text: string } | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
-  const [importing, setImporting] = useState<{ current: number; total: number } | null>(null);
+  const [renaming, setRenaming] = useState(false);
   const [readyFor, setReadyFor] = useState<VideoComposition | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [playerFailed, setPlayerFailed] = useState(false);
@@ -98,6 +102,7 @@ export default function EditorScreen({ initial, onBack }: { initial: Project; on
   const deal = dealOf(project.dealId);
   const { fontMgr, failed: fontFailed } = useCaptionFont(attempt);
   const exporter = useReelExport();
+  const { progress: importing, pick } = useVideoImport();
   const thumbUri = useCallback((name: string) => reelFile(initial.id, name).uri, [initial.id]);
 
   // 클립이 그대로면 composition 객체도 그대로 두어 자막만 고칠 때 플레이어를 다시 만들지 않는다
@@ -254,15 +259,8 @@ export default function EditorScreen({ initial, onBack }: { initial: Project; on
 
   const addVideos = async () => {
     pausePreview();
-    const assets = await pickVideos();
-    if (assets.length === 0) return;
-    setImporting({ current: 1, total: assets.length });
-    const media = await importVideos(project.id, assets, (current) => setImporting({ current, total: assets.length }));
-    setImporting(null);
-    if (media.length < assets.length) {
-      Alert.alert(`영상 ${assets.length - media.length}개는 열 수 없어서 뺐어요`);
-    }
-    if (media.length === 0) return;
+    const media = await pick(project.id);
+    if (!media || media.length === 0) return;
     const added = addMedia(project, media, timeRef.current);
     commit(added.project);
     setSelection(null);
@@ -272,8 +270,7 @@ export default function EditorScreen({ initial, onBack }: { initial: Project; on
   // 재생선이 자막 위에 있으면 그 자막을 고친다
   const writeCaption = () => {
     pausePreview();
-    const here = captionRanges(project).find((r) => timeRef.current >= r.start && timeRef.current < r.end);
-    const caption = here && project.captions.find((c) => c.id === here.id);
+    const caption = captionAt(project, timeRef.current);
     if (caption) setSelection({ type: 'caption', id: caption.id });
     setWriting(caption ? { id: caption.id, text: caption.text } : { id: null, text: '' });
   };
@@ -305,6 +302,14 @@ export default function EditorScreen({ initial, onBack }: { initial: Project; on
     if (tool === 'split') {
       commit(splitClip(project, timeRef.current));
       setSelection(null);
+      return;
+    }
+    if (tool === 'cutStart' || tool === 'cutEnd') {
+      const side = tool === 'cutStart' ? 'start' : 'end';
+      const next = cutClip(project, timeRef.current, side);
+      const range = clipRanges(next)[clipIndexAt(project, timeRef.current)];
+      commit(next);
+      moveTo(side === 'start' ? range.start : range.end - FRAME_SECONDS);
       return;
     }
     if (tool === 'merge') {
@@ -346,7 +351,7 @@ export default function EditorScreen({ initial, onBack }: { initial: Project; on
     }
   };
 
-  const onLook = (patch: Partial<Pick<Caption, 'style' | 'position'>>) => {
+  const onLook = (patch: Partial<CaptionLook>) => {
     if (selection?.type !== 'caption') return;
     pausePreview();
     commit(editCaption(project, selection.id, patch));
@@ -378,7 +383,8 @@ export default function EditorScreen({ initial, onBack }: { initial: Project; on
     if (guideOpen) setGuideOpen(false);
     else if (exportOpen) {
       if (!exportBusy) setExportOpen(false);
-    } else if (writing) setWriting(null);
+    } else if (renaming) setRenaming(false);
+    else if (writing) setWriting(null);
     else if (selection) setSelection(null);
     else leave();
   };
@@ -414,6 +420,10 @@ export default function EditorScreen({ initial, onBack }: { initial: Project; on
         onDeal={() => {
           pausePreview();
           setGuideOpen(true);
+        }}
+        onRename={() => {
+          pausePreview();
+          setRenaming(true);
         }}
         onExport={startExport}
       />
@@ -473,17 +483,38 @@ export default function EditorScreen({ initial, onBack }: { initial: Project; on
         key={selectionKey}
         project={project}
         selection={selection}
-        canSplit={canSplit(project, time)}
+        can={{
+          split: canSplit(project, time),
+          cutStart: canCut(project, time, 'start'),
+          cutEnd: canCut(project, time, 'end'),
+        }}
+        onCaption={captionAt(project, time) !== undefined}
         onTool={onTool}
         onLook={onLook}
       />
 
       {writing && (
-        <CaptionSheet
+        <TextSheet
           key={writing.id ?? 'new'}
+          title="자막 문구"
+          placeholder="자막 문구를 입력해요"
+          multiline
           initialText={writing.text}
           onDone={finishWriting}
           onClose={() => setWriting(null)}
+        />
+      )}
+      {renaming && (
+        <TextSheet
+          title="릴스 이름"
+          placeholder="이름을 입력해요"
+          initialText={project.name}
+          onDone={(text) => {
+            setRenaming(false);
+            const name = text.trim();
+            if (name !== '' && name !== project.name) commit({ ...project, name });
+          }}
+          onClose={() => setRenaming(false)}
         />
       )}
       {guideOpen && deal?.reelGuide && (
@@ -494,6 +525,7 @@ export default function EditorScreen({ initial, onBack }: { initial: Project; on
           state={exporter.state}
           saveState={exporter.saveState}
           cover={thumbUri(sceneAt(project, 0))}
+          note={deal && '게시할 때 캡션 첫 줄에\n#광고를 적어 주세요'}
           onSave={exporter.save}
           onShare={exporter.share}
           onRetry={exporter.retry}

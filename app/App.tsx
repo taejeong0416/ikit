@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, BackHandler, StyleSheet, View } from 'react-native';
+import { BackHandler, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
@@ -8,9 +8,9 @@ import ImportOverlay from './src/components/ImportOverlay';
 import TabBar, { type Tab } from './src/components/TabBar';
 import { ToastProvider } from './src/components/Toast';
 import { dealOf, type Deal, type Kind, type Stage } from './src/data/example';
-import { importVideos, pickVideos } from './src/editor/importMedia';
 import { createProject, newId, type Project } from './src/editor/project';
 import { deleteReel, listReels, loadReel, saveReel } from './src/editor/store';
+import { useVideoImport } from './src/editor/useVideoImport';
 import CreateScreen from './src/screens/CreateScreen';
 import DealScreen from './src/screens/DealScreen';
 import DealsScreen from './src/screens/DealsScreen';
@@ -33,7 +33,7 @@ export default function App() {
   const [dealId, setDealId] = useState<string | null>(null);
   const [reel, setReel] = useState<Project | null>(null);
   const [reels, setReels] = useState(listReels);
-  const [importing, setImporting] = useState<{ current: number; total: number } | null>(null);
+  const { progress: importing, pick } = useVideoImport();
 
   const deal = dealOf(dealId);
   const refresh = () => setReels(listReels());
@@ -52,21 +52,19 @@ export default function App() {
   });
 
   const newReel = async (from: Deal | null) => {
-    const assets = await pickVideos();
-    if (assets.length === 0) return;
     const reelId = newId('r');
-    setImporting({ current: 1, total: assets.length });
-    const media = await importVideos(reelId, assets, (current) => setImporting({ current, total: assets.length }));
-    setImporting(null);
+    const media = await pick(reelId);
+    if (!media) return;
     if (media.length === 0) {
       deleteReel(reelId);
-      Alert.alert('열 수 있는 영상이 없어요', '다른 영상을 골라 주세요.');
       return;
     }
-    if (media.length < assets.length) {
-      Alert.alert(`영상 ${assets.length - media.length}개는 열 수 없어서 뺐어요`);
-    }
-    const project = createProject(reelId, media, from);
+    const project = createProject(
+      reelId,
+      media,
+      from,
+      reels.map((item) => item.name),
+    );
     saveReel(project);
     setReel(project);
   };

@@ -2,11 +2,14 @@ import {
   addCaption,
   addMedia,
   applyLookToAll,
+  canCut,
   canSplit,
+  captionAt,
   captionRanges,
   clipRanges,
   clipsKey,
   createProject,
+  cutClip,
   deleteCaption,
   deleteClip,
   editCaption,
@@ -46,7 +49,7 @@ test('새 릴스는 영상 전체를 순서대로 담는다', () => {
     [0, 4],
     [4, 10],
   ]);
-  expect(createProject('r', [media('a', 4)], null, new Date(2026, 11, 20)).name).toBe('12월 20일 릴스');
+  expect(createProject('r', [media('a', 4)], null, [], new Date(2026, 11, 20)).name).toBe('12월 20일 릴스');
 });
 
 describe('클립', () => {
@@ -199,6 +202,47 @@ describe('합치기', () => {
     const merged = mergeClip(trimClip(hidden, b, 'end', -2), 6)!.project;
     expect(merged.captions).toEqual([]);
   });
+});
+
+describe('재생선 앞뒤 지우기', () => {
+  test('재생선이 놓인 클립만 줄어든다', () => {
+    expect(cutClip(base, 5, 'start').clips).toMatchObject([
+      { id: a, start: 0, end: 4 },
+      { id: b, start: 1, end: 6 },
+    ]);
+    expect(cutClip(base, 3, 'end').clips).toMatchObject([
+      { id: a, start: 0, end: 3 },
+      { id: b, start: 0, end: 6 },
+    ]);
+  });
+
+  test('남는 쪽이 0.5초보다 짧거나 지울 것이 없으면 그대로 둔다', () => {
+    expect(canCut(base, 3.7, 'start')).toBe(false);
+    expect(canCut(base, 4.2, 'end')).toBe(false);
+    expect(canCut(base, 4, 'start')).toBe(false);
+    expect(cutClip(base, 3.7, 'start')).toBe(base);
+  });
+});
+
+test('재생선이 놓인 자막을 찾는다', () => {
+  const { project, id } = withCaption(base, 1);
+  expect(captionAt(project, 1.5)?.id).toBe(id);
+  expect(captionAt(project, 3)).toBeUndefined();
+});
+
+test('새 자막은 앞 자막의 크기를 따르고 모두 적용은 크기도 맞춘다', () => {
+  const first = withCaption(base, 0);
+  const second = withCaption(editCaption(first.project, first.id, { size: 'large' }), 2);
+  expect(second.project.captions[1].size).toBe('large');
+  const mixed = editCaption(second.project, second.id, { size: 'small' });
+  expect(applyLookToAll(mixed, second.id).captions.map((c) => c.size)).toEqual(['small', 'small']);
+});
+
+test('같은 이름의 릴스가 있으면 번호를 붙인다', () => {
+  const name = (taken: string[]) => createProject('r', [media('a', 4)], null, taken, new Date(2026, 11, 20)).name;
+  expect(name([])).toBe('12월 20일 릴스');
+  expect(name(['12월 20일 릴스'])).toBe('12월 20일 릴스 2');
+  expect(name(['12월 20일 릴스', '12월 20일 릴스 2'])).toBe('12월 20일 릴스 3');
 });
 
 test('그 시각의 장면 이미지를 고른다', () => {

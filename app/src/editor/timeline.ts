@@ -1,9 +1,19 @@
-export const PX_PER_SECOND = 60;
+// 배율은 1초를 그리는 너비(dp)다
+export const DEFAULT_SCALE = 60;
+const MIN_SCALE = 8;
+const MAX_SCALE = 180;
+const TICK_STEPS = [1, 2, 5, 10, 30];
+const TICK_WIDTH = 48;
 
-export const timeToOffset = (time: number) => time * PX_PER_SECOND;
+export const clampScale = (scale: number) => Math.round(Math.min(Math.max(scale, MIN_SCALE), MAX_SCALE));
 
-export function offsetToTime(offset: number, total: number) {
-  return Math.min(Math.max(offset / PX_PER_SECOND, 0), total);
+// 눈금 글자가 겹치지 않는 가장 좁은 간격(초)
+export const tickStep = (scale: number) => TICK_STEPS.find((step) => step * scale >= TICK_WIDTH) ?? 60;
+
+export const timeToOffset = (time: number, scale: number) => time * scale;
+
+export function offsetToTime(offset: number, total: number, scale: number) {
+  return Math.min(Math.max(offset / scale, 0), total);
 }
 
 export function formatTime(time: number) {

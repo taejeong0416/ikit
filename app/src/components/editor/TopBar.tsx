@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { ChevronDown, ChevronLeft } from 'lucide-react-native';
+import { ChevronDown, ChevronLeft, Pencil } from 'lucide-react-native';
 
 import { colors, disabledOpacity, fonts, fontSize, hitArea, radius, size, space } from '../../theme';
 
@@ -13,22 +13,25 @@ type Props = {
   canExport: boolean;
   onBack: () => void;
   onDeal: () => void;
+  onRename: () => void;
   onExport: () => void;
 };
 
-export default function TopBar({ name, deal, canExport, onBack, onDeal, onExport }: Props) {
+export default function TopBar({ name, deal, canExport, onBack, onDeal, onRename, onExport }: Props) {
   return (
     <View style={styles.bar}>
       <Pressable
         style={styles.title}
-        onPress={onDeal}
-        disabled={deal === null}
-        accessibilityRole={deal === null ? undefined : 'button'}
-        accessibilityLabel={deal === null ? name : `${name}, ${deal}, 협찬 가이드 보기`}
+        onPress={deal === null ? onRename : onDeal}
+        accessibilityRole="button"
+        accessibilityLabel={deal === null ? `${name}, 이름 바꾸기` : `${name}, ${deal}, 협찬 가이드 보기`}
       >
-        <Text style={styles.name} numberOfLines={1}>
-          {name}
-        </Text>
+        <View style={styles.line}>
+          <Text style={styles.name} numberOfLines={1}>
+            {name}
+          </Text>
+          {deal === null && <Pencil size={14} color={colors.sub} />}
+        </View>
         {deal !== null && (
           <View style={styles.deal}>
             <Text style={styles.dealText} numberOfLines={1}>
@@ -72,7 +75,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  name: { color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.large },
+  line: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  name: { flexShrink: 1, color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.large },
   deal: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   dealText: { color: colors.sub, fontFamily: fonts.regular, fontSize: fontSize.small },
   exportHit: { ...hitArea, paddingHorizontal: space.sm },

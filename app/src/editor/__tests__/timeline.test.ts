@@ -1,11 +1,30 @@
-import { exportPercent, formatDay, formatTime, formatWhen, offsetToTime, PX_PER_SECOND, timeToOffset } from '../timeline';
+import {
+  clampScale,
+  exportPercent,
+  formatDay,
+  formatTime,
+  formatWhen,
+  offsetToTime,
+  tickStep,
+  timeToOffset,
+} from '../timeline';
 
 test('타임라인 배율', () => {
-  expect(PX_PER_SECOND).toBe(60);
-  expect(timeToOffset(2.5)).toBe(150);
-  expect(offsetToTime(150, 15)).toBe(2.5);
-  expect(offsetToTime(-20, 15)).toBe(0);
-  expect(offsetToTime(2000, 15)).toBe(15);
+  expect(timeToOffset(2.5, 60)).toBe(150);
+  expect(offsetToTime(150, 15, 60)).toBe(2.5);
+  expect(offsetToTime(timeToOffset(2.5, 24), 15, 24)).toBe(2.5);
+  expect(offsetToTime(-20, 15, 60)).toBe(0);
+  expect(offsetToTime(2000, 15, 60)).toBe(15);
+});
+
+test('배율은 정한 범위를 벗어나지 않는다', () => {
+  expect(clampScale(1)).toBe(8);
+  expect(clampScale(61.4)).toBe(61);
+  expect(clampScale(900)).toBe(180);
+});
+
+test.each([8, 12, 24, 47, 60, 180])('배율 %p에서 눈금 글자가 겹치지 않는다', (scale) => {
+  expect(tickStep(scale) * scale).toBeGreaterThanOrEqual(48);
 });
 
 test.each([
