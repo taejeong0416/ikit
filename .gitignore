@@ -6,3 +6,5 @@ output/
 /.gate/gate.py
 /.gate/GATE.md
 /.gate/state.json
+/.gate/state-archive.jsonl
+/.gate/scorecard.json
