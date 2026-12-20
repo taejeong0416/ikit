@@ -31,7 +31,8 @@
         "expo-build-properties",
         {
           "android": {
-            "minSdkVersion": 28
+            "minSdkVersion": 28,
+            "extraProguardRules": "-keep class com.rnwhisper.** { *; }"
           }
         }
       ],

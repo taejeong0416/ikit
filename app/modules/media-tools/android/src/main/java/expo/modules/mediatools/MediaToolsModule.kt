@@ -4,9 +4,17 @@ import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import expo.modules.kotlin.records.Field
+import expo.modules.kotlin.records.Record
 import java.io.File
 
 private const val MAX_LONG_SIDE = 1920
+
+class SpeechSpan : Record {
+  @Field val path: String = ""
+  @Field val from: Double = 0.0
+  @Field val to: Double = 0.0
+}
 
 class MediaToolsModule : Module() {
   override fun definition() = ModuleDefinition {
@@ -31,6 +39,17 @@ class MediaToolsModule : Module() {
     AsyncFunction("readWave") { path: String, perSecond: Int ->
       val wave = readWave(path, perSecond)
       mapOf("duration" to wave.duration, "peaks" to wave.peaks)
+    }
+
+    // 구간의 소리 크기(dB). 소리 트랙이 없으면 빈 목록이다
+    AsyncFunction("readLevels") { path: String, from: Double, to: Double, perSecond: Int ->
+      levelsOf(readSpeech(path, from, to), perSecond)
+    }
+
+    // 여러 구간을 받아쓰기용 WAV 하나로 만들고 구간마다 들어간 자리와 소리 크기를 돌려준다
+    AsyncFunction("writeSpeech") { spans: List<SpeechSpan>, gap: Double, quiet: Double, perSecond: Int, output: String ->
+      writeSpeech(spans.map { Triple(it.path, it.from, it.to) }, gap, quiet, perSecond, File(output))
+        .map { piece -> piece?.let { mapOf("at" to it.at, "length" to it.length, "levels" to it.levels) } }
     }
   }
 
