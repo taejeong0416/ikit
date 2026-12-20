@@ -42,8 +42,6 @@ export default function TabBar({ tab, onChange }: { tab: Tab; onChange: (tab: Ta
 const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
-    borderTopWidth: 1,
-    borderTopColor: colors.hairline,
     backgroundColor: colors.bg,
   },
   item: { flex: 1, height: size.tabBar, alignItems: 'center', justifyContent: 'center', gap: space.xs },

@@ -1,23 +1,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, BackHandler, Linking, StyleSheet, View } from 'react-native';
 import { requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
+import { Blend, Captions, Ellipsis, Music, Redo2, Sticker, Undo2 } from 'lucide-react-native';
+import { useSharedValue } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { FrameDrawer, VideoComposition } from '@azzapp/react-native-skia-video';
 
+import Button from '../components/Button';
 import AutoCaptionSheet from '../components/editor/AutoCaptionSheet';
+import CaptionList, { CaptionLooks } from '../components/editor/CaptionList';
+import CutStrip from '../components/editor/CutStrip';
 import ExportSheet from '../components/editor/ExportSheet';
-import GuideSheet from '../components/editor/GuideSheet';
+import GuideList, { GuideBar, GuideHead, GuideNotes } from '../components/editor/GuideList';
+import MoreSheet from '../components/editor/MoreSheet';
 import Preview, { type ReelPlayerController } from '../components/editor/Preview';
 import Timeline, { type TimelineHandle } from '../components/editor/Timeline';
 import PlaybackBar from '../components/editor/PlaybackBar';
 import Panel, { type Edit, type PanelKey } from '../components/editor/Panel';
+import Rail from '../components/editor/Rail';
 import RecordPanel from '../components/editor/RecordPanel';
 import SilencePanel from '../components/editor/SilencePanel';
 import SoundSheet from '../components/editor/SoundSheet';
 import StickerSheet from '../components/editor/StickerSheet';
-import ToolBar, { type ToolKey } from '../components/editor/ToolBar';
+import ToolBar, { toolsOf, type ToolKey } from '../components/editor/ToolBar';
 import TextSheet from '../components/editor/TextSheet';
-import TopBar from '../components/editor/TopBar';
+import TopBar, { ToolTopBar } from '../components/editor/TopBar';
+import TrimBar from '../components/editor/TrimBar';
 import ImportOverlay from '../components/ImportOverlay';
 import { useToast } from '../components/Toast';
 import { dealOf } from '../data/example';
@@ -29,6 +37,7 @@ import { applyEdit, createHistory, redo, undo, type History } from '../editor/hi
 import type { Effect } from '../editor/effects';
 import { freezeFrame, pickPhoto } from '../editor/importMedia';
 import { importEffect, importRecording, pickMusic } from '../editor/importSound';
+import { closeMode, modeOf, type Mode, type Origin, type Tray } from '../editor/mode';
 import {
   addOverlay,
   anchorRange,
@@ -36,6 +45,7 @@ import {
   duplicateOverlay,
   editContent,
   moveAnchor,
+  OVERLAY_NAME,
   raiseOverlay,
   spotAt,
   TEXT_DEFAULTS,
@@ -65,6 +75,7 @@ import {
   FRAME_SECONDS,
   mergeClip,
   moveClip,
+  placeClip,
   RATIO_SIZE,
   replaceClip,
   sceneAt,
@@ -90,18 +101,21 @@ import {
   deleteSound,
   duplicateSound,
   moveSound,
+  SOUND_NAME,
   soundRange,
   splitSound,
   trimSound,
   type SoundKind,
   type Source,
 } from '../editor/sounds';
+import { cutPauses, savedOf, stepsOf, toggleStep, type Step } from '../editor/steps';
 import { reelFile, saveReel } from '../editor/store';
 import { useCaptionFont } from '../editor/useCaptionFont';
+import { useQuiet } from '../editor/useQuiet';
 import { useReelExport } from '../editor/useReelExport';
 import { useReelImages } from '../editor/useReelImages';
 import { useVideoImport } from '../editor/useVideoImport';
-import { colors } from '../theme';
+import { colors, size, space } from '../theme';
 import { buildComposition, toFilePath } from '../video/composition';
 
 // 플레이어가 1ms 아래를 버려도 블록의 시작 경계를 넘도록 더하는 시간
@@ -121,6 +135,11 @@ type Draft = { kind: 'trim' | 'move' | 'value'; base: Project; next: Project };
 // id가 없으면 새로 쓰는 글이다
 type Writing = { kind: 'caption' | 'text'; id: string | null; text: string };
 type Target = NonNullable<Selection>;
+
+const isIn = (project: Project, { type, id }: Target) => {
+  const items = { clip: project.clips, caption: project.captions, overlay: project.overlays, sound: project.sounds };
+  return items[type].some((item) => item.id === id);
+};
 
 type Props = {
   initial: Project;
@@ -144,13 +163,22 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   const [recordOpen, setRecordOpen] = useState(false);
   const [readingSound, setReadingSound] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
-  const [guideOpen, setGuideOpen] = useState(false);
+  // 첫 화면이나 가이드에서 연 도구 화면과, 닫으면 돌아갈 곳
+  const [tray, setTray] = useState<Tray>('home');
+  const [origin, setOrigin] = useState<Origin>('home');
+  const [moreOpen, setMoreOpen] = useState(false);
+  // 자막 목록 대신 눈금 타임라인을 보인다
+  const [timing, setTiming] = useState(false);
+  // 미리보기에서 옮기는 동안에는 화면을 바꾸지 않는다
+  const [heldMode, setHeldMode] = useState<Mode | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [readyFor, setReadyFor] = useState<VideoComposition | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [playerFailed, setPlayerFailed] = useState(false);
 
   const timeRef = useRef(0);
+  // 재생 막대와 필름의 바늘이 화면을 다시 그리지 않고 따라가는 시각
+  const clock = useSharedValue(0);
   const playingRef = useRef(false);
   const lastSeek = useRef(0);
   const readyForRef = useRef<VideoComposition | null>(null);
@@ -175,6 +203,9 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   const shown = draft?.next ?? project;
   const drawn = trimmingClip ? project : shown;
   const { images, ready: imagesReady } = useReelImages(project);
+  const mode = heldMode ?? modeOf(tray, selection);
+  const pauses = useQuiet(project);
+  const steps = stepsOf(project, deal?.reelGuide, pauses);
 
   // 클립이 그대로면 composition 객체도 그대로 두어 자막만 고칠 때 플레이어를 다시 만들지 않는다
   const key = compositionKey(project);
@@ -206,11 +237,12 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   const moveTo = useCallback(
     (t: number) => {
       timeRef.current = t;
+      clock.set(t);
       setTime(t);
       timelineRef.current?.jumpTo(t);
       seekPlayer(t);
     },
-    [seekPlayer],
+    [seekPlayer, clock],
   );
 
   // 편집, 되돌리기, 내보내기, 화면 나가기는 모두 이 함수를 먼저 부른다
@@ -222,30 +254,35 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     }
     playingRef.current = false;
     setPlaying(false);
+    clock.set(timeRef.current);
     setTime(timeRef.current);
-  }, []);
+  }, [clock]);
 
   const finishPlayback = useCallback(() => {
     playerRef.current?.pause();
     playingRef.current = false;
     setPlaying(false);
     timeRef.current = live.current.total;
+    clock.set(live.current.total);
     setTime(live.current.total);
-  }, []);
+  }, [clock]);
 
   // 재생 중 타임라인과 시각 표시를 플레이어 시각에 맞춘다
   useEffect(() => {
     if (!playing) return;
     let frame = 0;
-    let shownSecond = Math.floor(timeRef.current);
+    // 초나 컷이 바뀔 때만 화면을 다시 그린다
+    const markOf = (t: number) => `${Math.floor(t)}:${clipIndexAt(projectRef.current, t)}`;
+    let mark = markOf(timeRef.current);
     const tick = () => {
       const player = playerRef.current;
       if (player && playingRef.current) {
         const t = clampTime(player.currentTime, live.current.total);
         timeRef.current = t;
+        clock.set(t);
         timelineRef.current?.scrollToTime(t);
-        if (Math.floor(t) !== shownSecond) {
-          shownSecond = Math.floor(t);
+        if (markOf(t) !== mark) {
+          mark = markOf(t);
           setTime(t);
         }
         if (t >= live.current.total && !player.isPlaying) {
@@ -257,7 +294,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [playing, finishPlayback]);
+  }, [playing, finishPlayback, clock]);
 
   const onPlayerReady = useCallback((current: VideoComposition) => {
     if (live.current.composition !== current) return;
@@ -279,6 +316,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     }
     if (timeRef.current >= total - 0.05) {
       timeRef.current = 0;
+      clock.set(0);
       setTime(0);
       player.seekTo(0);
     }
@@ -289,6 +327,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
 
   const onScrub = (t: number, final: boolean) => {
     timeRef.current = t;
+    clock.set(t);
     setTime(t);
     if (final || Math.abs(t - lastSeek.current) >= FRAME_SECONDS) {
       lastSeek.current = t;
@@ -302,6 +341,18 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     setSelection(next);
     setPanel(null);
     setSilenceOpen(false);
+    if (next?.type !== 'caption') setTiming(false);
+  };
+  const openTray = (next: Tray) => {
+    pausePreview();
+    choose(null);
+    setOrigin(tray === 'guide' ? 'guide' : 'home');
+    setTray(next);
+  };
+  const closeTool = () => {
+    pausePreview();
+    setTray(closeMode(tray, selection, origin));
+    choose(null);
   };
 
   const select = (next: Target, block: Range) => {
@@ -423,6 +474,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     const target = selection && selection.type !== 'clip' && placeOf(selection) ? selection : (touched ?? selection);
     const grip = target && placeOf(target);
     if (!target || !grip) return null;
+    setHeldMode(mode);
     if (target.id !== selection?.id) choose(target);
     held.current = target;
     beginDraft('move');
@@ -441,14 +493,17 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   };
   const drop = () => {
     held.current = null;
+    setHeldMode(null);
     const done = endDraft();
     if (done) commit(done.next);
   };
   const tap = (point: Point) => {
+    if (playingRef.current) return pausePreview();
     const target = targetAt(point);
-    if (!target) return choose(null);
-    pausePreview();
-    choose(target);
+    if (target) return choose(target);
+    // 빈 곳을 누르면 고른 요소를 놓고, 놓을 것이 없으면 재생한다
+    if (selection?.type === 'overlay') choose(null);
+    else togglePlay();
   };
 
   const add = (content: Content) => {
@@ -569,6 +624,41 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     toast(`쉬는 곳 ${savedBy(clip, kept).count}군데를 지웠어요`);
   };
 
+  const cutAllSilence = () => {
+    if (!pauses) return;
+    pausePreview();
+    const next = cutPauses(project, pauses);
+    commit(next);
+    moveTo(0);
+    toast(`쉬는 곳 ${savedOf(pauses).count}군데를 지웠어요`);
+  };
+  const toggleGuide = (step: Step) => commit(toggleStep(project, step.key));
+  const openStep = ({ mode: to }: Step) => {
+    if (to !== 'cut') return openTray(to as Tray);
+    // 쉬는 곳은 자막이 있는 컷에서 찾는다
+    if (!pauses && project.captions.length === 0) return openTray('captions');
+    pausePreview();
+    if (!pauses) return openSilence();
+    const { clip } = pauses.find(({ clip: one, kept }) => savedBy(one, kept).count > 0) ?? pauses[0];
+    moveTo(startOf(project, clip.id));
+    choose({ type: 'clip', id: clip.id });
+    setSilenceOpen(true);
+  };
+
+  // 자막의 모양은 고른 줄, 재생선이 놓인 줄, 첫 줄 순서로 정한다
+  const ranges = captionRanges(project);
+  const lookedId = (selection?.type === 'caption' ? selection.id : captionAt(project, time)?.id) ?? ranges[0]?.id;
+  const openLook = (key: PanelKey) => {
+    const range = ranges.find((one) => one.id === lookedId);
+    if (!range) return;
+    select({ type: 'caption', id: range.id }, range);
+    setPanel(key);
+  };
+  const closePanel = () => {
+    if (tray === 'screen') choose(null);
+    else setPanel(null);
+  };
+
   const openPanel = (key: PanelKey) => {
     pausePreview();
     const index = clipIndexAt(project, timeRef.current);
@@ -591,6 +681,13 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     commit(added.project);
     choose(null);
     moveTo(startOf(added.project, added.firstId));
+  };
+
+  // 끝에 있는 버튼이라 마지막 컷 뒤에 넣는다
+  const addAtEnd = () => {
+    pausePreview();
+    moveTo(total);
+    addScenes();
   };
 
   // 재생선이 자막 위에 있으면 그 자막을 고친다
@@ -633,10 +730,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   };
 
   const onTool = (tool: ToolKey) => {
-    if (tool === 'addMedia') return void addScenes();
-    if (tool === 'addCaption') return writeCaption();
     pausePreview();
-    if (tool === 'autoCaption') return setAutoOpen(true);
     if (tool === 'silence') return openSilence();
     if (tool === 'addText') return setWriting({ kind: 'text', id: null, text: '' });
     if (tool === 'addSticker') return setStickerOpen(true);
@@ -666,8 +760,9 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
       return;
     }
     if (tool === 'split') {
-      commit(splitClip(project, timeRef.current));
-      choose(null);
+      const next = splitClip(project, timeRef.current);
+      commit(next);
+      choose({ type: 'clip', id: next.clips[clipIndexAt(next, timeRef.current)].id });
       return;
     }
     if (tool === 'cutStart' || tool === 'cutEnd') {
@@ -744,8 +839,13 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     pausePreview();
     const next = change(history);
     setHistory(next);
-    choose(null);
-    moveTo(clampTime(timeRef.current, totalDuration(next.present)));
+    const t = clampTime(timeRef.current, totalDuration(next.present));
+    if (selection && !isIn(next.present, selection)) {
+      // 컷을 다듬고 있었으면 재생선이 놓인 컷을 이어서 다듬는다
+      const { id } = next.present.clips[clipIndexAt(next.present, t)];
+      choose(selection.type === 'clip' ? { type: 'clip', id } : null);
+    }
+    moveTo(t);
   };
 
   const startExport = () => {
@@ -769,8 +869,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   };
   const closeOnBack = () => {
     if (importing || readingSound) return;
-    if (guideOpen) setGuideOpen(false);
-    else if (exportOpen) {
+    if (exportOpen) {
       if (!exportBusy) setExportOpen(false);
     } else if (renaming) setRenaming(false);
     else if (writing) setWriting(null);
@@ -783,8 +882,10 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
       if (playing) pausePreview();
       else closeRecord();
     }
-    else if (panel) setPanel(null);
-    else if (selection) choose(null);
+    else if (panel) closePanel();
+    else if (moreOpen) setMoreOpen(false);
+    else if (timing) setTiming(false);
+    else if (mode !== 'home') closeTool();
     else leave();
   };
   useEffect(() => {
@@ -818,104 +919,239 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
       ? { x: moving.type === 'overlay' && frame.x === canvas.width / 2, y: frame.y === canvas.height / 2 }
       : null;
 
-  // 고른 클립이 없으면 재생선이 놓인 클립
-  const soundClip =
-    project.clips.find((c) => selection?.type === 'clip' && c.id === selection.id) ??
-    project.clips[clipIndexAt(project, time)];
-  const soundMedia = project.media.find((m) => m.id === soundClip.mediaId)!;
+  // 고른 컷이 없으면 재생선이 놓인 컷
+  const cutClipOf = (from: Project) =>
+    from.clips.find((c) => selection?.type === 'clip' && c.id === selection.id) ??
+    from.clips[clipIndexAt(from, Math.min(time, total))];
+  const current = cutClipOf(project);
+  const currentMedia = project.media.find((m) => m.id === current.mediaId)!;
+  const currentIndex = project.clips.indexOf(current);
+  // 앞을 자르는 동안에는 바늘을 숨겨서 시작 시각은 자르기 전 값이면 된다
+  const currentStart = startOf(project, current.id);
+
+  const canUndo = history.past.length > 0;
+  const canRedo = history.future.length > 0;
+  const tools = toolsOf({
+    project,
+    selection,
+    can: {
+      splitSound: selection?.type === 'sound' && canSplitSound(project, selection.id, time),
+      cutStart: canCut(project, time, 'start'),
+      cutEnd: canCut(project, time, 'end'),
+      silence: currentMedia.kind === 'video',
+    },
+    onTool,
+    onPanel: openPanel,
+  });
+  const cutTools = tools.cut(current.id);
+  const homeTools = [
+    { label: '자막', icon: Captions, onPress: () => openTray('captions') },
+    { label: '소리', icon: Music, onPress: () => openTray('sound') },
+    { label: '꾸미기', icon: Sticker, onPress: () => openTray('deco') },
+    { label: '화면', icon: Blend, onPress: () => openTray('screen') },
+    { label: '되돌리기', icon: Undo2, disabled: !canUndo, onPress: () => step(undo) },
+    ...(canRedo ? [{ label: '다시 실행', icon: Redo2, onPress: () => step(redo) }] : []),
+  ];
+
+  const overlay = selection?.type === 'overlay' ? project.overlays.find((o) => o.id === selection.id) : undefined;
+  const sound = selection?.type === 'sound' ? project.sounds.find((item) => item.id === selection.id) : undefined;
+  const heading: Record<Exclude<Mode, 'home'>, { title: string; sub?: string }> = {
+    guide: { title: '편집 가이드', sub: `${steps.length}개 중 ${steps.filter((one) => one.done).length}개 끝냄` },
+    cut: { title: `${currentIndex + 1}번째 컷`, sub: `모두 ${project.clips.length}개` },
+    captions: { title: '자막', sub: ranges.length > 0 ? `${ranges.length}줄` : undefined },
+    sound: { title: sound ? SOUND_NAME[sound.kind] : '소리' },
+    deco: { title: overlay ? OVERLAY_NAME[overlay.content.kind] : '꾸미기' },
+    screen: { title: '화면' },
+  };
+  // 자막과 가이드는 작은 미리보기 아래에 목록을 편다
+  const small = mode === 'captions' || mode === 'guide';
+  const saved = pauses ? savedOf(pauses).count : 0;
+
+  const timeline = (
+    <Timeline
+      ref={timelineRef}
+      project={shown}
+      time={time}
+      playing={playing}
+      selection={selection}
+      leadSeconds={leadSeconds}
+      thumbUri={thumbUri}
+      onSelect={select}
+      onClear={() => choose(null)}
+      onScrubStart={pausePreview}
+      onScrub={onScrub}
+      onTrimStart={() => beginDraft('trim')}
+      onTrim={trimBy}
+      onSlide={slideBy}
+      onTrimEnd={endTrim}
+      onTransition={openTransition}
+      onAddVideo={addAtEnd}
+    />
+  );
 
   return (
     <SafeAreaView style={styles.safe} edges={['bottom', 'left', 'right']}>
-      <TopBar
-        name={project.name}
-        deal={deal && deal.due}
-        canExport={fontMgr !== null && imagesReady && !failed}
-        onBack={leave}
-        onDeal={() => {
-          pausePreview();
-          setGuideOpen(true);
-        }}
-        onRename={() => {
-          pausePreview();
-          setRenaming(true);
-        }}
-        onExport={startExport}
-      />
-      <Preview
-        playerKey={String(attempt)}
-        composition={failed ? null : composition}
-        drawFrame={drawFrame}
-        canvas={canvas}
-        scene={thumbUri(sceneAt(shown, sceneTime))}
-        coverScene={trimmingClip && draft.next !== draft.base}
-        failed={failed}
-        playerRef={playerRef}
-        redrawRef={redrawRef}
-        onRetry={() => {
-          setPlayerFailed(false);
-          setAttempt((n) => n + 1);
-        }}
-        selected={frame}
-        centered={centered}
-        onTap={tap}
-        onGrab={grab}
-        onMove={move}
-        onDrop={drop}
-        onReady={onPlayerReady}
-        onError={onPlayerError}
-        onComplete={finishPlayback}
-      />
+      {mode === 'home' ? (
+        <TopBar
+          name={project.name}
+          due={deal ? deal.due : null}
+          canExport={fontMgr !== null && imagesReady && !failed}
+          onBack={leave}
+          onRename={() => {
+            pausePreview();
+            setRenaming(true);
+          }}
+          onExport={startExport}
+        />
+      ) : (
+        <ToolTopBar
+          {...heading[mode]}
+          canUndo={canUndo}
+          canRedo={canRedo}
+          onUndo={() => step(undo)}
+          onRedo={() => step(redo)}
+          onClose={closeTool}
+          onDone={mode === 'cut' || mode === 'guide' ? undefined : closeTool}
+        />
+      )}
+      {mode !== 'home' && mode !== 'guide' && <GuideNotes steps={steps} mode={mode} onToggle={toggleGuide} />}
+      <View style={[styles.stage, small && styles.stageSmall]}>
+        <View style={small ? styles.previewSmall : styles.fill}>
+          <Preview
+            playerKey={String(attempt)}
+            composition={failed ? null : composition}
+            drawFrame={drawFrame}
+            canvas={canvas}
+            scene={thumbUri(sceneAt(shown, sceneTime))}
+            coverScene={!ready || (trimmingClip && draft.next !== draft.base)}
+            failed={failed}
+            playerRef={playerRef}
+            redrawRef={redrawRef}
+            onRetry={() => {
+              setPlayerFailed(false);
+              setAttempt((n) => n + 1);
+            }}
+            selected={frame}
+            centered={centered}
+            onTap={tap}
+            onGrab={grab}
+            onMove={move}
+            onDrop={drop}
+            onReady={onPlayerReady}
+            onError={onPlayerError}
+            onComplete={finishPlayback}
+          />
+        </View>
+        {mode === 'home' && <Rail tools={homeTools} />}
+        {mode === 'cut' && (
+          <Rail
+            tools={[
+              ...cutTools.main,
+              {
+                label: '더 보기',
+                icon: Ellipsis,
+                onPress: () => {
+                  pausePreview();
+                  setMoreOpen(true);
+                },
+              },
+            ]}
+          />
+        )}
+        {mode === 'captions' && (
+          <CaptionLooks caption={project.captions.find((c) => c.id === lookedId)} onOpen={openLook} />
+        )}
+        {mode === 'guide' && <GuideHead steps={steps} brand={deal?.brand} due={deal?.due} />}
+      </View>
       <PlaybackBar
+        clock={clock}
         time={time}
         total={totalDuration(shown)}
+        clips={clipRanges(shown)}
         playing={playing}
         canPlay={ready && !failed}
-        canUndo={history.past.length > 0}
-        canRedo={history.future.length > 0}
         onToggle={togglePlay}
-        onUndo={() => step(undo)}
-        onRedo={() => step(redo)}
-      />
-      <Timeline
-        ref={timelineRef}
-        project={shown}
-        time={time}
-        playing={playing}
-        selection={selection}
-        leadSeconds={leadSeconds}
-        thumbUri={thumbUri}
-        onSelect={select}
-        onClear={() => choose(null)}
         onScrubStart={pausePreview}
         onScrub={onScrub}
-        onTrimStart={() => beginDraft('trim')}
-        onTrim={trimBy}
-        onSlide={slideBy}
-        onTrimEnd={endTrim}
-        onTransition={openTransition}
-        onAddVideo={() => {
-          // 끝에 있는 버튼이라 마지막 클립 뒤에 넣는다
-          pausePreview();
-          moveTo(total);
-          addScenes();
-        }}
-        onAddCaption={writeCaption}
       />
-      <ToolBar
-        project={project}
-        selection={selection}
-        can={{
-          split: canSplit(project, time),
-          splitSound: selection?.type === 'sound' && canSplitSound(project, selection.id, time),
-          cutStart: canCut(project, time, 'start'),
-          cutEnd: canCut(project, time, 'end'),
-          silence: soundMedia.kind === 'video',
-        }}
-        onCaption={captionAt(project, time) !== undefined}
-        onTool={onTool}
-        onPanel={openPanel}
-        onDone={() => choose(null)}
-      />
+
+      {(mode === 'home' || mode === 'screen') && (
+        <CutStrip
+          project={project}
+          currentId={project.clips[clipIndexAt(project, time)].id}
+          thumbUri={thumbUri}
+          onOpen={(id) => select({ type: 'clip', id }, clipRanges(project).find((one) => one.id === id)!)}
+          onPlace={(id, index) => {
+            const next = placeClip(project, id, index);
+            commit(next);
+            moveTo(startOf(next, id));
+          }}
+          onAdd={addAtEnd}
+        />
+      )}
+      {mode === 'home' && <GuideBar steps={steps} onOpen={() => openTray('guide')} />}
+      {mode === 'guide' && (
+        <GuideList
+          steps={steps}
+          instant={saved > 0 ? { key: 'silence', label: '지우기' } : null}
+          onInstant={cutAllSilence}
+          onOpen={openStep}
+          onToggle={toggleGuide}
+        />
+      )}
+      {mode === 'cut' && (
+        <TrimBar
+          key={current.id}
+          clip={cutClipOf(shown)}
+          media={currentMedia}
+          start={currentStart}
+          clock={clock}
+          canSplit={canSplit(project, time)}
+          canDelete={project.clips.length > 1}
+          thumbUri={thumbUri}
+          onTrimStart={() => beginDraft('trim')}
+          onTrim={trimBy}
+          onTrimEnd={endTrim}
+          onScrubStart={pausePreview}
+          onScrub={onScrub}
+          onSplit={() => onTool('split')}
+          onDelete={() => onTool('delete')}
+          onDone={closeTool}
+        />
+      )}
+      {mode === 'captions' &&
+        (timing ? (
+          <View style={styles.fill}>
+            {timeline}
+            <View style={styles.action}>
+              <Button label="자막 목록으로" kind="secondary" onPress={() => setTiming(false)} />
+            </View>
+          </View>
+        ) : (
+          <CaptionList
+            project={project}
+            selectedId={selection?.type === 'caption' ? selection.id : undefined}
+            onSelect={(range) => select({ type: 'caption', id: range.id }, range)}
+            onEdit={() => onTool('text')}
+            onTiming={() => {
+              pausePreview();
+              setTiming(true);
+            }}
+            onDelete={() => onTool('delete')}
+            onAuto={() => {
+              pausePreview();
+              setAutoOpen(true);
+            }}
+            onAdd={writeCaption}
+          />
+        ))}
+      {(mode === 'sound' || mode === 'deco') && timeline}
+      {mode === 'sound' && <ToolBar id={selection?.id ?? mode} tools={tools.sound} />}
+      {mode === 'deco' && <ToolBar id={selection?.id ?? mode} tools={tools.deco} />}
+      {mode === 'screen' && <ToolBar id={mode} tools={tools.screen} />}
+      {moreOpen && mode === 'cut' && (
+        <MoreSheet title={`${currentIndex + 1}번째 컷 도구`} tools={cutTools.more} onClose={() => setMoreOpen(false)} />
+      )}
       {panel && (
         <View style={styles.panel}>
           <Panel
@@ -924,13 +1160,8 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
             project={shown}
             selection={selection}
             scene={thumbUri(sceneAt(project, sceneTime))}
-            thumbUri={thumbUri}
             edit={edit}
-            onSelectClip={(id) => {
-              setSelection({ type: 'clip', id });
-              moveTo(startOf(project, id));
-            }}
-            onClose={() => setPanel(null)}
+            onClose={closePanel}
           />
         </View>
       )}
@@ -938,9 +1169,9 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
       {silenceOpen && (
         <View style={styles.panel}>
           <SilencePanel
-            clip={soundClip}
-            path={toFilePath(reelFile(project.id, soundMedia.file).uri)}
-            onCut={(kept) => cutSilence(soundClip, kept)}
+            clip={current}
+            path={toFilePath(reelFile(project.id, currentMedia.file).uri)}
+            onCut={(kept) => cutSilence(current, kept)}
             onClose={() => setSilenceOpen(false)}
           />
         </View>
@@ -1008,9 +1239,6 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
           onClose={() => setRenaming(false)}
         />
       )}
-      {guideOpen && deal?.reelGuide && (
-        <GuideSheet deal={deal} guide={deal.reelGuide} project={project} onClose={() => setGuideOpen(false)} />
-      )}
       {exportOpen && (
         <ExportSheet
           state={exporter.state}
@@ -1035,6 +1263,19 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
+  fill: { flex: 1 },
+  stage: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: space.sm,
+    paddingVertical: space.xs,
+    paddingLeft: space.lg,
+    paddingRight: space.sm,
+  },
+  // 옆에 자막의 모양 다섯 줄이 들어가는 높이
+  stageSmall: { flex: 0, height: 5 * size.hit + 2 * space.xs, gap: space.lg, paddingRight: space.lg },
+  previewSmall: { width: 136 },
+  action: { padding: space.lg },
   // 타임라인 위로 올라와 미리보기 크기를 바꾸지 않는다
   panel: { position: 'absolute', left: 0, right: 0, bottom: 0 },
 });

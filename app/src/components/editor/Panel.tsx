@@ -35,7 +35,6 @@ import {
   canSpeed,
   DEFAULT_FRAME,
   editCaption,
-  placeClip,
   SPEEDS,
   updateClip,
   type CaptionPosition,
@@ -51,7 +50,6 @@ import { TEXT_COLORS, TEXT_FONTS } from '../../editor/textFonts';
 import { TRANSITION_SECONDS, TRANSITIONS } from '../../editor/transition';
 import { colors, disabledOpacity, fonts, fontSize, hitArea, radius, size, space } from '../../theme';
 import FilterStrip from './FilterStrip';
-import ReorderStrip from './ReorderStrip';
 import Slider from './Slider';
 import ToolItem, { ICON_SIZE } from './ToolItem';
 
@@ -62,7 +60,6 @@ export type PanelKey =
   | 'adjust'
   | 'motion'
   | 'transition'
-  | 'order'
   | 'ratio'
   | 'font'
   | 'color'
@@ -81,7 +78,6 @@ const TITLE: Record<PanelKey, string> = {
   adjust: '보정',
   motion: '움직임',
   transition: '다음 클립으로 전환',
-  order: '순서',
   ratio: '비율',
   font: '글꼴',
   color: '색',
@@ -110,13 +106,11 @@ type Props = {
   project: Project;
   selection: Selection;
   scene: string;
-  thumbUri: (name: string) => string;
   edit: Edit;
-  onSelectClip: (id: string) => void;
   onClose: () => void;
 };
 
-const CAPTION_STYLES: { value: CaptionStyle; label: string }[] = [
+export const CAPTION_STYLES: { value: CaptionStyle; label: string }[] = [
   { value: 'box', label: '상자' },
   { value: 'outline', label: '외곽선' },
   { value: 'invert', label: '색 바탕' },
@@ -128,12 +122,12 @@ const TEXT_STYLES: { value: TextStyle; label: string }[] = [
   { value: 'invert', label: '색 바탕' },
   { value: 'plain', label: '글자만' },
 ];
-const POSITIONS: { value: CaptionPosition; label: string; icon: LucideIcon }[] = [
+export const POSITIONS: { value: CaptionPosition; label: string; icon: LucideIcon }[] = [
   { value: 'top', label: '위', icon: AlignVerticalJustifyStart },
   { value: 'middle', label: '가운데', icon: AlignVerticalJustifyCenter },
   { value: 'bottom', label: '아래', icon: AlignVerticalJustifyEnd },
 ];
-const SIZES: { value: CaptionSize; label: string; icon: number }[] = [
+export const SIZES: { value: CaptionSize; label: string; icon: number }[] = [
   { value: 'small', label: '작게', icon: 16 },
   { value: 'medium', label: '보통', icon: 20 },
   { value: 'large', label: '크게', icon: 26 },
@@ -226,7 +220,7 @@ function Colors({ value, onPick }: { value: string; onPick: (color: string) => v
 }
 
 export default function Panel(props: Props) {
-  const { panel, project, selection, scene, thumbUri, edit, onSelectClip, onClose } = props;
+  const { panel, project, selection, scene, edit, onClose } = props;
   const insets = useSafeAreaInsets();
   const [adjustKey, setAdjustKey] = useState<AdjustKey>('brightness');
   const [placeKey, setPlaceKey] = useState<PlaceKey>('scale');
@@ -274,17 +268,6 @@ export default function Panel(props: Props) {
   };
 
   const body = () => {
-    if (panel === 'order') {
-      return (
-        <ReorderStrip
-          project={project}
-          selectedId={clip?.id}
-          thumbUri={thumbUri}
-          onSelect={onSelectClip}
-          onPlace={(clipId, index) => edit.apply((p) => placeClip(p, clipId, index))}
-        />
-      );
-    }
     if (panel === 'ratio') {
       return (
         <Row>
@@ -596,9 +579,9 @@ export default function Panel(props: Props) {
 
 const styles = StyleSheet.create({
   root: {
-    borderTopLeftRadius: radius.md,
-    borderTopRightRadius: radius.md,
-    backgroundColor: colors.raised,
+    borderTopLeftRadius: radius.lg,
+    borderTopRightRadius: radius.lg,
+    backgroundColor: colors.surface,
   },
   // 아래에 깔린 도구 줄을 모두 덮는다
   body: { minHeight: size.toolRow, justifyContent: 'center', paddingBottom: space.sm },
@@ -616,7 +599,7 @@ const styles = StyleSheet.create({
   headerText: { color: colors.text, fontFamily: fonts.regular, fontSize: fontSize.body },
   row: { minWidth: '100%', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md },
   chipTouch: { height: size.hit, justifyContent: 'center', paddingHorizontal: space.xs },
-  chip: { height: 36, justifyContent: 'center', paddingHorizontal: space.md, borderRadius: radius.sm, backgroundColor: colors.line },
+  chip: { height: 36, justifyContent: 'center', paddingHorizontal: space.md, borderRadius: radius.full, backgroundColor: colors.high },
   chipSelected: { backgroundColor: colors.text },
   chipText: { color: colors.text, fontFamily: fonts.regular, fontSize: fontSize.body },
   chipTextSelected: { color: colors.bg, fontFamily: fonts.semibold },

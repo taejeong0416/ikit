@@ -1,37 +1,66 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Pause, Play, Redo2, Undo2 } from 'lucide-react-native';
+import { useEffect, useRef, useState } from 'react';
+import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pause, Play } from 'lucide-react-native';
+import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 
+import type { Range } from '../../editor/project';
 import { formatTime } from '../../editor/timeline';
 import { colors, disabledOpacity, fonts, fontSize, hitArea, size, space } from '../../theme';
 
 type Props = {
+  // 화면을 그릴 때마다 바뀌는 재생 시각
+  clock: SharedValue<number>;
   time: number;
   total: number;
+  clips: Range[];
   playing: boolean;
   canPlay: boolean;
-  canUndo: boolean;
-  canRedo: boolean;
   onToggle: () => void;
-  onUndo: () => void;
-  onRedo: () => void;
+  onScrubStart: () => void;
+  onScrub: (time: number, final: boolean) => void;
 };
 
-export default function PlaybackBar({
-  time,
-  total,
-  playing,
-  canPlay,
-  canUndo,
-  canRedo,
-  onToggle,
-  onUndo,
-  onRedo,
-}: Props) {
+const KNOB = 14;
+
+// 컷의 길이만큼 나뉜 재생 막대
+export default function PlaybackBar(props: Props) {
+  const { clock, time, total, clips, playing, canPlay, onToggle } = props;
+  const [width, setWidth] = useState(0);
+  const latest = useRef({ ...props, width });
+  useEffect(() => {
+    latest.current = { ...props, width };
+  });
+  const touched = useRef(0);
+  const scrub = (x: number, final: boolean) => {
+    const now = latest.current;
+    if (now.width > 0) now.onScrub(Math.min(now.total, Math.max(0, (x / now.width) * now.total)), final);
+  };
+  const pan = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: (e) => {
+        touched.current = e.nativeEvent.locationX;
+        latest.current.onScrubStart();
+        scrub(touched.current, false);
+      },
+      onPanResponderMove: (_, { dx }) => scrub(touched.current + dx, false),
+      onPanResponderRelease: (_, { dx }) => scrub(touched.current + dx, true),
+      onPanResponderTerminate: (_, { dx }) => scrub(touched.current + dx, true),
+    }),
+  ).current;
+
+  const played = useAnimatedStyle(() => ({ width: total > 0 ? (clock.value / total) * width : 0 }));
+  const knob = useAnimatedStyle(() => ({
+    transform: [{ translateX: (total > 0 ? (clock.value / total) * width : 0) - KNOB / 2 }],
+  }));
+  const pieces = (color: string) =>
+    clips.map(({ id, start, end }) => (
+      <View key={id} style={[styles.piece, { flex: end - start, backgroundColor: color }]} />
+    ));
+
   return (
     <View style={styles.bar}>
-      <View style={styles.side}>
-        <Text style={styles.time}>{`${formatTime(time)} / ${formatTime(total)}`}</Text>
-      </View>
       <Pressable
         style={[hitArea, !canPlay && styles.disabled]}
         onPress={onToggle}
@@ -40,30 +69,35 @@ export default function PlaybackBar({
         accessibilityLabel={playing ? '일시정지' : '재생'}
         accessibilityState={{ disabled: !canPlay }}
       >
-        {playing ? <Pause size={24} color={colors.text} fill={colors.text} /> : <Play size={24} color={colors.text} fill={colors.text} />}
+        {playing ? (
+          <Pause size={22} color={colors.text} fill={colors.text} />
+        ) : (
+          <Play size={22} color={colors.text} fill={colors.text} />
+        )}
       </Pressable>
-      <View style={[styles.side, styles.right]}>
-        <Pressable
-          style={[hitArea, !canUndo && styles.disabled]}
-          onPress={onUndo}
-          disabled={!canUndo}
-          accessibilityRole="button"
-          accessibilityLabel="실행 취소"
-          accessibilityState={{ disabled: !canUndo }}
-        >
-          <Undo2 size={24} color={colors.text} />
-        </Pressable>
-        <Pressable
-          style={[hitArea, !canRedo && styles.disabled]}
-          onPress={onRedo}
-          disabled={!canRedo}
-          accessibilityRole="button"
-          accessibilityLabel="다시 실행"
-          accessibilityState={{ disabled: !canRedo }}
-        >
-          <Redo2 size={24} color={colors.text} />
-        </Pressable>
+      <View
+        {...pan.panHandlers}
+        style={styles.track}
+        onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+        accessible
+        accessibilityRole="adjustable"
+        accessibilityLabel="재생 위치"
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+        onAccessibilityAction={(e) => {
+          const moved = time + (e.nativeEvent.actionName === 'increment' ? 1 : -1);
+          props.onScrubStart();
+          props.onScrub(Math.min(total, Math.max(0, moved)), true);
+        }}
+      >
+        <View style={styles.pieces} pointerEvents="none">
+          {pieces(colors.line)}
+        </View>
+        <Animated.View style={[styles.played, played]} pointerEvents="none">
+          <View style={[styles.pieces, { width }]}>{pieces(colors.text)}</View>
+        </Animated.View>
+        <Animated.View style={[styles.knob, knob]} pointerEvents="none" />
       </View>
+      <Text style={styles.time}>{`${formatTime(time)} / ${formatTime(total)}`}</Text>
     </View>
   );
 }
@@ -73,14 +107,28 @@ const styles = StyleSheet.create({
     height: size.playbar,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: space.lg,
+    gap: space.sm,
+    paddingLeft: space.xs,
+    paddingRight: space.lg,
   },
-  side: { flex: 1, flexDirection: 'row', alignItems: 'center' },
-  right: { justifyContent: 'flex-end' },
+  track: { flex: 1, height: size.hit, justifyContent: 'center' },
+  pieces: { flexDirection: 'row', gap: 2, height: 4 },
+  piece: { height: 4, borderRadius: 2 },
+  played: { position: 'absolute', left: 0, overflow: 'hidden' },
+  knob: {
+    position: 'absolute',
+    left: 0,
+    width: KNOB,
+    height: KNOB,
+    borderRadius: KNOB / 2,
+    backgroundColor: colors.text,
+  },
   time: {
+    minWidth: 76,
+    textAlign: 'right',
     color: colors.sub,
     fontFamily: fonts.regular,
-    fontSize: fontSize.body,
+    fontSize: fontSize.small,
     fontVariant: ['tabular-nums'],
   },
   disabled: { opacity: disabledOpacity },

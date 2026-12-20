@@ -2,6 +2,7 @@ export const colors = {
   bg: '#0A0A0A',
   surface: '#151515',
   raised: '#1E1E1E',
+  high: '#2A2A2A',
   line: '#3A3A3A',
   hairline: '#262626',
   text: '#F5F5F5',
@@ -25,9 +26,9 @@ export const fontSize = { small: 13, body: 15, large: 17, title: 20, hero: 24, d
 // 4의 배수
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, page: 20, xl: 24 } as const;
 
-export const radius = { sm: 8, md: 12, lg: 16 } as const;
+export const radius = { sm: 12, md: 20, lg: 24, full: 999 } as const;
 
-export const size = { hit: 48, topBar: 52, playbar: 48, toolRow: 68, cta: 52, tabBar: 56 } as const;
+export const size = { hit: 48, topBar: 60, playbar: 48, toolRow: 84, cta: 52, tabBar: 56 } as const;
 
 export const disabledOpacity = 0.4;
 

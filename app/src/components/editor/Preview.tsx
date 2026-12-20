@@ -82,7 +82,7 @@ type Props = {
   // 화면 비율을 정하는 캔버스 크기
   canvas: { width: number; height: number };
   scene: string;
-  // 자르는 동안 잘리는 자리의 장면을 위에 덮는다
+  // 자르는 동안과 플레이어를 준비하는 동안 지금 자리의 장면을 위에 덮는다
   coverScene: boolean;
   failed: boolean;
   playerRef: RefObject<ReelPlayerController | null>;
@@ -122,7 +122,7 @@ export default function Preview({
 }: Props) {
   const [area, setArea] = useState({ width: 0, height: 0 });
   const fitted = Math.min(
-    (area.width - 2 * space.lg) / canvas.width,
+    area.width / canvas.width,
     (area.height - 2 * space.xs) / canvas.height,
   );
   const width = Math.max(0, Math.floor(canvas.width * fitted));
@@ -138,7 +138,7 @@ export default function Preview({
       }}
     >
       {width > 0 && (
-        <View style={{ width, height, backgroundColor: colors.surface }}>
+        <View style={[styles.frame, { width, height }]}>
           <StageGestures
             width={width}
             height={height}
@@ -185,6 +185,7 @@ export default function Preview({
 
 const styles = StyleSheet.create({
   area: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  frame: { borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.surface },
   overlay: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',
@@ -202,7 +203,7 @@ const styles = StyleSheet.create({
   retry: {
     ...hitArea,
     paddingHorizontal: space.lg,
-    borderRadius: radius.md,
+    borderRadius: radius.full,
     borderWidth: 1,
     borderColor: colors.text,
   },

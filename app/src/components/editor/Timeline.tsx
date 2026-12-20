@@ -62,7 +62,6 @@ type Props = {
   onTrimEnd: () => void;
   onTransition: (clipId: string) => void;
   onAddVideo: () => void;
-  onAddCaption: () => void;
 };
 
 const RULER_HEIGHT = 20;
@@ -161,7 +160,7 @@ function TrimHandle(props: HandleProps) {
 export default function Timeline(props: Props) {
   const { ref, project, time, playing, selection, leadSeconds, thumbUri } = props;
   const { onSelect, onClear, onScrubStart, onScrub, onTrimStart, onTrim, onSlide, onTrimEnd } = props;
-  const { onTransition, onAddVideo, onAddCaption } = props;
+  const { onTransition, onAddVideo } = props;
   const [viewWidth, setViewWidth] = useState(0);
   const [scale, setScale] = useState(DEFAULT_SCALE);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -180,7 +179,7 @@ export default function Timeline(props: Props) {
   const soundRows = packRows(sounds).map((row) => overlayRows + row);
   const rowCount = Math.max(overlayRows, ...soundRows.map((row) => row + 1));
   // 자막이 없으면 얹은 요소와 소리가 그 줄부터 쓴다
-  const captionRows = captions.length > 0 || rowCount === 0 ? 1 : 0;
+  const captionRows = captions.length > 0 ? 1 : 0;
   const lead = Math.max(0, viewWidth / 2 + leadSeconds * scale);
 
   const scrollTo = useCallback(
@@ -434,12 +433,6 @@ export default function Timeline(props: Props) {
                     </Pressable>
                   );
                 })}
-                {captions.length === 0 && (
-                  <Pressable style={styles.hint} onPress={onAddCaption} accessibilityRole="button">
-                    <Plus size={16} color={colors.sub} />
-                    <Text style={styles.hintText}>자막을 넣어 보세요</Text>
-                  </Pressable>
-                )}
               </View>
             )}
 
@@ -626,15 +619,6 @@ const styles = StyleSheet.create({
     fontSize: fontSize.small,
   },
   blockText: { color: colors.text, fontFamily: fonts.regular, fontSize: fontSize.body },
-  hint: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.xs,
-    height: size.hit,
-    paddingHorizontal: space.sm,
-  },
-  hintText: { color: colors.sub, fontFamily: fonts.regular, fontSize: fontSize.body },
   selected: { borderColor: colors.text },
   handle: {
     position: 'absolute',

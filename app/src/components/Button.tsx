@@ -37,11 +37,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: space.lg,
-    borderRadius: radius.md,
+    borderRadius: radius.full,
   },
   small: { height: SMALL_HEIGHT, paddingHorizontal: space.md },
   primary: { backgroundColor: colors.accent },
-  secondary: { backgroundColor: colors.line },
+  secondary: { backgroundColor: colors.high },
   outline: { borderWidth: 1, borderColor: colors.line },
   text: {},
   // 강조색 카드 위나, 강조색을 이미 쓴 화면의 실행 버튼

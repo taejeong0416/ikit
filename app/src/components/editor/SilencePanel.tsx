@@ -92,7 +92,7 @@ export default function SilencePanel({ clip, path, onCut, onClose }: Props) {
 }
 
 const styles = StyleSheet.create({
-  root: { borderTopLeftRadius: radius.md, borderTopRightRadius: radius.md, backgroundColor: colors.raised },
+  root: { borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, backgroundColor: colors.surface },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -110,14 +110,14 @@ const styles = StyleSheet.create({
   kept: { position: 'absolute', top: 0, bottom: 0, backgroundColor: colors.sub },
   found: { color: colors.text, fontFamily: fonts.regular, fontSize: fontSize.body, lineHeight: 20 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  chip: { ...hitArea, paddingHorizontal: space.md, borderRadius: radius.sm, backgroundColor: colors.line },
+  chip: { ...hitArea, paddingHorizontal: space.md, borderRadius: radius.full, backgroundColor: colors.high },
   chipSelected: { backgroundColor: colors.text },
   chipText: { color: colors.text, fontFamily: fonts.regular, fontSize: fontSize.body },
   chipTextSelected: { color: colors.bg, fontFamily: fonts.semibold },
   button: {
     ...hitArea,
     flex: 1,
-    borderRadius: radius.sm,
+    borderRadius: radius.full,
     backgroundColor: colors.accent,
   },
   disabled: { opacity: disabledOpacity },

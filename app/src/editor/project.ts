@@ -75,6 +75,8 @@ export type Project = {
   captions: Caption[];
   overlays: Overlay[];
   sounds: Sound[];
+  // 편집 가이드에서 직접 체크한 항목
+  checked: string[];
 };
 
 export type Selection = null | { type: 'clip' | 'caption' | 'overlay' | 'sound'; id: string };
@@ -164,6 +166,7 @@ export function createProject(
     captions: [],
     overlays: [],
     sounds: [],
+    checked: [],
   };
 }
 

@@ -1,60 +1,110 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { ChevronDown, ChevronLeft, Pencil } from 'lucide-react-native';
+import { ChevronLeft, Pencil, Redo2, Undo2, X, type LucideIcon } from 'lucide-react-native';
 
 import { colors, disabledOpacity, fonts, fontSize, hitArea, radius, size, space } from '../../theme';
 
-// 내보내기 버튼을 피해 이름을 가운데 두는 좌우 여백
-const NAME_SIDE = 112;
+type RoundProps = { icon: LucideIcon; label: string; bare?: boolean; disabled?: boolean; onPress: () => void };
+
+function Round({ icon: Icon, label, bare = false, disabled = false, onPress }: RoundProps) {
+  return (
+    <Pressable
+      style={({ pressed }) => [styles.round, !bare && styles.filled, (disabled || pressed) && styles.dim]}
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+    >
+      <Icon size={22} color={colors.text} />
+    </Pressable>
+  );
+}
 
 type Props = {
   name: string;
   // 협찬과 연결된 릴스면 게시 마감
-  deal: string | null;
+  due: string | null;
   canExport: boolean;
   onBack: () => void;
-  onDeal: () => void;
   onRename: () => void;
   onExport: () => void;
 };
 
-export default function TopBar({ name, deal, canExport, onBack, onDeal, onRename, onExport }: Props) {
+export default function TopBar({ name, due, canExport, onBack, onRename, onExport }: Props) {
   return (
     <View style={styles.bar}>
+      <Round icon={ChevronLeft} label="편집 마치기" onPress={onBack} />
       <Pressable
         style={styles.title}
-        onPress={deal === null ? onRename : onDeal}
+        onPress={onRename}
         accessibilityRole="button"
-        accessibilityLabel={deal === null ? `${name}, 이름 바꾸기` : `${name}, ${deal}, 협찬 가이드 보기`}
+        accessibilityLabel={`${name}, 이름 바꾸기`}
       >
         <View style={styles.line}>
           <Text style={styles.name} numberOfLines={1}>
             {name}
           </Text>
-          {deal === null && <Pencil size={14} color={colors.sub} />}
+          <Pencil size={14} color={colors.sub} />
         </View>
-        {deal !== null && (
-          <View style={styles.deal}>
-            <Text style={styles.dealText} numberOfLines={1}>
-              {deal}
-            </Text>
-            <ChevronDown size={14} color={colors.sub} />
-          </View>
+        {due !== null && (
+          <Text style={styles.sub} numberOfLines={1}>
+            {due}
+          </Text>
         )}
       </Pressable>
-      <Pressable style={hitArea} onPress={onBack} accessibilityRole="button" accessibilityLabel="편집 마치기">
-        <ChevronLeft size={28} color={colors.text} />
-      </Pressable>
       <Pressable
-        style={[styles.exportHit, !canExport && styles.disabled]}
+        style={({ pressed }) => [styles.pill, styles.export, (!canExport || pressed) && styles.dim]}
         onPress={onExport}
         disabled={!canExport}
         accessibilityRole="button"
         accessibilityState={{ disabled: !canExport }}
       >
-        <View style={styles.export}>
-          <Text style={styles.exportText}>내보내기</Text>
-        </View>
+        <Text style={styles.exportText}>내보내기</Text>
       </Pressable>
+    </View>
+  );
+}
+
+type ToolProps = {
+  title: string;
+  sub?: string;
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
+  onClose: () => void;
+  // 아래쪽에 완료 버튼이 있는 화면에서는 넣지 않는다
+  onDone?: () => void;
+};
+
+// 첫 화면에서 연 도구 화면의 위쪽 줄
+export function ToolTopBar({ title, sub, canUndo, canRedo, onUndo, onRedo, onClose, onDone }: ToolProps) {
+  return (
+    <View style={styles.bar}>
+      <Round icon={X} label="닫기" onPress={onClose} />
+      <View style={styles.title}>
+        <Text style={styles.name} numberOfLines={1} accessibilityRole="header">
+          {title}
+        </Text>
+        {sub && (
+          <Text style={styles.sub} numberOfLines={1}>
+            {sub}
+          </Text>
+        )}
+      </View>
+      <View style={styles.steps}>
+        <Round icon={Undo2} label="실행 취소" bare disabled={!canUndo} onPress={onUndo} />
+        <Round icon={Redo2} label="다시 실행" bare disabled={!canRedo} onPress={onRedo} />
+      </View>
+      {onDone && (
+        <Pressable
+          style={({ pressed }) => [styles.pill, styles.done, pressed && styles.dim]}
+          onPress={onDone}
+          accessibilityRole="button"
+        >
+          <Text style={styles.doneText}>완료</Text>
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -64,29 +114,20 @@ const styles = StyleSheet.create({
     height: size.topBar,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: space.sm,
+    gap: space.sm,
+    paddingHorizontal: space.lg,
   },
-  title: {
-    position: 'absolute',
-    left: NAME_SIDE,
-    right: NAME_SIDE,
-    height: size.topBar,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  round: { ...hitArea, borderRadius: size.hit / 2 },
+  filled: { backgroundColor: colors.raised },
+  dim: { opacity: disabledOpacity },
+  title: { flex: 1, minHeight: size.hit, justifyContent: 'center', paddingLeft: space.xs },
   line: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   name: { flexShrink: 1, color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.large },
-  deal: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  dealText: { color: colors.sub, fontFamily: fonts.regular, fontSize: fontSize.small },
-  exportHit: { ...hitArea, paddingHorizontal: space.sm },
-  export: {
-    height: 36,
-    justifyContent: 'center',
-    paddingHorizontal: space.lg,
-    borderRadius: radius.md,
-    backgroundColor: colors.accent,
-  },
+  sub: { color: colors.sub, fontFamily: fonts.regular, fontSize: fontSize.small },
+  steps: { flexDirection: 'row' },
+  pill: { ...hitArea, paddingHorizontal: space.lg, borderRadius: radius.full },
+  export: { backgroundColor: colors.accent },
   exportText: { color: colors.onAccent, fontFamily: fonts.semibold, fontSize: fontSize.body },
-  disabled: { opacity: disabledOpacity },
+  done: { backgroundColor: colors.text },
+  doneText: { color: colors.bg, fontFamily: fonts.semibold, fontSize: fontSize.body },
 });
