@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MediaTools from '../../../modules/media-tools';
 import type { Clip } from '../../editor/project';
 import { keptSpans, LEVEL_RATE, PAUSES, quietSpans, savedBy, type Span } from '../../editor/silence';
-import { colors, disabledOpacity, fonts, fontSize, hitArea, radius, size, space } from '../../theme';
+import { colors, disabledOpacity, fonts, fontSize, hand, hitArea, radius, size, space } from '../../theme';
 
 type Props = {
   clip: Clip;
@@ -117,9 +117,9 @@ const styles = StyleSheet.create({
   button: {
     ...hitArea,
     flex: 1,
-    borderRadius: radius.full,
-    backgroundColor: colors.accent,
+    ...hand.button,
+    backgroundColor: colors.text,
   },
   disabled: { opacity: disabledOpacity },
-  buttonText: { color: colors.onAccent, fontFamily: fonts.semibold, fontSize: fontSize.body },
+  buttonText: { color: colors.bg, fontFamily: fonts.semibold, fontSize: fontSize.body },
 });

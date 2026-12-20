@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BackHandler, StyleSheet, View } from 'react-native';
+import { BackHandler, LogBox, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
@@ -22,12 +22,16 @@ import TalkScreen from './src/screens/TalkScreen';
 import TodayScreen from './src/screens/TodayScreen';
 import { colors, fonts } from './src/theme';
 
+// 개발 중 화면 아래에 뜨는 경고 배너를 끈다. 누르면 DevTools 창이 열린다
+LogBox.ignoreAllLogs();
+
 export default function App() {
   const [fontsLoaded, fontError] = useFonts({
     [fonts.regular]: require('./assets/fonts/Pretendard-Regular.otf'),
     [fonts.semibold]: require('./assets/fonts/Pretendard-SemiBold.otf'),
     [fonts.bold]: require('./assets/fonts/Pretendard-Bold.otf'),
     [fonts.heading]: require('./assets/fonts/WantedSans-Bold.otf'),
+    [fonts.hand]: require('@expo-google-fonts/nanum-pen-script/400Regular/NanumPenScript_400Regular.ttf'),
   });
   const [tab, setTab] = useState<Tab>('today');
   const replies = useReplies();
@@ -115,14 +119,14 @@ export default function App() {
           <TodayScreen
             replies={replies}
             finished={finished}
-            hasReel={(id) => reelOf(id) !== undefined}
+            coverOf={(id) => reelOf(id)?.cover}
             onOpenDeal={setDealId}
             onEditDeal={editDeal}
             onOpenTalk={() => setTab('talk')}
             onNewReel={() => newReel({})}
           />
         )}
-        {tab === 'deals' && <DealsScreen replies={replies} onOpenDeal={setDealId} />}
+        {tab === 'deals' && <DealsScreen replies={replies} coverOf={(id) => reelOf(id)?.cover} onOpenDeal={setDealId} />}
         {tab === 'create' && (
           <CreateScreen
             reels={reels}
@@ -161,7 +165,7 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <StatusBar style="light" />
+      <StatusBar style="dark" />
       <SafeAreaView style={styles.root} edges={['top']}>
         <ToastProvider>{screen()}</ToastProvider>
         {importing && <ImportOverlay text={importText(importing)} />}

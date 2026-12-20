@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Line } from '../../editor/autoCaption';
 import type { Project } from '../../editor/project';
 import { hasModel, MODEL_SIZE, writeLines, type SpeechError, type SpeechStep } from '../../editor/speech';
-import { colors, fonts, fontSize, hitArea, radius, size, space } from '../../theme';
+import { colors, fonts, fontSize, hand, hitArea, radius, size, space } from '../../theme';
 
 type Props = {
   project: Project;
@@ -139,8 +139,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     height: size.cta,
     marginTop: space.xs,
-    borderRadius: radius.md,
-    backgroundColor: colors.accent,
+    ...hand.button,
+    backgroundColor: colors.text,
   },
-  buttonText: { color: colors.onAccent, fontFamily: fonts.semibold, fontSize: fontSize.large },
+  buttonText: { color: colors.bg, fontFamily: fonts.semibold, fontSize: fontSize.large },
 });

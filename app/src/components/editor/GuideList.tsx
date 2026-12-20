@@ -3,13 +3,13 @@ import { ChevronRight, ChevronUp, Circle, CircleCheck } from 'lucide-react-nativ
 
 import type { Mode } from '../../editor/mode';
 import type { Step } from '../../editor/steps';
-import { colors, fonts, fontSize, hitArea, radius, size, space } from '../../theme';
+import { colors, fonts, fontSize, hand, hitArea, outline, size, space } from '../../theme';
 import Button from '../Button';
 
 const doneOf = (steps: Step[]) => steps.filter((step) => step.done).length;
 
 const Check = ({ done }: { done: boolean }) =>
-  done ? <CircleCheck size={22} color={colors.bg} fill={colors.text} /> : <Circle size={22} color={colors.sub} />;
+  done ? <CircleCheck size={22} color={colors.bg} fill={colors.accent} /> : <Circle size={22} color={colors.sub} />;
 
 // 첫 화면 맨 아래의 한 줄. 끝낸 수와 다음 할 일을 보인다
 export function GuideBar({ steps, onOpen }: { steps: Step[]; onOpen: () => void }) {
@@ -23,7 +23,11 @@ export function GuideBar({ steps, onOpen }: { steps: Step[]; onOpen: () => void 
       accessibilityLabel={`편집 가이드, ${steps.length}개 중 ${done}개 끝냄, ${next ? `다음은 ${next.title}` : '모두 끝냄'}`}
     >
       <View style={styles.fill}>
-        <Text style={styles.sub}>{`편집 가이드 ${done}/${steps.length}`}</Text>
+        <View style={styles.pips}>
+          {steps.map((step, i) => (
+            <View key={step.key} style={[styles.pip, i < done && styles.pipDone]} />
+          ))}
+        </View>
         <Text style={styles.title} numberOfLines={1}>
           {next ? next.title : '다 했어요. 이제 내보내면 돼요'}
         </Text>
@@ -83,7 +87,7 @@ export default function GuideList({ steps, instant, onInstant, onOpen, onToggle 
               </View>
               {opens && instant?.key !== key && <ChevronRight size={20} color={colors.sub} />}
             </Pressable>
-            {instant?.key === key && !done && <Button label={instant.label} kind="white" small onPress={onInstant} />}
+            {instant?.key === key && !done && <Button label={instant.label} small onPress={onInstant} />}
           </View>
         );
       })}
@@ -124,15 +128,19 @@ const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 56,
+    gap: space.md,
+    minHeight: 60,
     marginTop: space.xs,
     marginBottom: space.md,
     marginHorizontal: space.lg,
     paddingLeft: space.page,
     paddingRight: space.lg,
-    borderRadius: radius.md,
-    backgroundColor: colors.raised,
+    ...outline,
+    ...hand.card,
   },
+  pips: { flexDirection: 'row', gap: space.xs, marginBottom: space.sm },
+  pip: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.line },
+  pipDone: { backgroundColor: colors.accent },
   title: { color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.body, lineHeight: 22 },
   doneTitle: { color: colors.sub },
   sub: { color: colors.sub, fontFamily: fonts.regular, fontSize: fontSize.small, lineHeight: 19 },

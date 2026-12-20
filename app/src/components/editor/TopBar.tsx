@@ -1,14 +1,14 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ChevronLeft, Pencil, Redo2, Undo2, X, type LucideIcon } from 'lucide-react-native';
 
-import { colors, disabledOpacity, fonts, fontSize, hitArea, radius, size, space } from '../../theme';
+import { colors, disabledOpacity, fonts, fontSize, hand, hitArea, size, space } from '../../theme';
 
-type RoundProps = { icon: LucideIcon; label: string; bare?: boolean; disabled?: boolean; onPress: () => void };
+type RoundProps = { icon: LucideIcon; label: string; disabled?: boolean; onPress: () => void };
 
-function Round({ icon: Icon, label, bare = false, disabled = false, onPress }: RoundProps) {
+function Round({ icon: Icon, label, disabled = false, onPress }: RoundProps) {
   return (
     <Pressable
-      style={({ pressed }) => [styles.round, !bare && styles.filled, (disabled || pressed) && styles.dim]}
+      style={({ pressed }) => [styles.round, (disabled || pressed) && styles.dim]}
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
@@ -53,13 +53,13 @@ export default function TopBar({ name, due, canExport, onBack, onRename, onExpor
         )}
       </Pressable>
       <Pressable
-        style={({ pressed }) => [styles.pill, styles.export, (!canExport || pressed) && styles.dim]}
+        style={({ pressed }) => [styles.pill, (!canExport || pressed) && styles.dim]}
         onPress={onExport}
         disabled={!canExport}
         accessibilityRole="button"
         accessibilityState={{ disabled: !canExport }}
       >
-        <Text style={styles.exportText}>내보내기</Text>
+        <Text style={styles.pillText}>내보내기</Text>
       </Pressable>
     </View>
   );
@@ -93,16 +93,16 @@ export function ToolTopBar({ title, sub, canUndo, canRedo, onUndo, onRedo, onClo
         )}
       </View>
       <View style={styles.steps}>
-        <Round icon={Undo2} label="실행 취소" bare disabled={!canUndo} onPress={onUndo} />
-        <Round icon={Redo2} label="다시 실행" bare disabled={!canRedo} onPress={onRedo} />
+        <Round icon={Undo2} label="실행 취소" disabled={!canUndo} onPress={onUndo} />
+        <Round icon={Redo2} label="다시 실행" disabled={!canRedo} onPress={onRedo} />
       </View>
       {onDone && (
         <Pressable
-          style={({ pressed }) => [styles.pill, styles.done, pressed && styles.dim]}
+          style={({ pressed }) => [styles.pill, pressed && styles.dim]}
           onPress={onDone}
           accessibilityRole="button"
         >
-          <Text style={styles.doneText}>완료</Text>
+          <Text style={styles.pillText}>완료</Text>
         </Pressable>
       )}
     </View>
@@ -118,16 +118,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
   },
   round: { ...hitArea, borderRadius: size.hit / 2 },
-  filled: { backgroundColor: colors.raised },
   dim: { opacity: disabledOpacity },
   title: { flex: 1, minHeight: size.hit, justifyContent: 'center', paddingLeft: space.xs },
   line: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   name: { flexShrink: 1, color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.large },
   sub: { color: colors.sub, fontFamily: fonts.regular, fontSize: fontSize.small },
   steps: { flexDirection: 'row' },
-  pill: { ...hitArea, paddingHorizontal: space.lg, borderRadius: radius.full },
-  export: { backgroundColor: colors.accent },
-  exportText: { color: colors.onAccent, fontFamily: fonts.semibold, fontSize: fontSize.body },
-  done: { backgroundColor: colors.text },
-  doneText: { color: colors.bg, fontFamily: fonts.semibold, fontSize: fontSize.body },
+  pill: { ...hitArea, paddingHorizontal: space.lg, ...hand.small, backgroundColor: colors.text },
+  pillText: { color: colors.bg, fontFamily: fonts.semibold, fontSize: fontSize.body },
 });

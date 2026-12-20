@@ -9,7 +9,7 @@ import {
 
 import type { Box, Point } from '../../editor/geometry';
 import type { Place } from '../../editor/overlays';
-import { colors, fonts, fontSize, hitArea, radius, space } from '../../theme';
+import { colors, fonts, fontSize, hand, hitArea, radius, space } from '../../theme';
 import StageGestures, { type Grip } from './StageGestures';
 
 export type ReelPlayerController = NonNullable<ReturnType<typeof useVideoCompositionPlayer>['player']>;
@@ -75,6 +75,8 @@ const ReelPlayer = memo(function ReelPlayer(props: ReelPlayerProps) {
   );
 });
 
+export type Neighbor = { scene: string; onPress: () => void };
+
 type Props = {
   playerKey: string;
   composition: VideoComposition | null;
@@ -90,6 +92,9 @@ type Props = {
   onRetry: () => void;
   selected: Box | null;
   centered: { x: boolean; y: boolean } | null;
+  // 양옆에 조금 보이는 앞뒤 컷
+  before?: Neighbor | null;
+  after?: Neighbor | null;
   onTap: (point: Point) => void;
   onGrab: (point: Point) => Grip | null;
   onMove: (place: Place) => void;
@@ -112,6 +117,8 @@ export default function Preview({
   onRetry,
   selected,
   centered,
+  before,
+  after,
   onTap,
   onGrab,
   onMove,
@@ -128,6 +135,15 @@ export default function Preview({
   const width = Math.max(0, Math.floor(canvas.width * fitted));
   const height = Math.max(0, Math.floor(canvas.height * fitted));
 
+  const side = { width: width * SIDE_SCALE, height: height * SIDE_SCALE };
+  const edge = (area.width + width) / 2 + SIDE_GAP;
+  const neighbor = (near: Neighbor | null | undefined, label: string, place: { left: number } | { right: number }) =>
+    near && (
+      <Pressable style={[styles.side, side, place]} onPress={near.onPress} accessibilityRole="button" accessibilityLabel={label}>
+        <NativeImage source={{ uri: near.scene }} style={side} resizeMode="cover" />
+      </Pressable>
+    );
+
   return (
     <View
       style={styles.area}
@@ -137,6 +153,8 @@ export default function Preview({
         if (w > 0 && h > 0) setArea({ width: w, height: h });
       }}
     >
+      {width > 0 && neighbor(before, '앞 컷으로 가기', { right: edge })}
+      {width > 0 && neighbor(after, '뒤 컷으로 가기', { left: edge })}
       {width > 0 && (
         <View style={[styles.frame, { width, height }]}>
           <StageGestures
@@ -183,9 +201,13 @@ export default function Preview({
   );
 }
 
+const SIDE_SCALE = 0.88;
+const SIDE_GAP = 10;
+
 const styles = StyleSheet.create({
-  area: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  frame: { borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.surface },
+  area: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  side: { position: 'absolute', borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.raised },
+  frame: { ...hand.card, overflow: 'hidden', backgroundColor: colors.surface },
   overlay: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',

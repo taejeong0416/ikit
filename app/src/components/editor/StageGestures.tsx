@@ -106,6 +106,6 @@ export default function StageGestures(props: Props) {
 }
 
 const styles = StyleSheet.create({
-  frame: { position: 'absolute', borderWidth: 2, borderColor: colors.text },
+  frame: { position: 'absolute', borderWidth: 2, borderColor: colors.onVideo },
   guide: { position: 'absolute', backgroundColor: colors.accent },
 });

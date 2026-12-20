@@ -10,6 +10,7 @@ import Button from '../components/Button';
 import AutoCaptionSheet from '../components/editor/AutoCaptionSheet';
 import CaptionList, { CaptionLooks } from '../components/editor/CaptionList';
 import CutStrip from '../components/editor/CutStrip';
+import Dock from '../components/editor/Dock';
 import ExportSheet from '../components/editor/ExportSheet';
 import GuideList, { GuideBar, GuideHead, GuideNotes } from '../components/editor/GuideList';
 import MoreSheet from '../components/editor/MoreSheet';
@@ -930,6 +931,20 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   // 앞을 자르는 동안에는 바늘을 숨겨서 시작 시각은 자르기 전 값이면 된다
   const currentStart = startOf(project, current.id);
 
+  // 첫 화면에서 영상 양옆에 보이는 컷
+  const neighborOf = (step: -1 | 1) => {
+    const near = project.clips[clipIndexAt(project, Math.min(time, total)) + step];
+    if (!near) return null;
+    const start = startOf(project, near.id);
+    return {
+      scene: thumbUri(sceneAt(project, start)),
+      onPress: () => {
+        pausePreview();
+        moveTo(start);
+      },
+    };
+  };
+
   const canUndo = history.past.length > 0;
   const canRedo = history.future.length > 0;
   const tools = toolsOf({
@@ -1016,7 +1031,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
         />
       )}
       {mode !== 'home' && mode !== 'guide' && <GuideNotes steps={steps} mode={mode} onToggle={toggleGuide} />}
-      <View style={[styles.stage, small && styles.stageSmall]}>
+      <View style={[styles.stage, mode === 'home' && styles.stageHome, small && styles.stageSmall]}>
         <View style={small ? styles.previewSmall : styles.fill}>
           <Preview
             playerKey={String(attempt)}
@@ -1034,6 +1049,8 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
             }}
             selected={frame}
             centered={centered}
+            before={mode === 'home' ? neighborOf(-1) : null}
+            after={mode === 'home' ? neighborOf(1) : null}
             onTap={tap}
             onGrab={grab}
             onMove={move}
@@ -1043,7 +1060,6 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
             onComplete={finishPlayback}
           />
         </View>
-        {mode === 'home' && <Rail tools={homeTools} />}
         {mode === 'cut' && (
           <Rail
             tools={[
@@ -1090,6 +1106,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
         />
       )}
       {mode === 'home' && <GuideBar steps={steps} onOpen={() => openTray('guide')} />}
+      {mode === 'home' && <Dock tools={homeTools} />}
       {mode === 'guide' && (
         <GuideList
           steps={steps}
@@ -1272,6 +1289,7 @@ const styles = StyleSheet.create({
     paddingLeft: space.lg,
     paddingRight: space.sm,
   },
+  stageHome: { paddingLeft: 0, paddingRight: 0 },
   // 옆에 자막의 모양 다섯 줄이 들어가는 높이
   stageSmall: { flex: 0, height: 5 * size.hit + 2 * space.xs, gap: space.lg, paddingRight: space.lg },
   previewSmall: { width: 136 },

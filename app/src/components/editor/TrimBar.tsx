@@ -4,7 +4,7 @@ import { Trash2 } from 'lucide-react-native';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 
 import { clipLength, FRAME_SECONDS, thumbAt, type Clip, type Edge, type Media } from '../../editor/project';
-import { colors, disabledOpacity, fonts, fontSize, hitArea, radius, size, space } from '../../theme';
+import { colors, disabledOpacity, fonts, fontSize, hand, hitArea, radius, size, space } from '../../theme';
 import Button from '../Button';
 
 const HEIGHT = 64;
@@ -181,7 +181,7 @@ export default function TrimBar(props: Props) {
           <Button label="여기서 나누기" kind="secondary" disabled={!canSplit} onPress={onSplit} />
         </View>
         <View style={styles.fill}>
-          <Button label="완료" kind="white" onPress={onDone} />
+          <Button label="완료" onPress={onDone} />
         </View>
       </View>
     </View>
@@ -194,11 +194,11 @@ const styles = StyleSheet.create({
   film: { height: HEIGHT, marginHorizontal: EDGE + HANDLE },
   thumbs: { flex: 1, flexDirection: 'row', overflow: 'hidden' },
   thumb: { flex: 1, height: HEIGHT },
-  shade: { position: 'absolute', top: 0, bottom: 0, backgroundColor: 'rgba(10, 10, 10, 0.72)' },
+  shade: { position: 'absolute', top: 0, bottom: 0, backgroundColor: 'rgba(255, 255, 255, 0.72)' },
   before: { left: 0 },
   after: { right: 0 },
   keep: { position: 'absolute', top: 0, bottom: 0, borderTopWidth: 3, borderBottomWidth: 3, borderColor: colors.text },
-  needle: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 2, backgroundColor: colors.text },
+  needle: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 2, backgroundColor: colors.onVideo },
   handle: {
     position: 'absolute',
     top: 0,
@@ -225,6 +225,6 @@ const styles = StyleSheet.create({
   },
   source: { color: colors.sub, fontFamily: fonts.regular, fontSize: fontSize.body, fontVariant: ['tabular-nums'] },
   actions: { flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.lg, paddingTop: space.md },
-  trash: { ...hitArea, width: size.cta, height: size.cta, borderRadius: radius.full, backgroundColor: colors.high },
+  trash: { ...hitArea, width: size.cta, height: size.cta, ...hand.button, backgroundColor: colors.high },
   dim: { opacity: disabledOpacity },
 });

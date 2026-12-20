@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
 
-import { colors, disabledOpacity, fonts, fontSize, radius, size, space } from '../theme';
+import { colors, disabledOpacity, fonts, fontSize, hand, outline, size, space } from '../theme';
 
 type Props = {
   label: string;
@@ -37,18 +37,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: space.lg,
-    borderRadius: radius.full,
+    ...hand.button,
   },
-  small: { height: SMALL_HEIGHT, paddingHorizontal: space.md },
-  primary: { backgroundColor: colors.accent },
+  small: { height: SMALL_HEIGHT, paddingHorizontal: space.md, ...hand.small },
+  primary: { backgroundColor: colors.text },
   secondary: { backgroundColor: colors.high },
-  outline: { borderWidth: 1, borderColor: colors.line },
+  outline,
   text: {},
-  // 강조색 카드 위나, 강조색을 이미 쓴 화면의 실행 버튼
-  white: { backgroundColor: colors.text },
+  // 영상이나 어두운 막 위의 실행 버튼
+  white: { backgroundColor: colors.onVideo },
   dim: { opacity: disabledOpacity },
   label: { color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.large },
   smallLabel: { fontSize: fontSize.small },
-  onPrimary: { color: colors.onAccent },
-  onWhite: { color: colors.bg },
+  onPrimary: { color: colors.bg },
+  onWhite: { color: colors.text },
 });

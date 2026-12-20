@@ -7,7 +7,7 @@ import { kit, Mark, Section, TabScreen } from '../components/kit';
 import { dealOf, DEALS, TOPICS } from '../data/example';
 import { deleteReel, type ReelSummary } from '../editor/store';
 import { formatTime, formatWhen } from '../editor/timeline';
-import { colors, fonts, fontSize, hitArea, radius, size, space } from '../theme';
+import { colors, fonts, fontSize, hand, hitArea, outline, radius, size, space } from '../theme';
 
 type Props = {
   reels: ReelSummary[];
@@ -49,7 +49,7 @@ const Trash = ({ name, onPress }: { name: string; onPress: () => void }) => (
     accessibilityLabel={`${name} 지우기`}
   >
     <View style={styles.trashCircle}>
-      <Trash2 size={16} color={colors.text} />
+      <Trash2 size={16} color={colors.onVideo} />
     </View>
   </Pressable>
 );
@@ -75,7 +75,7 @@ export default function CreateScreen({ reels, onNew, onOpen, onEditDeal, onDelet
     ]);
 
   return (
-    <TabScreen name="만들기" headline={recent ? '만들던 릴스를\n이어서 만들어요' : '찍어 둔 영상으로\n릴스를 만들어요'}>
+    <TabScreen name="만들기" headline={recent ? '만들던 릴스를\n*이어서* 만들어요' : '*찍어 둔 영상*으로\n릴스를 만들어요'}>
       {recent && (
         <View style={styles.recent}>
           <Image source={{ uri: recent.cover }} style={styles.fill} resizeMethod="resize" />
@@ -88,7 +88,7 @@ export default function CreateScreen({ reels, onNew, onOpen, onEditDeal, onDelet
                 {due ?? `${formatTime(recent.duration)}, ${formatWhen(recent.updatedAt, Date.now())}`}
               </Text>
             </View>
-            <Button label="이어서 편집" accessibilityLabel={`${recent.name} 이어서 편집`} onPress={() => onOpen(recent.id)} />
+            <Button label="이어서 편집" kind="white" accessibilityLabel={`${recent.name} 이어서 편집`} onPress={() => onOpen(recent.id)} />
           </View>
           <Trash name={recent.name} onPress={() => confirmDelete(recent)} />
         </View>
@@ -96,7 +96,7 @@ export default function CreateScreen({ reels, onNew, onOpen, onEditDeal, onDelet
       <View style={styles.grid}>
         <View style={styles.tile}>
           <Pressable
-            style={({ pressed }) => [styles.cover, styles.create, !recent && styles.first, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.cover, styles.create, pressed && styles.pressed]}
             onPress={() => onNew()}
             accessibilityRole="button"
             accessibilityLabel="새 릴스 만들기"
@@ -150,7 +150,7 @@ const styles = StyleSheet.create({
     height: 380,
     marginTop: space.page,
     overflow: 'hidden',
-    borderRadius: radius.lg,
+    ...hand.card,
     backgroundColor: colors.raised,
   },
   foot: {
@@ -164,14 +164,12 @@ const styles = StyleSheet.create({
     padding: space.lg,
     backgroundColor: 'rgba(10, 10, 10, 0.8)',
   },
-  recentName: { color: colors.text, fontFamily: fonts.bold, fontSize: fontSize.large, lineHeight: 24 },
-  recentSub: { color: colors.text, fontFamily: fonts.regular, fontSize: fontSize.small, lineHeight: 19 },
+  recentName: { color: colors.onVideo, fontFamily: fonts.bold, fontSize: fontSize.large, lineHeight: 24 },
+  recentSub: { color: colors.onVideo, fontFamily: fonts.regular, fontSize: fontSize.small, lineHeight: 19 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.sm, rowGap: space.lg, marginTop: space.lg },
   tile: { width: '31.6%' },
-  cover: { aspectRatio: 2 / 3, overflow: 'hidden', borderRadius: radius.md, backgroundColor: colors.raised },
-  create: { justifyContent: 'space-between', padding: space.md },
-  // 이어서 만들 릴스가 없으면 새 릴스가 가장 중요한 일이다
-  first: { backgroundColor: colors.accent },
+  cover: { aspectRatio: 2 / 3, overflow: 'hidden', ...hand.button, backgroundColor: colors.raised },
+  create: { justifyContent: 'space-between', padding: space.md, ...outline, backgroundColor: colors.bg },
   createText: { color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.body, lineHeight: 22 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.sm },
   name: { marginTop: space.sm },

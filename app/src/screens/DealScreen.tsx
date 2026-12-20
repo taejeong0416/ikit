@@ -5,6 +5,7 @@ import { ChevronLeft } from 'lucide-react-native';
 import Button from '../components/Button';
 import TextSheet from '../components/editor/TextSheet';
 import { Bubble, kit, Mark, Section } from '../components/kit';
+import { MarkedText } from '../components/Marker';
 import { useToast } from '../components/Toast';
 import type { Deal } from '../data/example';
 import type { Replies } from '../data/useReplies';
@@ -58,9 +59,9 @@ export default function DealScreen({ deal, replies, hasReel, writing, onWriting,
             <Text style={kit.sub}>{deal.source}</Text>
           </View>
         </View>
-        <Text style={styles.fee} accessibilityRole="header">
-          {deal.fee}
-        </Text>
+        <View style={styles.money}>
+          <MarkedText style={styles.fee}>{`*${deal.fee}*`}</MarkedText>
+        </View>
         <Text style={kit.sub}>{`${deal.work}, ${sent ? '답장을 보냈어요' : deal.due}`}</Text>
 
         {deal.original && (
@@ -146,8 +147,8 @@ const styles = StyleSheet.create({
   example: { marginRight: space.lg },
   body: { paddingHorizontal: space.page },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  money: { marginTop: space.md, marginBottom: space.sm },
   fee: {
-    marginTop: space.md,
     color: colors.text,
     fontFamily: fonts.heading,
     fontSize: fontSize.number,

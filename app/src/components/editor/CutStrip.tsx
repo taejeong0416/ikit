@@ -5,7 +5,7 @@ import { Plus, VolumeX } from 'lucide-react-native';
 import { clipLength, thumbAt, type Project } from '../../editor/project';
 import { colors, fonts, fontSize, radius, space } from '../../theme';
 
-const CARD = { width: 60, height: 88 };
+const CARD = { width: 54, height: 76 };
 const STEP = CARD.width + space.sm;
 const HOLD_MS = 180;
 
@@ -109,13 +109,17 @@ export default function CutStrip(props: Props) {
               <Image source={{ uri: thumbUri(thumbAt(media, clip.start)) }} style={styles.thumb} resizeMethod="resize" />
               {clip.muted && (
                 <View style={styles.muted}>
-                  <VolumeX size={12} color={colors.text} />
+                  <VolumeX size={12} color={colors.onVideo} />
                 </View>
               )}
               <View style={styles.length}>
                 <Text style={styles.lengthText}>{seconds}</Text>
               </View>
-              {clip.id === currentId && <View style={styles.current} />}
+              {clip.id === currentId && (
+                <View style={styles.current}>
+                  <View style={styles.currentInner} />
+                </View>
+              )}
             </Pressable>
           );
         })}
@@ -156,7 +160,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.overlay,
   },
   lengthText: {
-    color: colors.text,
+    color: colors.onVideo,
     fontFamily: fonts.semibold,
     fontSize: fontSize.small,
     fontVariant: ['tabular-nums'],
@@ -167,5 +171,7 @@ const styles = StyleSheet.create({
     borderColor: colors.text,
     borderRadius: radius.sm,
   },
+  // 어두운 장면에서도 테두리가 보이게 흰 선을 덧댄다
+  currentInner: { flex: 1, borderWidth: 2, borderColor: colors.onVideo, borderRadius: radius.sm - 3 },
   add: { alignItems: 'center', justifyContent: 'center' },
 });

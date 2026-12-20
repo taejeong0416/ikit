@@ -1,15 +1,17 @@
 export const colors = {
-  bg: '#0A0A0A',
-  surface: '#151515',
-  raised: '#1E1E1E',
-  high: '#2A2A2A',
-  line: '#3A3A3A',
-  hairline: '#262626',
-  text: '#F5F5F5',
-  sub: '#ABABAB',
-  accent: '#8A3FFC',
+  bg: '#FFFFFF',
+  surface: '#F4F4F5',
+  raised: '#ECECEF',
+  high: '#E4E4E7',
+  line: '#D4D4D8',
+  hairline: '#DEDEE2',
+  text: '#111113',
+  sub: '#606067',
+  accent: '#7A2CF5',
   onAccent: '#FFFFFF',
-  warn: '#F5B544',
+  // 영상이나 어두운 막 위에 놓는 글자와 선
+  onVideo: '#FFFFFF',
+  warn: '#B45309',
   overlay: 'rgba(0, 0, 0, 0.6)',
   sample: '#6B6B6B',
 } as const;
@@ -19,6 +21,7 @@ export const fonts = {
   semibold: 'Pretendard-SemiBold',
   bold: 'Pretendard-Bold',
   heading: 'WantedSans-Bold',
+  hand: 'NanumPen',
 } as const;
 
 export const fontSize = { small: 13, body: 15, large: 17, title: 20, hero: 24, display: 29, number: 40 } as const;
@@ -39,3 +42,17 @@ export const hitArea = {
   alignItems: 'center',
   justifyContent: 'center',
 } as const;
+
+// 손으로 그린 선처럼 네 귀퉁이가 조금씩 다른 모서리
+const corners = (tl: number, tr: number, br: number, bl: number) => ({
+  borderTopLeftRadius: tl,
+  borderTopRightRadius: tr,
+  borderBottomRightRadius: br,
+  borderBottomLeftRadius: bl,
+});
+export const hand = {
+  card: corners(22, 16, 24, 15),
+  button: corners(20, 15, 21, 14),
+  small: corners(14, 10, 15, 9),
+} as const;
+export const outline = { borderWidth: 1.5, borderColor: colors.text } as const;

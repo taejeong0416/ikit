@@ -42,7 +42,7 @@ export default function TalkScreen({ replies, onWrite }: Props) {
     <TabScreen
       name="소통"
       headline={
-        ready > 0 ? `답장 ${ready}개를\n써 뒀어요` : left.length > 0 ? `댓글 ${left.length}개가\n남았어요` : '답장을 모두\n보냈어요'
+        ready > 0 ? `답장 *${ready}개*를\n써 뒀어요` : left.length > 0 ? `댓글 *${left.length}개*가\n남았어요` : '답장을 *모두*\n보냈어요'
       }
       example
     >
@@ -53,7 +53,7 @@ export default function TalkScreen({ replies, onWrite }: Props) {
             <View key={m.id}>{talk(m)}</View>
           ))}
           <View style={styles.all}>
-            <Button label={`${praise.length}개 모두 보내기`} kind="white" onPress={() => send(...praise)} />
+            <Button label={`${praise.length}개 모두 보내기`} onPress={() => send(...praise)} />
           </View>
         </>
       )}
@@ -77,7 +77,6 @@ export default function TalkScreen({ replies, onWrite }: Props) {
                 <Button
                   label="보내기"
                   small
-                  kind="white"
                   accessibilityLabel={`${m.name} 답장 보내기`}
                   onPress={() => send(m)}
                 />

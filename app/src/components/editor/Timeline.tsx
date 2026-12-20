@@ -368,7 +368,7 @@ export default function Timeline(props: Props) {
                       ))}
                       {clip.muted && (
                         <View style={styles.muted}>
-                          <VolumeX size={14} color={colors.text} />
+                          <VolumeX size={14} color={colors.onVideo} />
                         </View>
                       )}
                     </View>
@@ -630,5 +630,5 @@ const styles = StyleSheet.create({
   start: { borderTopLeftRadius: radius.sm, borderBottomLeftRadius: radius.sm },
   end: { borderTopRightRadius: radius.sm, borderBottomRightRadius: radius.sm },
   grip: { width: 2, height: 16, backgroundColor: colors.bg },
-  playhead: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: colors.text },
+  playhead: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: colors.accent },
 });

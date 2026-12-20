@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
 
 import { toDisplayText } from '../text/wordJoiner';
-import { colors, fonts, fontSize, radius, size, space } from '../theme';
+import { colors, fonts, fontSize, hand, outline, size, space } from '../theme';
+import { MarkedText } from './Marker';
 
 // 탭 화면. 위에 작은 이름, 그 아래에 이 화면이 하려는 말을 크게 적는다
 export function TabScreen(props: { name: string; headline: ReactNode; example?: boolean; children: ReactNode }) {
@@ -14,9 +15,7 @@ export function TabScreen(props: { name: string; headline: ReactNode; example?: 
         {example && <Text style={kit.sub}>예시 화면</Text>}
       </View>
       {typeof headline === 'string' ? (
-        <Text style={styles.headline} accessibilityRole="header">
-          {headline}
-        </Text>
+        <MarkedText style={styles.headline}>{headline}</MarkedText>
       ) : (
         headline
       )}
@@ -34,15 +33,21 @@ export const Mark = ({ children }: { children: ReactNode }) => (
   </View>
 );
 
-export function Row(props: { mark: string; title: string; sub: string; right?: string; onPress: () => void }) {
-  const { mark, title, sub, right, onPress } = props;
+type RowProps = { mark: string; cover?: string; title: string; sub: string; right?: string; onPress: () => void };
+
+export function Row(props: RowProps) {
+  const { mark, cover, title, sub, right, onPress } = props;
   return (
     <Pressable
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
       onPress={onPress}
       accessibilityRole="button"
     >
-      <Mark>{mark}</Mark>
+      {cover ? (
+        <Image source={{ uri: cover }} style={styles.cover} resizeMethod="resize" />
+      ) : (
+        <Mark>{mark}</Mark>
+      )}
       <View style={styles.fill}>
         <Text style={kit.strong}>{title}</Text>
         <Text style={kit.sub}>{sub}</Text>
@@ -63,7 +68,7 @@ export const Body = ({ style, children }: { style?: StyleProp<TextStyle>; childr
 export function Bubble({ mine = false, children }: { mine?: boolean; children: string }) {
   return (
     <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
-      <Body style={mine && styles.mineText}>{children}</Body>
+      <Body>{children}</Body>
     </View>
   );
 }
@@ -82,6 +87,7 @@ export const kit = StyleSheet.create({
   text: { color: colors.text, fontFamily: fonts.regular, fontSize: fontSize.body, lineHeight: 23 },
   sub: { color: colors.sub, fontFamily: fonts.regular, fontSize: fontSize.small, lineHeight: 19 },
   right: { alignSelf: 'flex-end' },
+  card: { ...outline, ...hand.card, backgroundColor: colors.bg },
 });
 
 const styles = StyleSheet.create({
@@ -102,16 +108,16 @@ const styles = StyleSheet.create({
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    ...hand.small,
     backgroundColor: colors.raised,
   },
+  cover: { width: 44, height: 60, ...hand.small },
   markText: { color: colors.text, fontFamily: fonts.heading, fontSize: fontSize.large },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 64 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 68 },
   pressed: { opacity: 0.6 },
-  bubble: { maxWidth: '86%', paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.lg },
-  theirs: { alignSelf: 'flex-start', borderBottomLeftRadius: space.xs, backgroundColor: colors.raised },
-  mine: { alignSelf: 'flex-end', borderBottomRightRadius: space.xs, backgroundColor: colors.accent },
-  mineText: { color: colors.onAccent },
+  bubble: { maxWidth: '86%', paddingHorizontal: 14, paddingVertical: 10, ...hand.button },
+  theirs: { alignSelf: 'flex-start', borderBottomLeftRadius: space.xs, backgroundColor: colors.surface },
+  mine: { alignSelf: 'flex-end', borderBottomRightRadius: space.xs, ...outline },
   dotRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   dot: { width: 8, height: 8, borderRadius: 4 },
   accent: { backgroundColor: colors.accent },

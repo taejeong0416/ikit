@@ -19,6 +19,8 @@ export type Deal = {
   conditions: { label: string; value: string; missing?: boolean }[];
   original?: string;
   draft?: string;
+  // 오늘부터 며칠 뒤에 올리는지. 만드는 중인 협찬에만 있다
+  postIn?: number;
   // 릴스를 만드는 협찬에만 있다
   reelGuide?: Guide;
 };
@@ -83,6 +85,7 @@ export const DEALS: Deal[] = [
     work: '릴스 1편',
     source: '내 제안 폼',
     due: '내일까지 게시',
+    postIn: 1,
     conditions: [
       { label: '요구 콘텐츠', value: '릴스 1편' },
       { label: '원고료', value: '60만 원' },
@@ -102,6 +105,7 @@ export const DEALS: Deal[] = [
     work: '스토리 3장',
     source: '체험단 URL',
     due: `${dayFrom(3)}까지 게시`,
+    postIn: 3,
     conditions: [
       { label: '요구 콘텐츠', value: '스토리 3장' },
       { label: '필수 멘션', value: '@cafe_ondo' },
@@ -141,11 +145,12 @@ export const DEALS: Deal[] = [
 export const dealOf = (id: string | null) => DEALS.find((deal) => deal.id === id) ?? null;
 
 // 만들거나 올린 협찬의 원고료(만 원)
-export const expectedIncome = () =>
-  DEALS.filter((deal) => deal.stage === '제작' || deal.stage === '게시').reduce(
-    (sum, deal) => sum + (parseInt(deal.fee, 10) || 0),
-    0,
-  );
+export const incomes = () =>
+  DEALS.filter((deal) => deal.stage === '제작' || deal.stage === '게시')
+    .map((deal) => ({ deal, amount: parseInt(deal.fee, 10) || 0 }))
+    .filter(({ amount }) => amount > 0)
+    .sort((a, b) => b.amount - a.amount);
+export const expectedIncome = () => incomes().reduce((sum, { amount }) => sum + amount, 0);
 
 export type Message = {
   id: string;
@@ -241,7 +246,7 @@ export const TOPICS = ['신발장 정리 전후 비교', '냉장고 칸 나누�
 // 인스타그램 일별 조회수(만). 마지막 값이 오늘이다
 export const VIEWS = [8.1, 9.0, 9.6, 10.7, 11.4, 13.9, 19.7];
 export const CHANNELS = [
-  { name: '인스타그램', views: '82.4만', change: '+32%' },
+  { name: '인스타그램', views: '82.4만', change: '+42%' },
   { name: '유튜브', views: '47.1만', change: '+18%' },
-  { name: '틱톡', views: '21.9만', change: '+6%' },
+  { name: '틱톡', views: '21.9만', change: '+31%' },
 ];
