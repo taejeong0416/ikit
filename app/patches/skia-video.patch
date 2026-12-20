@@ -17,7 +17,7 @@ index ae5a3a0..b1eb30c 100644
      if (jsItem.hasProperty(runtime, "kind")) {
        auto kindProp = jsItem.getProperty(runtime, "kind");
 diff --git a/node_modules/@azzapp/react-native-skia-video/android/src/main/java/com/azzapp/rnskv/AudioCompositionExporter.java b/node_modules/@azzapp/react-native-skia-video/android/src/main/java/com/azzapp/rnskv/AudioCompositionExporter.java
-index b24ea7f..39450c4 100644
+index b24ea7f..d723c6d 100644
 --- a/node_modules/@azzapp/react-native-skia-video/android/src/main/java/com/azzapp/rnskv/AudioCompositionExporter.java
 +++ b/node_modules/@azzapp/react-native-skia-video/android/src/main/java/com/azzapp/rnskv/AudioCompositionExporter.java
 @@ -5,6 +5,12 @@ import android.media.MediaCodecInfo;
@@ -326,10 +326,85 @@ index 52e6969..60ef8fd 100644
        }
      }
 diff --git a/node_modules/@azzapp/react-native-skia-video/android/src/main/java/com/azzapp/rnskv/VideoCompositionItemDecoder.java b/node_modules/@azzapp/react-native-skia-video/android/src/main/java/com/azzapp/rnskv/VideoCompositionItemDecoder.java
-index 95cc600..7e2002c 100644
+index 95cc600..7117611 100644
 --- a/node_modules/@azzapp/react-native-skia-video/android/src/main/java/com/azzapp/rnskv/VideoCompositionItemDecoder.java
 +++ b/node_modules/@azzapp/react-native-skia-video/android/src/main/java/com/azzapp/rnskv/VideoCompositionItemDecoder.java
-@@ -482,7 +482,7 @@ public class VideoCompositionItemDecoder extends MediaCodec.Callback {
+@@ -41,6 +41,19 @@ public class VideoCompositionItemDecoder extends MediaCodec.Callback {
+ 
+   private boolean hasRenderedFrame = false;
+ 
++  /**
++   * Whether the decoder reported its output format since it was opened: it has read its codec
++   * specific data.
++   */
++  private boolean outputFormatReported = false;
++
++  /**
++   * Whether the codec specific data is to be queued before the next sample: a decoder flushed
++   * before it reported its output format lost the data it was configured with, and decodes nothing
++   * until the next one. A player sought as soon as it is ready flushed it that early.
++   */
++  private boolean configToQueue = false;
++
+   /**
+    * The time of the item the decoder was positioned at (see {@link #seekExtractor}), in the
+    * presentation times of its frames.
+@@ -240,6 +253,8 @@ public class VideoCompositionItemDecoder extends MediaCodec.Callback {
+       if (!released) {
+         this.codec = codec;
+         lastRenderedTimeUs = Long.MIN_VALUE;
++        outputFormatReported = false;
++        configToQueue = false;
+         seekExtractor(compositionTimeUs);
+         return true;
+       }
+@@ -454,6 +469,20 @@ public class VideoCompositionItemDecoder extends MediaCodec.Callback {
+       return;
+     }
+ 
++    if (configToQueue) {
++      int configSize = putCodecConfig(inputBuffer);
++      if (configSize > 0) {
++        try {
++          this.codec.queueInputBuffer(index, 0, configSize, 0, MediaCodec.BUFFER_FLAG_CODEC_CONFIG);
++          configToQueue = false;
++        } catch (Throwable e) {
++          // An input buffer of before the flush: queued with the next one.
++        }
++        return;
++      }
++      configToQueue = false;
++    }
++
+     int sampleSize = extractor.readSampleData(inputBuffer, 0);
+     if (sampleSize <= 0) {
+       this.codec.queueInputBuffer(index, 0, 0, 0,
+@@ -474,6 +503,24 @@ public class VideoCompositionItemDecoder extends MediaCodec.Callback {
+     inputEOS = extractor.getSampleTime() == -1;
+   }
+ 
++  /**
++   * Writes the codec specific data of the item's format (csd-0, csd-1...).
++   *
++   * @return its size, 0 if the format has none
++   */
++  private int putCodecConfig(ByteBuffer buffer) {
++    buffer.clear();
++    for (int i = 0; ; i++) {
++      ByteBuffer data = format.getByteBuffer("csd-" + i);
++      if (data == null) {
++        return buffer.position();
++      }
++      data = data.duplicate();
++      data.rewind();
++      buffer.put(data);
++    }
++  }
++
+   @Override
+   synchronized public void onOutputBufferAvailable(
+     @NonNull MediaCodec codec, int index, @NonNull MediaCodec.BufferInfo info) {
+@@ -482,7 +529,7 @@ public class VideoCompositionItemDecoder extends MediaCodec.Callback {
      }
      boolean outputEOS = (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
      boolean sampleOutOfBounds =
@@ -338,7 +413,21 @@ index 95cc600..7e2002c 100644
      boolean sampleBeforeStartTime =
        info.presentationTimeUs < TimeHelpers.secToUs(item.getStartTime());
  
-@@ -590,7 +590,8 @@ public class VideoCompositionItemDecoder extends MediaCodec.Callback {
+@@ -547,8 +594,11 @@ public class VideoCompositionItemDecoder extends MediaCodec.Callback {
+   }
+ 
+   @Override
+-  public void onOutputFormatChanged(@NonNull MediaCodec codec, @NonNull MediaFormat format) {
+-    // Do nothing
++  synchronized public void onOutputFormatChanged(
++    @NonNull MediaCodec codec, @NonNull MediaFormat format) {
++    if (codec == this.codec) {
++      outputFormatReported = true;
++    }
+   }
+ 
+   /**
+@@ -590,7 +640,8 @@ public class VideoCompositionItemDecoder extends MediaCodec.Callback {
      long startTimeUs = TimeHelpers.secToUs(item.getStartTime());
      // The time of the video at compositionTimeUs: not clamped to the start of the item, unlike a
      // seek's (see getItemTimeUs).
@@ -348,7 +437,15 @@ index 95cc600..7e2002c 100644
  
      Frame frameToRender = null;
      if (catchingUp) {
-@@ -788,7 +789,8 @@ public class VideoCompositionItemDecoder extends MediaCodec.Callback {
+@@ -711,6 +762,7 @@ public class VideoCompositionItemDecoder extends MediaCodec.Callback {
+       freeFrames.addAll(pendingFrames);
+       pendingFrames.clear();
+       codec.flush();
++      configToQueue = !outputFormatReported;
+       seekExtractor(time);
+       this.scrubbing = scrubbing;
+       codec.start();
+@@ -788,7 +840,8 @@ public class VideoCompositionItemDecoder extends MediaCodec.Callback {
     */
    private long getItemTimeUs(long compositionTimeUs) {
      long itemTimeUs = compositionTimeUs - TimeHelpers.secToUs(item.getCompositionStartTime());
@@ -358,42 +455,6 @@ index 95cc600..7e2002c 100644
    }
  
    /**
-diff --git a/node_modules/@azzapp/react-native-skia-video/lib/typescript/src/types.d.ts b/node_modules/@azzapp/react-native-skia-video/lib/typescript/src/types.d.ts
-index 3496a7f..5c56984 100644
---- a/node_modules/@azzapp/react-native-skia-video/lib/typescript/src/types.d.ts
-+++ b/node_modules/@azzapp/react-native-skia-video/lib/typescript/src/types.d.ts
-@@ -239,6 +239,13 @@ type VideoCompositionItemBase = {
-      * The duration in seconds of the item.
-      */
-     duration: number;
-+    /**
-+     * Media seconds played per composition second: the item covers
-+     * `duration * speed` of its media. The pitch of its sound is kept.
-+     * Defaults to 1.
-+     * @platform android
-+     */
-+    speed?: number;
- };
- /**
-  * A video item of a composition. Produces frames passed to the `drawFrame`
-diff --git a/node_modules/@azzapp/react-native-skia-video/src/types.ts b/node_modules/@azzapp/react-native-skia-video/src/types.ts
-index c948582..e70d072 100644
---- a/node_modules/@azzapp/react-native-skia-video/src/types.ts
-+++ b/node_modules/@azzapp/react-native-skia-video/src/types.ts
-@@ -257,6 +257,13 @@ type VideoCompositionItemBase = {
-    * The duration in seconds of the item.
-    */
-   duration: number;
-+  /**
-+   * Media seconds played per composition second: the item covers
-+   * `duration * speed` of its media. The pitch of its sound is kept.
-+   * Defaults to 1.
-+   * @platform android
-+   */
-+  speed?: number;
- };
- 
- /**
 diff --git a/node_modules/@azzapp/react-native-skia-video/lib/module/videoCompositionPlayer.js b/node_modules/@azzapp/react-native-skia-video/lib/module/videoCompositionPlayer.js
 index ebda773..8851487 100644
 --- a/node_modules/@azzapp/react-native-skia-video/lib/module/videoCompositionPlayer.js
@@ -430,6 +491,42 @@ index ebda773..8851487 100644
    useFrameCallback(onFrame, true);
    // What is drawn changed (a new composition, drawFrame, size...): drawn again.
    useEffect(() => {
+diff --git a/node_modules/@azzapp/react-native-skia-video/lib/typescript/src/types.d.ts b/node_modules/@azzapp/react-native-skia-video/lib/typescript/src/types.d.ts
+index 3496a7f..5c56984 100644
+--- a/node_modules/@azzapp/react-native-skia-video/lib/typescript/src/types.d.ts
++++ b/node_modules/@azzapp/react-native-skia-video/lib/typescript/src/types.d.ts
+@@ -239,6 +239,13 @@ type VideoCompositionItemBase = {
+      * The duration in seconds of the item.
+      */
+     duration: number;
++    /**
++     * Media seconds played per composition second: the item covers
++     * `duration * speed` of its media. The pitch of its sound is kept.
++     * Defaults to 1.
++     * @platform android
++     */
++    speed?: number;
+ };
+ /**
+  * A video item of a composition. Produces frames passed to the `drawFrame`
+diff --git a/node_modules/@azzapp/react-native-skia-video/src/types.ts b/node_modules/@azzapp/react-native-skia-video/src/types.ts
+index c948582..e70d072 100644
+--- a/node_modules/@azzapp/react-native-skia-video/src/types.ts
++++ b/node_modules/@azzapp/react-native-skia-video/src/types.ts
+@@ -257,6 +257,13 @@ type VideoCompositionItemBase = {
+    * The duration in seconds of the item.
+    */
+   duration: number;
++  /**
++   * Media seconds played per composition second: the item covers
++   * `duration * speed` of its media. The pitch of its sound is kept.
++   * Defaults to 1.
++   * @platform android
++   */
++  speed?: number;
+ };
+ 
+ /**
 diff --git a/node_modules/@azzapp/react-native-skia-video/src/videoCompositionPlayer.ts b/node_modules/@azzapp/react-native-skia-video/src/videoCompositionPlayer.ts
 index d79d5e9..3fdaae2 100644
 --- a/node_modules/@azzapp/react-native-skia-video/src/videoCompositionPlayer.ts
