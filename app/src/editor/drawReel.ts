@@ -373,7 +373,13 @@ export function createReelDrawer(scene: ReelScene): FrameDrawer {
     } else {
       let index = 0;
       for (let i = 0; i < clips.length; i++) if (time >= clips[i].start) index = i;
-      drawClip(target, clips[index], frames[clips[index].id], time, WHOLE, black, fade);
+      const clip = clips[index];
+      // 장면이 아직 준비되지 않았으면 검은 화면 대신 먼저 그린 그림을 남겨 둔다
+      if (!clip.image && !frames[clip.id]) {
+        canvas.restore();
+        return;
+      }
+      drawClip(target, clip, frames[clip.id], time, WHOLE, black, fade);
     }
 
     for (const item of overlays) {
