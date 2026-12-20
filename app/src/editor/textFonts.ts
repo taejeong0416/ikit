@@ -1,4 +1,4 @@
-export type FontKey = 'pretendard' | 'blackHan' | 'doHyeon' | 'jua' | 'pen' | 'batang';
+export type FontKey = 'pretendard' | 'wanted' | 'blackHan' | 'bagel' | 'doHyeon' | 'jua' | 'pen' | 'gaegu' | 'batang';
 
 export const DEFAULT_FONT: FontKey = 'pretendard';
 
@@ -13,10 +13,22 @@ export const TEXT_FONTS: TextFont[] = [
     module: require('../../assets/fonts/Pretendard-Bold.otf'),
   },
   {
+    key: 'wanted',
+    label: '원티드',
+    family: 'WantedSans-Bold',
+    module: require('../../assets/fonts/WantedSans-Bold.otf'),
+  },
+  {
     key: 'blackHan',
     label: '굵은 제목',
     family: 'BlackHanSans',
     module: require('@expo-google-fonts/black-han-sans/400Regular/BlackHanSans_400Regular.ttf'),
+  },
+  {
+    key: 'bagel',
+    label: '베이글',
+    family: 'BagelFatOne',
+    module: require('@expo-google-fonts/bagel-fat-one/400Regular/BagelFatOne_400Regular.ttf'),
   },
   {
     key: 'doHyeon',
@@ -36,6 +48,12 @@ export const TEXT_FONTS: TextFont[] = [
     family: 'NanumPen',
     grow: 1.3,
     module: require('@expo-google-fonts/nanum-pen-script/400Regular/NanumPenScript_400Regular.ttf'),
+  },
+  {
+    key: 'gaegu',
+    label: '개구',
+    family: 'Gaegu-Bold',
+    module: require('@expo-google-fonts/gaegu/700Bold/Gaegu_700Bold.ttf'),
   },
   {
     key: 'batang',

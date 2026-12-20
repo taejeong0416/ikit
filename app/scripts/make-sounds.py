@@ -4,6 +4,7 @@ import wave
 from pathlib import Path
 
 import numpy as np
+from scipy.signal import fftconvolve, lfilter
 
 RATE = 44100
 OUT = Path(__file__).resolve().parent.parent / "assets" / "sounds"
@@ -74,20 +75,20 @@ def swish():
 
 
 def ding():
-    return bell(1318.5, 1.4, 3.5)
+    return room(bell(1318.5, 1.4, 3.5), 0.6, 0.15)
 
 
 def dingdong():
-    return mix(1.5, (0, bell(1318.5, 1.1, 4), 1), (0.32, bell(1046.5, 1.1, 4), 1))
+    return room(mix(1.5, (0, bell(1318.5, 1.1, 4), 1), (0.32, bell(1046.5, 1.1, 4), 1)), 0.6, 0.15)
 
 
 def sparkle():
     notes = [1568, 1976, 2349, 2637, 3136]
-    return mix(1.2, *[(i * 0.07, bell(f, 0.7, 6), 0.8 - i * 0.08) for i, f in enumerate(notes)])
+    return room(mix(1.2, *[(i * 0.07, bell(f, 0.7, 6), 0.8 - i * 0.08) for i, f in enumerate(notes)]), 0.6, 0.18)
 
 
 def correct():
-    return mix(0.9, (0, bell(784, 0.5, 6), 0.9), (0.13, bell(1174.7, 0.75, 5), 1))
+    return room(mix(0.9, (0, bell(784, 0.5, 6), 0.9), (0.13, bell(1174.7, 0.75, 5), 1)), 0.5, 0.15)
 
 
 def wrong():
@@ -135,16 +136,183 @@ def riser():
     return (tone * 0.5 + air / air.std() * 0.25) * x**1.6 * np.minimum(1, (s - t(s)) * 60)
 
 
-SOUNDS = [pop, click, whoosh, swish, ding, dingdong, sparkle, correct, wrong, boom, dudung, shutter, typing, countdown, riser]
 
+def room(sound, seconds=0.5, wet=0.18):
+    """짧은 잔향을 더해 맨 소리보다 덜 건조하게 들리게 한다"""
+    tail = rng.standard_normal(int(RATE * seconds)) * decay(seconds, 9)
+    out = np.concatenate([sound, np.zeros(len(tail))])
+    wet_part = np.zeros(len(out))
+    made = fftconvolve(sound, tail)[: len(out)]
+    wet_part[: len(made)] = made
+    return out / np.abs(sound).max() + wet * wet_part / np.abs(wet_part).max()
+
+
+def env(seconds, attack=0.005, release=0.03):
+    """앞뒤를 짧게 키우고 줄이는 모양"""
+    x = t(seconds)
+    return np.minimum(1, np.minimum(x / attack, (seconds - x) / release)).clip(0, 1)
+
+
+def bubble():
+    # 물방울이 차례로 떠오르는 소리
+    def drop(f, s=0.09):
+        x = t(s)
+        return sine(f * (1 + 1.4 * x / s), s) * np.sin(np.pi * x / s) ** 2
+    notes = [520, 640, 780, 900, 1050, 1250]
+    return room(mix(0.75, *[(i * 0.075, drop(f), 0.7 + 0.05 * i) for i, f in enumerate(notes)]), 0.4, 0.12)
+
+
+def pong():
+    x = t(0.35)
+    body = sine(620 + 260 * np.exp(-x * 45), 0.35) * decay(0.35, 14)
+    return room(body + 0.3 * sine(1240, 0.35) * decay(0.35, 30), 0.35, 0.12)
+
+
+def boing():
+    s = 0.7
+    x = t(s)
+    freq = 220 + 160 * np.sin(2 * np.pi * 9 * x) * np.exp(-x * 4) + 120 * x
+    return np.tanh(1.6 * sine(freq, s)) * decay(s, 4) * env(s, 0.004, 0.08)
+
+
+def blip():
+    s = 0.22
+    x = t(s)
+    return np.tanh(2.5 * sine(300 * 2 ** (x / s * 2.2), s)) * env(s, 0.003, 0.05)
+
+
+def twinkle():
+    notes = [1047, 1319, 1568, 2093, 2637, 3136, 2637]
+    return room(mix(1.1, *[(i * 0.06, bell(f, 0.5, 8), 0.7) for i, f in enumerate(notes)]), 0.6, 0.2)
+
+
+def tada():
+    def brass(f, s):
+        x = t(s)
+        tone = sum(sine(f * k * (1 + 0.004 * np.sin(2 * np.pi * 5.5 * x)), s) / k for k in range(1, 7))
+        return tone * env(s, 0.02, 0.25)
+    return room(mix(1.3, (0, brass(523.3, 0.14), 0.8), (0.16, brass(784, 1.1), 1), (0.16, brass(659.3, 1.1), 0.7)), 0.7, 0.2)
+
+
+def notify():
+    return room(mix(0.9, (0, bell(1760, 0.45, 9), 0.8), (0.1, bell(2637, 0.7, 7), 1)), 0.5, 0.18)
+
+
+def coin():
+    return room(mix(0.8, (0, bell(1976, 0.12, 25), 0.8), (0.08, bell(2637, 0.7, 6), 1)), 0.4, 0.12)
+
+
+def page():
+    s = 0.45
+    x = t(s) / s
+    rustle = noise(s, 1800, 9000) * (np.abs(np.sin(np.pi * x * 3)) ** 2 * 0.5 + 0.5) * np.sin(np.pi * x) ** 1.5
+    return mix(s, (0, rustle, 1), (0.32, noise(0.08, 300, 2500) * decay(0.08, 60), 0.6))
+
+
+def scratch():
+    s = 0.6
+    x = t(s)
+    speed = np.sin(2 * np.pi * 3.2 * x) * np.exp(-x * 1.5)
+    grit = noise(s, 400, 5000) * np.abs(speed)
+    tone = sine(140 + 260 * np.abs(speed), s) * np.abs(speed)
+    return (grit / grit.std() * 0.5 + tone) * env(s, 0.005, 0.05)
+
+
+def glitch():
+    s = 0.5
+    parts = []
+    at = 0.0
+    while at < s - 0.03:
+        n = 0.02 + 0.05 * rng.random()
+        f = 200 + 2500 * rng.random()
+        piece = np.sign(sine(f, n)) * 0.6 if rng.random() < 0.5 else noise(n, 800, 9000)
+        parts.append((at, piece * env(n, 0.001, 0.004), 0.6 + 0.4 * rng.random()))
+        at += n + 0.01 * rng.random()
+    return mix(s, *parts)
+
+
+def heartbeat():
+    def thump(s=0.25):
+        x = t(s)
+        return sine(48 + 40 * np.exp(-x * 30), s) * decay(s, 16)
+    beat = lambda: mix(0.45, (0, thump(), 1), (0.17, thump(), 0.75))
+    return mix(1.6, (0, beat(), 1), (0.8, beat(), 1))
+
+
+def tick():
+    tk = mix(0.05, (0, noise(0.05, 2500, 9000) * decay(0.05, 200), 1), (0, sine(2600, 0.05) * decay(0.05, 150), 0.5))
+    tock = mix(0.05, (0, noise(0.05, 1200, 5000) * decay(0.05, 200), 1), (0, sine(1700, 0.05) * decay(0.05, 150), 0.5))
+    return mix(2.0, *[(i * 0.5, tk if i % 2 == 0 else tock, 1) for i in range(4)])
+
+
+def beep():
+    s = 0.8
+    return sine(1000, s) * env(s, 0.005, 0.01)
+
+
+def bass():
+    s = 1.6
+    x = t(s)
+    body = np.tanh(2.2 * sine(42 + 80 * np.exp(-x * 30), s)) * decay(s, 2.2)
+    return mix(s, (0, body, 1), (0, noise(0.03, 1000, 6000) * decay(0.03, 150), 0.25))
+
+
+def firework():
+    s = 1.8
+    x = t(s)
+    launch = noise(0.6, 2000, 7000) * (t(0.6) / 0.6) ** 2
+    bang = noise(0.5, 60, 2500) * decay(0.5, 9)
+    crackle = np.zeros(int(RATE * 0.9))
+    for _ in range(45):
+        i = rng.integers(0, len(crackle) - 400)
+        crackle[i : i + 400] += noise(400 / RATE, 2500, 10000) * decay(400 / RATE, 300) * rng.random()
+    return mix(s, (0, launch, 0.5), (0.6, bang, 1), (0.75, crackle, 0.6))
+
+
+def sad():
+    # 슬픈 트롬본처럼 내려가는 네 음
+    def horn(f, s, slide=0):
+        x = t(s)
+        freq = f * 2 ** (-slide * x / s / 12) * (1 + 0.006 * np.sin(2 * np.pi * 5 * x))
+        tone = sum(sine(freq * k, s) / k**1.2 for k in range(1, 6))
+        return np.tanh(tone) * env(s, 0.03, 0.08)
+    notes = [(0, horn(392, 0.38), 1), (0.42, horn(370, 0.38), 1), (0.84, horn(349.2, 0.38), 1), (1.26, horn(329.6, 1.1, 1), 1)]
+    return room(mix(2.4, *notes), 0.6, 0.15)
+
+
+def k_weighted(sound):
+    """사람 귀가 크게 듣는 대역에 무게를 둔다(ITU-R BS.1770)"""
+    k = np.tan(np.pi * 1681.97 / RATE)
+    vh, vb, q = 10 ** (4 / 20), 10 ** (4 / 20) ** 0.4996, 0.7072
+    a0 = 1 + k / q + k * k
+    shelf_b = [(vh + vb * k / q + k * k) / a0, 2 * (k * k - vh) / a0, (vh - vb * k / q + k * k) / a0]
+    shelf_a = [1, 2 * (k * k - 1) / a0, (1 - k / q + k * k) / a0]
+    k = np.tan(np.pi * 38.14 / RATE)
+    q = 0.5003
+    a0 = 1 + k / q + k * k
+    high_a = [1, 2 * (k * k - 1) / a0, (1 - k / q + k * k) / a0]
+    return lfilter([1, -2, 1], high_a, lfilter(shelf_b, shelf_a, sound))
+
+
+def loudness(sound):
+    """0.1초 구간마다 잰 크기 가운데 가장 큰 값(LUFS)"""
+    power = k_weighted(sound) ** 2
+    width = int(RATE * 0.1)
+    power = np.pad(power, (0, max(0, width - len(power))))
+    return -0.691 + 10 * np.log10(np.convolve(power, np.ones(width) / width, "valid").max())
+
+SOUNDS = [pop, click, whoosh, swish, ding, dingdong, sparkle, correct, wrong, boom, dudung, shutter, typing, countdown, riser,
+          bubble, pong, boing, blip, twinkle, tada, notify, coin, page, scratch, glitch, heartbeat, tick, beep, bass, firework, sad]
+
+LOUDNESS = -11
 OUT.mkdir(parents=True, exist_ok=True)
 for make in SOUNDS:
     sound = make()
     edge = int(RATE * 0.003)
     sound[:edge] *= np.linspace(0, 1, edge)
     sound[-edge:] *= np.linspace(1, 0, edge)
-    # 가장 큰 값과 평균 크기를 함께 맞춰 효과음마다 비슷하게 들리게 한다
-    gain = min(0.8 / np.abs(sound).max(), 0.3 / sound.std())
+    # 귀로 듣는 크기를 맞추되 가장 큰 값이 넘치지 않게 한다
+    gain = min(0.7 / np.abs(sound).max(), 10 ** ((LOUDNESS - loudness(sound)) / 20))
     pcm = (sound * gain * 32767).astype("<i2")
     path = OUT / f"{make.__name__}.wav"
     with wave.open(str(path), "wb") as f:

@@ -4,8 +4,10 @@
   "main": "index.ts",
   "dependencies": {
     "@azzapp/react-native-skia-video": "1.0.0-rc.4",
+    "@expo-google-fonts/bagel-fat-one": "^0.4.0",
     "@expo-google-fonts/black-han-sans": "^0.4.1",
     "@expo-google-fonts/do-hyeon": "^0.4.1",
+    "@expo-google-fonts/gaegu": "^0.4.1",
     "@expo-google-fonts/gowun-batang": "^0.4.1",
     "@expo-google-fonts/jua": "^0.4.1",
     "@expo-google-fonts/nanum-pen-script": "^0.4.0",
