@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, BackHandler, Linking, StyleSheet, View } from 'react-native';
 import { requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
 import { Blend, Captions, Ellipsis, Music, Redo2, Sticker, Undo2 } from 'lucide-react-native';
@@ -283,7 +283,8 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
         timelineRef.current?.scrollToTime(t);
         if (markOf(t) !== mark) {
           mark = markOf(t);
-          setTime(t);
+          // 화면을 다시 그리는 동안 재생선이 멈추지 않게 한다
+          startTransition(() => setTime(t));
         }
         if (t >= live.current.total && !player.isPlaying) {
           finishPlayback();
@@ -1065,7 +1066,6 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
       </View>
       <PlaybackBar
         clock={clock}
-        time={time}
         total={totalDuration(shown)}
         clips={clipRanges(shown)}
         playing={playing}

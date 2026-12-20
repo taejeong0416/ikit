@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Pause, Play } from 'lucide-react-native';
-import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
+import Animated, { useAnimatedReaction, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import type { Range } from '../../editor/project';
 import { formatTime } from '../../editor/timeline';
@@ -10,7 +11,6 @@ import { colors, disabledOpacity, fonts, fontSize, hitArea, size, space } from '
 type Props = {
   // 화면을 그릴 때마다 바뀌는 재생 시각
   clock: SharedValue<number>;
-  time: number;
   total: number;
   clips: Range[];
   playing: boolean;
@@ -22,9 +22,21 @@ type Props = {
 
 const KNOB = 14;
 
+// 초가 바뀔 때 글자만 다시 그린다
+function Clock({ clock, total }: { clock: SharedValue<number>; total: number }) {
+  const [second, setSecond] = useState(() => Math.floor(clock.get()));
+  useAnimatedReaction(
+    () => Math.floor(clock.value),
+    (now, before) => {
+      if (now !== before) scheduleOnRN(setSecond, now);
+    },
+  );
+  return <Text style={styles.time}>{`${formatTime(second)} / ${formatTime(total)}`}</Text>;
+}
+
 // 컷의 길이만큼 나뉜 재생 막대
 export default function PlaybackBar(props: Props) {
-  const { clock, time, total, clips, playing, canPlay, onToggle } = props;
+  const { clock, total, clips, playing, canPlay, onToggle } = props;
   const [width, setWidth] = useState(0);
   const latest = useRef({ ...props, width });
   useEffect(() => {
@@ -84,7 +96,7 @@ export default function PlaybackBar(props: Props) {
         accessibilityLabel="재생 위치"
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
         onAccessibilityAction={(e) => {
-          const moved = time + (e.nativeEvent.actionName === 'increment' ? 1 : -1);
+          const moved = clock.get() + (e.nativeEvent.actionName === 'increment' ? 1 : -1);
           props.onScrubStart();
           props.onScrub(Math.min(total, Math.max(0, moved)), true);
         }}
@@ -97,7 +109,7 @@ export default function PlaybackBar(props: Props) {
         </Animated.View>
         <Animated.View style={[styles.knob, knob]} pointerEvents="none" />
       </View>
-      <Text style={styles.time}>{`${formatTime(time)} / ${formatTime(total)}`}</Text>
+      <Clock clock={clock} total={total} />
     </View>
   );
 }
