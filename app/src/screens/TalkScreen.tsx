@@ -30,7 +30,7 @@ export default function TalkScreen({ replies, onWrite }: Props) {
         <Bubble>{m.text}</Bubble>
         {reply !== '' && (
           <>
-            <Text style={[kit.sub, kit.right]}>{replies.isEdited(m.id) ? '내가 쓴 답장' : 'AI가 쓴 답장'}</Text>
+            <Text style={[kit.sub, kit.right]}>{!replies.isEdited(m.id) ? 'AI가 쓴 답장' : m.reply ? '내가 고친 답장' : '내가 쓴 답장'}</Text>
             <Bubble mine>{reply}</Bubble>
           </>
         )}
