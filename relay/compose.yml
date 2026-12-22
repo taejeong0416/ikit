@@ -1,0 +1,23 @@
+name: ikit
+services:
+  relay:
+    build: .
+    init: true
+    restart: unless-stopped
+    # RELAY_KEY와 CLAUDE_CODE_OAUTH_TOKEN
+    env_file: .env
+    mem_limit: 1g
+    cpus: 1
+    pids_limit: 200
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: [/tmp, "/home/node:uid=1000,gid=1000"]
+    logging:
+      options: { max-size: 1m, max-file: "2" }
+    ports: ["127.0.0.1:8787:8787"]
+    # 서버의 Caddy가 ikit-relay라는 이름으로 부른다
+    networks:
+      web: { aliases: [ikit-relay] }
+networks:
+  web: { name: mazimi_default, external: true }
