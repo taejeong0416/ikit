@@ -47,7 +47,6 @@ export default function DealScreen({ deal, sent, cover, checks, finished, onRepl
   return (
     <Screen
       onBack={onBack}
-      example
       headline={headline}
       above={
         <View style={styles.head}>

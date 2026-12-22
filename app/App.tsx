@@ -10,8 +10,10 @@ import TabBar from './src/components/TabBar';
 import type { Tab } from './src/components/TabIcon';
 import { ToastProvider, useToast } from './src/components/Toast';
 import TextSheet from './src/components/editor/TextSheet';
+import { COVERS } from './src/data/covers';
 import { SAY, type Script, type Subject } from './src/data/dialogs';
-import { dealOf, DEALS, type Deal } from './src/data/example';
+import { BEST, dealOf, DEALS, type Deal } from './src/data/example';
+import { addExampleReels } from './src/data/exampleReels';
 import {
   addMedia,
   closeShoot,
@@ -52,13 +54,6 @@ type Page =
   | { kind: 'deal' | 'shoot' | 'publish' | 'reel'; id: string }
   | { kind: 'income' | 'talk' | 'new' };
 
-const HINTS: Record<Tab, string> = {
-  home: '오늘 뭐부터 하지?',
-  create: '요즘 뭐 찍으면 좋을까?',
-  deals: '이 제안 답장 좀 써 줘',
-  stats: '이 릴스 왜 잘된 거야?',
-};
-
 const readWorks = () => ({ reels: listReels(), shoots: listShoots() });
 
 function Main({ onImporting }: { onImporting: (text: string | null) => void }) {
@@ -83,6 +78,10 @@ function Main({ onImporting }: { onImporting: (text: string | null) => void }) {
     setTab(next);
     setPages(onTop);
   };
+
+  useEffect(() => {
+    if (example) addExampleReels(reels).then((added) => added && refresh());
+  }, [example]);
 
   useEffect(() => {
     onImporting(importing && importText(importing));
@@ -280,11 +279,12 @@ function Main({ onImporting }: { onImporting: (text: string | null) => void }) {
         <AssistantScreen
           key={pages.length}
           {...page}
+          example={example}
           onWrite={setWriting}
           onSendReply={(dealId, text) => {
             replies.edit(dealId, text);
             replies.send(dealId);
-            toast('예시 화면이라 실제로 보내지는 않았어요.');
+            toast('답장을 보냈어요.');
             setPages([]);
           }}
           onShoot={startShoot}
@@ -318,6 +318,7 @@ function Main({ onImporting }: { onImporting: (text: string | null) => void }) {
           example={example}
           coverOf={({ open: to }) => {
             if (to.kind === 'edit') return coverOf(to.dealId);
+            if (to.kind === 'plan') return COVERS[BEST.id];
             const shoot = to.kind === 'shoot' && shoots.find(({ id }) => id === to.id);
             return shoot ? shootCover(shoot) : undefined;
           }}
@@ -382,7 +383,7 @@ function Main({ onImporting }: { onImporting: (text: string | null) => void }) {
         <>
           <View style={styles.fill}>{body()}</View>
           {page?.kind !== 'chat' && (
-            <AskBar hint={page?.kind === 'income' ? '입금 언제 되는지 물어봐 줘' : HINTS[tab]} onPress={() => push({ kind: 'chat', subject: { kind: 'free' }, typing: true })} />
+            <AskBar onPress={() => push({ kind: 'chat', subject: { kind: 'free' }, typing: true })} />
           )}
           <TabBar tab={tab} onChange={(next) => go(next)} />
         </>

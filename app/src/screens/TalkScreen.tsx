@@ -19,7 +19,7 @@ export default function TalkScreen({ replies, onWrite, onBack }: Props) {
 
   const send = (...messages: Message[]) => {
     replies.send(...messages.map((m) => m.id));
-    toast('예시 화면이라 실제로 보내지는 않았어요.');
+    toast(messages.length > 1 ? `답장 ${messages.length}개를 보냈어요.` : '답장을 보냈어요.');
   };
 
   const talk = (m: Message) => {
@@ -44,7 +44,6 @@ export default function TalkScreen({ replies, onWrite, onBack }: Props) {
       headline={
         ready > 0 ? `답장 *${ready}개*를\n써 뒀어요` : left.length > 0 ? `댓글 *${left.length}개*가\n남았어요` : '답장을 모두\n보냈어요'
       }
-      example
     >
       {praise.length > 0 && (
         <>

@@ -3,6 +3,7 @@ import { Image, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, t
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronLeft, ChevronRight, Plus, type LucideIcon } from 'lucide-react-native';
 
+import type { Cover } from '../data/covers';
 import { toDisplayText } from '../text/wordJoiner';
 import { colors, fonts, fontSize, hand, hitArea, outline, size, space } from '../theme';
 import { MarkedText } from './Marker';
@@ -18,7 +19,6 @@ type ScreenProps = {
   name?: string;
   onBack?: () => void;
   headline?: string;
-  example?: boolean;
   // 이름과 제목 사이에 놓는 것
   above?: ReactNode;
   // 맨 아래에 붙는 버튼
@@ -26,7 +26,7 @@ type ScreenProps = {
   children: ReactNode;
 };
 
-export function Screen({ name, onBack, headline, example = false, above, footer, children }: ScreenProps) {
+export function Screen({ name, onBack, headline, above, footer, children }: ScreenProps) {
   const insets = useSafeAreaInsets();
   return (
     <View style={styles.fill}>
@@ -39,7 +39,6 @@ export function Screen({ name, onBack, headline, example = false, above, footer,
           ) : (
             <Text style={styles.name}>{name}</Text>
           )}
-          {example && <Text style={kit.sub}>예시 화면</Text>}
         </View>
         {above}
         {headline && <MarkedText style={kit.headline}>{headline}</MarkedText>}
@@ -56,13 +55,13 @@ export const Section = ({ children }: { children: ReactNode }) => (
   </Text>
 );
 
-type PicProps = { cover?: string; mark?: string; icon?: LucideIcon; style?: StyleProp<ViewStyle> };
+type PicProps = { cover?: Cover; mark?: string; icon?: LucideIcon; style?: StyleProp<ViewStyle> };
 
 // 릴스 표지. 표지가 없으면 짧은 글이나 아이콘을 둔다
 export const Pic = ({ cover, mark, icon: Icon, style }: PicProps) => (
   <View style={[styles.pic, style]}>
     {cover ? (
-      <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} resizeMethod="resize" />
+      <Image source={typeof cover === 'number' ? cover : { uri: cover }} style={styles.cover} resizeMethod="resize" />
     ) : mark ? (
       <Text style={styles.picText} numberOfLines={1} adjustsFontSizeToFit>
         {mark}
@@ -165,6 +164,8 @@ const styles = StyleSheet.create({
     lineHeight: 24,
   },
   pic: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', ...hand.button, backgroundColor: colors.raised },
+  // 앱에 든 사진은 크기를 적지 않으면 원래 크기로 그려진다
+  cover: { position: 'absolute', width: '100%', height: '100%' },
   picText: { paddingHorizontal: space.xs, color: colors.text, fontFamily: fonts.bold, fontSize: fontSize.title },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 68, paddingVertical: space.sm },
   rowTitle: { lineHeight: 22 },

@@ -15,7 +15,6 @@ export default function IncomeScreen({ onOpenDeal, onBack }: { onOpenDeal: (deal
   return (
     <Screen
       onBack={onBack}
-      example
       headline={total > 0 ? `${month}에 *${total}만 원*\n들어와요` : `받을 돈이\n*${shown}만 원* 있어요`}
     >
       {total > 0 && (

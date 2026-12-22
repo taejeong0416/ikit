@@ -222,7 +222,6 @@ export default function DealsScreen(props: Props) {
   return (
     <Screen
       name="협찬"
-      example
       above={
         <View style={styles.tabs} accessibilityRole="tablist">
           {([['목록', LayoutGrid, false], ['달력', CalendarDays, true]] as const).map(([name, Icon, value]) => {

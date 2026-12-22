@@ -5,13 +5,14 @@ import Assistant from '../components/Assistant';
 import Button from '../components/Button';
 import { Body, kit, Pic } from '../components/kit';
 import { MarkedText } from '../components/Marker';
+import type { Cover } from '../data/covers';
 import { mostUrgent, type Suggestion } from '../data/suggestions';
 import { hitArea, space } from '../theme';
 
 type Props = {
   suggestions: Suggestion[];
   example: boolean;
-  coverOf: (suggestion: Suggestion) => string | undefined;
+  coverOf: (suggestion: Suggestion) => Cover | undefined;
   onOpen: (suggestion: Suggestion) => void;
   onExample: (on: boolean) => void;
   onNewReel: () => void;
@@ -36,7 +37,9 @@ export default function HomeScreen(props: Props) {
   return (
     <ScrollView contentContainerStyle={styles.body}>
       <View style={styles.head}>
-        <Assistant mood={resting ? 'sleep' : example ? 'smile' : 'happy'} />
+        <Pressable onLongPress={() => onExample(!example)}>
+          <Assistant mood={resting ? 'sleep' : example ? 'smile' : 'happy'} />
+        </Pressable>
         <MarkedText style={kit.headline}>
           {resting ? '오늘은 쉬어도 돼요' : example ? '오늘은 뭐 할까요?' : '무엇부터 할까요?'}
         </MarkedText>
@@ -72,13 +75,15 @@ export default function HomeScreen(props: Props) {
           </View>
         </Pressable>
       ))}
-      <Pressable
-        style={({ pressed }) => [hitArea, styles.example, pressed && styles.pressed]}
-        onPress={() => onExample(!example)}
-        accessibilityRole="button"
-      >
-        <Body style={kit.sub}>{example ? '예시 화면이에요. 예시 끄기' : '예시로 둘러보기'}</Body>
-      </Pressable>
+      {!example && (
+        <Pressable
+          style={({ pressed }) => [hitArea, styles.example, pressed && styles.pressed]}
+          onPress={() => onExample(true)}
+          accessibilityRole="button"
+        >
+          <Body style={kit.sub}>예시로 둘러보기</Body>
+        </Pressable>
+      )}
     </ScrollView>
   );
 }

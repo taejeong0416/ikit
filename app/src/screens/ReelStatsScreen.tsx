@@ -1,8 +1,9 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import Button from '../components/Button';
-import { Body, kit, Screen } from '../components/kit';
+import { Body, kit, Pic, Screen } from '../components/kit';
 import { MarkedText } from '../components/Marker';
+import { COVERS } from '../data/covers';
 import { canRemake } from '../data/dialogs';
 import { dayFrom, POSTS } from '../data/example';
 import { compare, groupName, METRIC_NAMES, rankOf, readPost, tagOf, withGa, type Metric } from '../data/insights';
@@ -19,13 +20,15 @@ export default function ReelStatsScreen({ id, onPlan, onBack }: Props) {
   return (
     <Screen
       onBack={onBack}
-      example
       headline={post.name}
       footer={<Button label={canRemake(id) ? '첫 장면 바꿔 다시 만들기' : '비서와 비슷한 릴스 기획하기'} onPress={onPlan} />}
     >
-      <Text style={kit.sub}>{`${dayFrom(-post.ago)}에 올림`}</Text>
-      <View style={styles.rank}>
-        <MarkedText style={kit.title}>{rank ?? '평소와 비슷해요'}</MarkedText>
+      <View style={styles.head}>
+        <Pic cover={COVERS[id]} style={styles.pic} />
+        <View style={styles.rank}>
+          <Text style={kit.sub}>{`${dayFrom(-post.ago)}에 올림`}</Text>
+          <MarkedText style={kit.title}>{rank ?? '평소와 비슷해요'}</MarkedText>
+        </View>
       </View>
       <Body>{readPost(post, POSTS).text}</Body>
       <View style={styles.list}>
@@ -57,7 +60,9 @@ export default function ReelStatsScreen({ id, onPlan, onBack }: Props) {
 }
 
 const styles = StyleSheet.create({
-  rank: { marginVertical: space.md },
+  head: { flexDirection: 'row', alignItems: 'center', gap: space.lg, marginVertical: space.md },
+  pic: { width: 90, height: 120 },
+  rank: { flex: 1, gap: space.xs },
   list: { gap: space.md, marginVertical: space.page },
   line: { flexDirection: 'row', justifyContent: 'space-between' },
   track: { height: 8, marginVertical: space.xs + 2, borderRadius: space.xs, backgroundColor: colors.raised },

@@ -1,4 +1,4 @@
-import { BEST, dealOf, feeOf, POSTS } from './example';
+import { BEST, dayFrom, dealOf, DEALS, feeOf, POSTS, sumOf, waitingPay } from './example';
 import { readPost, tagNote, tagOf } from './insights';
 import { totalSeconds, type Scene } from './shoot';
 
@@ -121,7 +121,7 @@ export function opening(subject: Subject): Reply {
     const { title, scenes } = REMAKES[subject.reelId];
     return scriptReply('첫 3초에 결과가 보이게 첫 장면을 바꿨어요.', { topic: title, scenes });
   }
-  if (subject.kind === 'plan' && subject.reelId && subject.reelId !== BEST.id) return topicsReply('예시로 고른 주제예요. 어떤 걸로 할까요?', TOPICS.slice(0, 3));
+  if (subject.kind === 'plan' && subject.reelId && subject.reelId !== BEST.id) return topicsReply('이어서 찍을 만한 주제를 세 개 골랐어요. 어떤 걸로 할까요?', TOPICS.slice(0, 3));
   if (subject.kind === 'plan') return topicsReply('메이크업으로 이어서 찍을 만한 주제를 세 개 골랐어요. 어떤 걸로 할까요?', TOPICS.slice(0, 3));
   if (subject.kind === 'paste') {
     return { mood: 'worry', say: '제안을 읽는 AI가 아직 연결되지 않았어요. 어떻게 정리되는지 예시로 먼저 볼까요?', next: [SAY.example] };
@@ -148,7 +148,7 @@ export function respond(subject: Subject, said: string, script: Script | null): 
     if (said === SAY.refuse) return { mood: 'write', say: '정중하게 거절하는 답장이에요.', draft: deal.refuseDraft, next: [SAY.first, SAY.price] };
     if (said === SAY.first) return opening(subject);
   }
-  if (said === SAY.topics) return topicsReply('예시로 고른 주제예요. 어떤 걸로 할까요?', TOPICS.slice(0, 3));
+  if (said === SAY.topics) return topicsReply('찍을 만한 주제를 세 개 골랐어요. 어떤 걸로 할까요?', TOPICS.slice(0, 3));
   if (said === SAY.others) return topicsReply('다른 주제를 세 개 더 골랐어요.', TOPICS.slice(3));
   if (said === SAY.short) {
     const short = [...TOPICS].sort((a, b) => totalSeconds(a.scenes) - totalSeconds(b.scenes)).slice(0, 3);
@@ -167,6 +167,51 @@ export function respond(subject: Subject, said: string, script: Script | null): 
   }
   return null;
 }
+
+const withEun = (word: string) => `${word}${(word.charCodeAt(word.length - 1) - 0xac00) % 28 > 0 ? '은' : '는'}`;
+
+// 직접 쓴 말에 든 낱말을 보고 예시 숫자로 답한다
+const ANSWERS: [RegExp, () => Reply][] = [
+  [
+    /입금|정산|받을 돈|들어오는 돈|수입/,
+    () => {
+      const each = waitingPay().map((deal) =>
+        deal.payIn === undefined ? `${deal.brand} ${feeOf(deal)}은 입금일을 아직 몰라요.` : `${deal.brand} ${feeOf(deal)}은 ${dayFrom(deal.payIn)}에 들어와요.`,
+      );
+      return { mood: 'smile', say: `받을 돈은 모두 ${sumOf(waitingPay())}만 원이에요. ${each.join(' ')}`, next: [] };
+    },
+  ],
+  [
+    /일정|마감|이번 주|뭐부터/,
+    () => {
+      const near = DEALS.filter(({ stage }) => stage === '제안' || stage === '제작').map(({ short, due }) => `${withEun(short)} ${due}`);
+      return { mood: 'write', say: `${near.join(', ')}예요. 오늘은 그린데이 답장부터 하면 돼요.`, next: [] };
+    },
+  ],
+  [
+    /왜|잘된|잘됐|분석|조회|저장/,
+    () => ({ mood: 'idea', say: `${BEST.name}는 ${BEST.note}였어요. ${readPost(postOf(), POSTS).text}`, next: [SAY.topics] }),
+  ],
+  [
+    /협찬|제안|답장/,
+    () => {
+      const offers = DEALS.filter(({ stage }) => stage === '제안').map(({ short, due }) => `${withEun(short)} ${due}`);
+      return { mood: 'write', say: `답할 제안이 ${offers.length}개 있어요. ${offers.join(', ')}이에요. 답장은 둘 다 써 뒀어요.`, next: [] };
+    },
+  ],
+  [/주제|찍|기획|릴스/, () => respond({ kind: 'free' }, SAY.topics, null)!],
+];
+export const answerExample = (text: string): Reply | null => ANSWERS.find(([words]) => words.test(text))?.[1]() ?? null;
+
+export const MISSED: Reply = {
+  mood: 'think',
+  say: '일정, 협찬, 입금, 릴스 성과를 물어보거나 찍을 주제를 골라 달라고 해 보세요.',
+  next: [],
+};
+
+// 입력창으로 연 대화에 보이는 지난 대화
+export const pastTalk = () =>
+  ['루미 입금 언제 돼?', '틴트 릴스는 왜 잘된 거야?'].map((said) => ({ said, reply: answerExample(said)! }));
 
 // 한 줄이 한 장면이다. 늘린 줄은 새 장면이 된다
 export function editScript(script: Script, text: string): Script {

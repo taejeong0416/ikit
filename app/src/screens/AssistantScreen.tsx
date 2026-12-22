@@ -4,11 +4,15 @@ import { ArrowUp, ChevronRight } from 'lucide-react-native';
 
 import Assistant from '../components/Assistant';
 import Button from '../components/Button';
-import { Back, Body, kit } from '../components/kit';
+import { Back, Body, kit, Pic } from '../components/kit';
+import { COVERS, TOPIC_COVERS } from '../data/covers';
 import {
+  answerExample,
   chooseTopic,
   editScript,
+  MISSED,
   opening,
+  pastTalk,
   refOf,
   respond,
   SAY,
@@ -17,6 +21,7 @@ import {
   type Script,
   type Subject,
 } from '../data/dialogs';
+import { BEST } from '../data/example';
 import { totalSeconds } from '../data/shoot';
 import { useKeyboardInset } from '../editor/useKeyboardInset';
 import { colors, disabledOpacity, fonts, fontSize, hand, hitArea, outline, size, space } from '../theme';
@@ -30,6 +35,7 @@ type Props = {
   said?: string;
   // 입력창을 눌러 열었으면 바로 쓰게 한다
   typing?: boolean;
+  example: boolean;
   onWrite: (writing: Writing) => void;
   onSendReply: (dealId: string, text: string) => void;
   onShoot: (script: Script) => void;
@@ -40,11 +46,13 @@ type Props = {
 const THINK_MS = 500;
 
 export default function AssistantScreen(props: Props) {
-  const { subject, said, typing = false, onWrite, onSendReply, onShoot, onExample, onBack } = props;
+  const { subject, said, typing = false, example, onWrite, onSendReply, onShoot, onExample, onBack } = props;
   const [lines, setLines] = useState<Line[]>(() => {
     const first: Line[] = [{ reply: opening(subject) }];
     const answer = said && respond(subject, said, null);
-    return answer ? [{ me: said }, { reply: answer }] : first;
+    if (answer) return [{ me: said }, { reply: answer }];
+    const past = example && subject.kind === 'free' ? pastTalk() : [];
+    return [...past.flatMap((one): Line[] => [{ me: one.said }, { reply: one.reply }]), ...first];
   });
   const [thinking, setThinking] = useState(false);
   const [draft, setDraft] = useState('');
@@ -72,7 +80,9 @@ export default function AssistantScreen(props: Props) {
     }
     // 답하지 못한 말 다음에도 앞의 대본을 이어서 고친다
     const script = lines.findLast((line) => 'reply' in line && line.reply.script);
-    const answer = respond(subject, text, script && 'reply' in script ? script.reply.script! : null);
+    const answer =
+      respond(subject, text, script && 'reply' in script ? script.reply.script! : null) ??
+      (example ? (answerExample(text) ?? MISSED) : null);
     setLines((old) => [...old, { me: text }]);
     setThinking(true);
     timer.current = setTimeout(() => {
@@ -154,6 +164,7 @@ export default function AssistantScreen(props: Props) {
             disabled={!active}
             accessibilityRole="button"
           >
+            <Pic cover={TOPIC_COVERS[title]} style={styles.pic} />
             <View style={styles.fill}>
               <Body style={kit.title}>{title}</Body>
               <Body style={kit.sub}>{note}</Body>
@@ -172,7 +183,6 @@ export default function AssistantScreen(props: Props) {
           <Back onPress={onBack} />
         </View>
         <Assistant mood={thinking ? 'think' : (latest?.mood ?? 'smile')} small />
-        <Text style={[kit.sub, styles.example]}>예시 대화</Text>
       </View>
       <ScrollView
         ref={logRef}
@@ -183,9 +193,12 @@ export default function AssistantScreen(props: Props) {
         accessibilityLiveRegion="polite"
       >
         {ref && (
-          <View>
-            <Text style={kit.strong}>{ref.title}</Text>
-            <Text style={kit.strong}>{ref.note}</Text>
+          <View style={styles.topic}>
+            {subject.kind === 'plan' && <Pic cover={COVERS[subject.reelId ?? BEST.id]} style={styles.pic} />}
+            <View style={styles.fill}>
+              <Text style={kit.strong}>{ref.title}</Text>
+              <Text style={kit.strong}>{ref.note}</Text>
+            </View>
           </View>
         )}
         {lines.map((line, i) =>
@@ -221,8 +234,6 @@ export default function AssistantScreen(props: Props) {
           submitBehavior="submit"
           returnKeyType="send"
           maxLength={300}
-          placeholder="메시지"
-          placeholderTextColor={colors.sub}
           accessibilityLabel="비서에게 말하기"
         />
         <Pressable
@@ -244,7 +255,6 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   top: { height: 76, alignItems: 'center', justifyContent: 'center' },
   back: { position: 'absolute', left: space.sm, top: 14 },
-  example: { position: 'absolute', right: space.page, top: 28 },
   log: { gap: space.lg, paddingHorizontal: space.page, paddingVertical: space.md },
   me: {
     alignSelf: 'flex-end',
@@ -260,7 +270,8 @@ const styles = StyleSheet.create({
   two: { flexDirection: 'row', gap: space.sm, marginTop: space.md },
   scene: { flexDirection: 'row', paddingVertical: space.xs },
   seconds: { width: 44, color: colors.sub },
-  topic: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56 },
+  topic: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  pic: { width: 56, height: 72 },
   next: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   dim: { opacity: disabledOpacity },
   ask: {

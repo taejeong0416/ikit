@@ -145,8 +145,6 @@ export default function ChatPanel(props: Props) {
           submitBehavior="submit"
           returnKeyType="send"
           maxLength={300}
-          placeholder={target ? '여기 조금만 짧게' : '자막 좀 크게 해 줘'}
-          placeholderTextColor={colors.sub}
           accessibilityLabel="채팅으로 편집하기"
         />
         <Pressable

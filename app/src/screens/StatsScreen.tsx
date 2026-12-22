@@ -2,8 +2,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Link } from 'lucide-react-native';
 
 import Button from '../components/Button';
-import { Body, kit, Screen, Section } from '../components/kit';
+import { Body, kit, Pic, Screen, Section } from '../components/kit';
 import { MarkedText } from '../components/Marker';
+import { COVERS } from '../data/covers';
 import { MY_HOUR, ONLINE, POSTS } from '../data/example';
 import { bestHours, hourText, ratioText, resultFirstLift, tagNote, tagOf, tagText } from '../data/insights';
 import { colors, fonts, fontSize, hand, space } from '../theme';
@@ -32,7 +33,7 @@ export default function StatsScreen({ example, onPlan, onOpen, onConnect, onExam
   const { count, ratio } = resultFirstLift(POSTS);
   const { peak, post } = bestHours(ONLINE);
   return (
-    <Screen name="분석" headline={'완성된 모습부터\n보여 주면 잘돼요'} example>
+    <Screen name="분석" headline={'완성된 모습부터\n보여 주면 잘돼요'}>
       <View style={styles.reason}>
         <MarkedText style={kit.text}>{`그렇게 시작한 릴스 ${count}개는\n저장이 평소의 *${ratioText(ratio)}*였어요`}</MarkedText>
       </View>
@@ -51,7 +52,7 @@ export default function StatsScreen({ example, onPlan, onOpen, onConnect, onExam
               accessibilityRole="button"
               accessibilityLabel={`${one.name}, ${tagNote(tag)}`}
             >
-              <Body style={styles.name}>{one.name.replace(' 릴스', '')}</Body>
+              <Pic cover={COVERS[one.id]} style={styles.photo} />
               {tag && <Text style={[styles.tag, tag.ratio > 1 ? styles.good : styles.low]}>{tagText(tag)}</Text>}
             </Pressable>
           );
@@ -90,15 +91,23 @@ const styles = StyleSheet.create({
   cell: {
     flexBasis: '32%',
     flexGrow: 1,
-    minHeight: 116,
-    justifyContent: 'space-between',
+    aspectRatio: 0.8,
+    justifyContent: 'flex-end',
     alignItems: 'flex-start',
-    gap: space.sm,
-    padding: space.md,
-    backgroundColor: colors.surface,
+    padding: space.sm,
   },
   pressed: { opacity: 0.6 },
-  name: { fontFamily: fonts.semibold, lineHeight: 21 },
+  photo: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 0,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+  },
   tag: {
     overflow: 'hidden',
     paddingHorizontal: space.sm,
