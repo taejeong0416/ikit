@@ -1,5 +1,5 @@
-import { canRemake, refOf, chooseTopic, editScript, opening, respond, SAY, withRo, type Reply, type Subject } from '../dialogs';
-import { POSTS } from '../example';
+import { answerExample, canRemake, pastTalk, refOf, chooseTopic, editScript, opening, respond, SAY, withRo, type Reply, type Subject } from '../dialogs';
+import { dayFrom, POSTS } from '../example';
 import { totalSeconds } from '../shoot';
 
 jest.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: {} }));
@@ -54,4 +54,20 @@ test('첫 3초에 많이 넘긴 릴스는 첫 장면을 바꾼 대본이 바로 
     expect(refOf(subject)?.title).toBe(name);
     expect(opening(subject).script !== undefined).toBe(canRemake(id));
   }
+});
+
+test('물은 말에 예시 숫자로 답한다', () => {
+  const said = (text: string) => answerExample(text)?.say;
+  expect(said('입금 언제 돼?')).toContain(`루미 코스메틱 120만 원은 ${dayFrom(7)}에`);
+  expect(said('이번 주 일정 알려 줘')).toContain('데일리핏은 내일까지 게시');
+  expect(said('협찬 제안 온 거 있어?')).toContain('그린데이는 오늘 18:00까지 답장');
+  expect(said('틴트 릴스 왜 잘됐어?')).toContain('저장이 평소의 2.1배');
+  expect(answerExample('요즘 뭐 찍으면 좋을까?')?.topics).toHaveLength(3);
+  expect(answerExample('안녕')).toBeNull();
+});
+
+test('지난 대화의 물음에는 모두 답이 있다', () => {
+  const talk = pastTalk();
+  expect(talk.length).toBeGreaterThan(0);
+  for (const { said, reply } of talk) expect([said, reply]).toEqual([said, answerExample(said)]);
 });
