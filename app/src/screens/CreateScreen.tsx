@@ -1,49 +1,40 @@
 import type { ReactNode } from 'react';
-import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { ChevronRight, Plus, Trash2 } from 'lucide-react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ChevronRight, Images, MessageCircle, Trash2, type LucideIcon } from 'lucide-react-native';
 
 import Button from '../components/Button';
-import { kit, Mark, Section, TabScreen } from '../components/kit';
-import { dealOf, DEALS, TOPICS } from '../data/example';
-import { deleteReel, type ReelSummary } from '../editor/store';
+import { Body, kit, Pic, Row, Screen, Section, Slot } from '../components/kit';
+import { MarkedText } from '../components/Marker';
+import type { Deal } from '../data/example';
+import type { Shoot } from '../data/shoot';
+import type { ReelSummary } from '../editor/store';
 import { formatTime, formatWhen } from '../editor/timeline';
-import { colors, fonts, fontSize, hand, hitArea, outline, radius, size, space } from '../theme';
+import { colors, hand, hitArea, outline, space } from '../theme';
 
 type Props = {
+  // 마감이 가까운 순서
   reels: ReelSummary[];
-  onNew: (name?: string) => void;
+  shoots: Shoot[];
+  // 아직 편집을 시작하지 않은 협찬
+  waiting: Deal[];
+  // 맨 앞의 릴스에 지켜야 할 마감이 있는지
+  urgent: boolean;
+  subOf: (reel: ReelSummary) => string | null;
+  shootCover: (shoot: Shoot) => string | undefined;
+  onNew: () => void;
+  onPick: () => void;
+  onPlan: () => void;
   onOpen: (reelId: string) => void;
+  onOpenShoot: (id: string) => void;
   onEditDeal: (dealId: string) => void;
-  onDeleted: () => void;
+  onDelete: (id: string) => void;
 };
 
-function Tile(props: { title: string; sub: string; cover: ReactNode; onPress: () => void; onDelete?: () => void }) {
-  const { title, sub, cover, onPress, onDelete } = props;
-  return (
-    <View style={styles.tile}>
-      <Pressable
-        style={({ pressed }) => pressed && styles.pressed}
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel={`${title}, ${sub}`}
-      >
-        <View style={styles.cover}>{cover}</View>
-        <Text style={[kit.strong, styles.name]} numberOfLines={2}>
-          {title}
-        </Text>
-        <Text style={kit.sub} numberOfLines={1}>
-          {sub}
-        </Text>
-      </Pressable>
-      {onDelete && <Trash name={title} onPress={onDelete} />}
-    </View>
-  );
-}
+type TileProps = { cover: ReactNode; title: string; sub?: string; onPress: () => void; onDelete?: () => void };
 
-// 카드 오른쪽 위에 놓는 지우기 버튼
 const Trash = ({ name, onPress }: { name: string; onPress: () => void }) => (
   <Pressable
-    style={({ pressed }) => [styles.trash, pressed && styles.pressed]}
+    style={({ pressed }) => [hitArea, styles.trash, pressed && styles.dim]}
     onPress={onPress}
     accessibilityRole="button"
     accessibilityLabel={`${name} 지우기`}
@@ -54,131 +45,160 @@ const Trash = ({ name, onPress }: { name: string; onPress: () => void }) => (
   </Pressable>
 );
 
-export default function CreateScreen({ reels, onNew, onOpen, onEditDeal, onDeleted }: Props) {
-  // 가장 최근에 고친 릴스를 크게 둔다
-  const [recent, ...rest] = reels;
-  const due = dealOf(recent?.dealId ?? null)?.due;
-  // 편집을 시작한 협찬은 내 릴스로 나온다
-  const waiting = DEALS.filter((deal) => deal.reelGuide && !reels.some((reel) => reel.dealId === deal.id));
+const Tile = ({ cover, title, sub, onPress, onDelete }: TileProps) => (
+  <View style={styles.tile}>
+    <Pressable style={({ pressed }) => pressed && styles.dim} onPress={onPress} accessibilityRole="button">
+      {cover}
+      <Body style={kit.strong}>{title}</Body>
+      {sub && <Body style={kit.sub}>{sub}</Body>}
+    </Pressable>
+    {onDelete && <Trash name={title} onPress={onDelete} />}
+  </View>
+);
 
-  const confirmDelete = (reel: ReelSummary) =>
-    Alert.alert('릴스를 지울까요?', `${reel.name}의 편집 내용이 사라져요. 갤러리의 영상은 그대로 있어요.`, [
+const PLAN = { title: '비서와 주제부터 정하기', sub: '주제를 고르면 대본을 써 줄게요' };
+
+export default function CreateScreen(props: Props) {
+  const { reels, shoots, waiting, urgent, subOf, shootCover, onNew, onPick, onPlan, onOpen, onOpenShoot, onEditDeal, onDelete } = props;
+  const [first, ...rest] = reels;
+  const remove = (id: string, name: string) =>
+    Alert.alert('릴스를 지울까요?', `${name}에 넣은 내용이 사라져요. 갤러리의 영상은 그대로 있어요.`, [
       { text: '취소', style: 'cancel' },
-      {
-        text: '지우기',
-        style: 'destructive',
-        onPress: () => {
-          deleteReel(reel.id);
-          onDeleted();
-        },
-      },
+      { text: '지우기', style: 'destructive', onPress: () => onDelete(id) },
     ]);
+  const waitingTiles = waiting.map((deal) => (
+    <Tile
+      key={deal.id}
+      cover={<Slot label="영상 넣기" style={styles.cover} />}
+      title={deal.short}
+      sub={deal.due}
+      onPress={() => onEditDeal(deal.id)}
+    />
+  ));
+
+  if (reels.length === 0 && shoots.length === 0) {
+    return (
+      <Screen name="만들기" headline={'찍어 둔 영상으로\n첫 릴스를 만들어요'}>
+        <View style={styles.box}>
+          <Images size={24} color={colors.text} />
+          <Button label="영상 고르기" onPress={onPick} />
+          <Text style={kit.sub}>영상과 사진을 10개까지 고를 수 있어요</Text>
+        </View>
+        <Row left={<MessageCircle size={24} color={colors.text} />} title={PLAN.title} sub={PLAN.sub} onPress={onPlan} />
+        {waiting.length > 0 && (
+          <>
+            <Section>협찬 릴스</Section>
+            <View style={styles.grid}>{waitingTiles}</View>
+          </>
+        )}
+      </Screen>
+    );
+  }
 
   return (
-    <TabScreen name="만들기" headline={recent ? '만들던 릴스를\n*이어서* 만들어요' : '*찍어 둔 영상*으로\n릴스를 만들어요'}>
-      {recent && (
-        <View style={styles.recent}>
-          <Image source={{ uri: recent.cover }} style={styles.fill} resizeMethod="resize" />
-          <View style={styles.foot}>
+    <Screen name="만들기" headline="이어서 만들까요?">
+      {first && (
+        <View>
+          <Pic cover={first.cover} style={styles.big} />
+          <View style={styles.now}>
             <View style={styles.fill}>
-              <Text style={styles.recentName} numberOfLines={1}>
-                {recent.name}
-              </Text>
-              <Text style={styles.recentSub} numberOfLines={1}>
-                {due ?? `${formatTime(recent.duration)}, ${formatWhen(recent.updatedAt, Date.now())}`}
-              </Text>
+              <Body style={kit.title}>{first.name}</Body>
+              {urgent ? (
+                <View style={styles.due}>
+                  <MarkedText style={kit.strong}>{`*${subOf(first)}*`}</MarkedText>
+                </View>
+              ) : (
+                <Body style={kit.sub}>{subOf(first) ?? `${formatTime(first.duration)}, ${formatWhen(first.updatedAt, Date.now())}`}</Body>
+              )}
             </View>
-            <Button label="이어서 편집" kind="white" accessibilityLabel={`${recent.name} 이어서 편집`} onPress={() => onOpen(recent.id)} />
+            <Button label="이어서 편집" accessibilityLabel={`${first.name} 이어서 편집`} onPress={() => onOpen(first.id)} />
           </View>
-          <Trash name={recent.name} onPress={() => confirmDelete(recent)} />
+          <Trash name={first.name} onPress={() => remove(first.id, first.name)} />
         </View>
       )}
+      <Section>내 릴스</Section>
       <View style={styles.grid}>
-        <View style={styles.tile}>
-          <Pressable
-            style={({ pressed }) => [styles.cover, styles.create, pressed && styles.pressed]}
-            onPress={() => onNew()}
-            accessibilityRole="button"
-            accessibilityLabel="새 릴스 만들기"
-          >
-            <Plus size={28} color={colors.text} />
-            <Text style={styles.createText}>{'새 릴스\n만들기'}</Text>
-          </Pressable>
-        </View>
-        {waiting.map((deal) => (
+        <Tile cover={<Slot style={styles.cover} />} title="새 릴스" onPress={onNew} />
+        {shoots.map((shoot) => (
           <Tile
-            key={deal.id}
-            title={`${deal.brand} 릴스`}
-            sub={deal.due}
-            cover={
-              <View style={styles.empty}>
-                <Mark>{deal.brand[0]}</Mark>
-                <Text style={kit.sub}>예시 협찬</Text>
-              </View>
-            }
-            onPress={() => onEditDeal(deal.id)}
+            key={shoot.id}
+            cover={<Pic cover={shootCover(shoot)} mark="대본" style={styles.cover} />}
+            title={shoot.name}
+            sub={shoot.media.length > 0 ? `영상 ${shoot.media.length}개` : '영상을 넣어요'}
+            onPress={() => onOpenShoot(shoot.id)}
+            onDelete={() => remove(shoot.id, shoot.name)}
           />
         ))}
+        {waitingTiles}
         {rest.map((reel) => (
           <Tile
             key={reel.id}
+            cover={<Pic cover={reel.cover} style={styles.cover} />}
             title={reel.name}
-            sub={formatTime(reel.duration)}
-            cover={<Image source={{ uri: reel.cover }} style={styles.fill} resizeMethod="resize" />}
+            sub={subOf(reel) ?? formatTime(reel.duration)}
             onPress={() => onOpen(reel.id)}
-            onDelete={() => confirmDelete(reel)}
+            onDelete={() => remove(reel.id, reel.name)}
           />
         ))}
       </View>
-
-      <Section>이런 주제는 어때요?</Section>
-      <Text style={kit.sub}>저장이 많았던 수납 릴스와 비슷한 예시 주제예요.</Text>
-      {TOPICS.map((topic) => (
-        <Pressable key={topic} style={styles.topic} onPress={() => onNew(topic)} accessibilityRole="button">
-          <Text style={kit.strong}>{topic}</Text>
-          <ChevronRight size={20} color={colors.sub} />
-        </Pressable>
-      ))}
-    </TabScreen>
+    </Screen>
   );
 }
 
+const Option = ({ icon: Icon, title, sub, onPress }: { icon: LucideIcon; title: string; sub: string; onPress: () => void }) => (
+  <Pressable style={({ pressed }) => [styles.option, pressed && styles.dim]} onPress={onPress} accessibilityRole="button">
+    <Icon size={24} color={colors.text} />
+    <View style={styles.fill}>
+      <Body style={kit.title}>{title}</Body>
+      <Body style={kit.sub}>{sub}</Body>
+    </View>
+    <ChevronRight size={22} color={colors.text} />
+  </Pressable>
+);
+
+export const NewReelScreen = ({ onPick, onPlan, onBack }: { onPick: () => void; onPlan: () => void; onBack: () => void }) => (
+  <Screen onBack={onBack} headline={'무엇부터\n시작할까요?'}>
+    <View style={styles.options}>
+      <Option icon={Images} title="찍어 둔 영상으로 만들기" sub="영상을 고르면 바로 편집해요" onPress={onPick} />
+      <Option icon={MessageCircle} title={PLAN.title} sub={PLAN.sub} onPress={onPlan} />
+    </View>
+  </Screen>
+);
+
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  pressed: { opacity: 0.6 },
-  recent: {
-    height: 380,
-    marginTop: space.page,
-    overflow: 'hidden',
+  dim: { opacity: 0.6 },
+  big: { height: 220, marginTop: space.sm, ...hand.card },
+  now: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.md },
+  due: { alignItems: 'flex-start', marginTop: 2 },
+  trash: { position: 'absolute', top: space.xs, right: space.xs },
+  trashCircle: {
+    width: 28,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 14,
+    backgroundColor: colors.overlay,
+  },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: '4%', rowGap: space.lg },
+  tile: { width: '30.6%' },
+  cover: { height: 120, marginBottom: space.xs },
+  box: {
+    alignItems: 'center',
+    gap: space.lg,
+    marginVertical: space.md,
+    paddingVertical: space.xl,
     ...hand.card,
-    backgroundColor: colors.raised,
+    backgroundColor: colors.surface,
   },
-  foot: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
+  options: { gap: space.md, marginTop: space.page },
+  option: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md,
-    padding: space.lg,
-    backgroundColor: 'rgba(10, 10, 10, 0.8)',
-  },
-  recentName: { color: colors.onVideo, fontFamily: fonts.bold, fontSize: fontSize.large, lineHeight: 24 },
-  recentSub: { color: colors.onVideo, fontFamily: fonts.regular, fontSize: fontSize.small, lineHeight: 19 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.sm, rowGap: space.lg, marginTop: space.lg },
-  tile: { width: '31.6%' },
-  cover: { aspectRatio: 2 / 3, overflow: 'hidden', ...hand.button, backgroundColor: colors.raised },
-  create: { justifyContent: 'space-between', padding: space.md, ...outline, backgroundColor: colors.bg },
-  createText: { color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.body, lineHeight: 22 },
-  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.sm },
-  name: { marginTop: space.sm },
-  trash: { ...hitArea, position: 'absolute', top: 0, right: 0 },
-  trashCircle: { padding: space.sm, borderRadius: radius.full, backgroundColor: colors.overlay },
-  topic: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: size.hit,
+    gap: space.lg,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.page,
+    ...outline,
+    ...hand.card,
   },
 });

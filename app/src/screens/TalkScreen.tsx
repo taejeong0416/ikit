@@ -1,15 +1,15 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import Button from '../components/Button';
-import { Bubble, kit, Section, TabScreen } from '../components/kit';
+import { Bubble, kit, Screen, Section } from '../components/kit';
 import { useToast } from '../components/Toast';
 import { MESSAGES, type Message } from '../data/example';
 import type { Replies } from '../data/useReplies';
 import { space } from '../theme';
 
-type Props = { replies: Replies; onWrite: (message: Message) => void };
+type Props = { replies: Replies; onWrite: (message: Message) => void; onBack: () => void };
 
-export default function TalkScreen({ replies, onWrite }: Props) {
+export default function TalkScreen({ replies, onWrite, onBack }: Props) {
   const toast = useToast();
   const left = MESSAGES.filter((m) => m.kind !== '스팸' && !replies.isSent(m.id));
   const praise = left.filter((m) => m.kind === '칭찬' && m.reply);
@@ -39,10 +39,10 @@ export default function TalkScreen({ replies, onWrite }: Props) {
   };
 
   return (
-    <TabScreen
-      name="소통"
+    <Screen
+      onBack={onBack}
       headline={
-        ready > 0 ? `답장 *${ready}개*를\n써 뒀어요` : left.length > 0 ? `댓글 *${left.length}개*가\n남았어요` : '답장을 *모두*\n보냈어요'
+        ready > 0 ? `답장 *${ready}개*를\n써 뒀어요` : left.length > 0 ? `댓글 *${left.length}개*가\n남았어요` : '답장을 모두\n보냈어요'
       }
       example
     >
@@ -87,7 +87,7 @@ export default function TalkScreen({ replies, onWrite }: Props) {
       })}
 
       <Text style={[kit.sub, styles.spam]}>{`스팸 ${spam}개는 답장하지 않고 따로 모아 뒀어요.`}</Text>
-    </TabScreen>
+    </Screen>
   );
 }
 

@@ -1,61 +1,127 @@
 import type { ReactNode } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ChevronLeft, ChevronRight, Plus, type LucideIcon } from 'lucide-react-native';
 
 import { toDisplayText } from '../text/wordJoiner';
-import { colors, fonts, fontSize, hand, outline, size, space } from '../theme';
+import { colors, fonts, fontSize, hand, hitArea, outline, size, space } from '../theme';
 import { MarkedText } from './Marker';
 
-// 탭 화면. 위에 작은 이름, 그 아래에 이 화면이 하려는 말을 크게 적는다
-export function TabScreen(props: { name: string; headline: ReactNode; example?: boolean; children: ReactNode }) {
-  const { name, headline, example = false, children } = props;
+export const Back = ({ onPress }: { onPress: () => void }) => (
+  <Pressable style={hitArea} onPress={onPress} accessibilityRole="button" accessibilityLabel="뒤로">
+    <ChevronLeft size={26} color={colors.text} />
+  </Pressable>
+);
+
+type ScreenProps = {
+  // 탭 이름. 뒤로 가는 화면에는 없다
+  name?: string;
+  onBack?: () => void;
+  headline?: string;
+  example?: boolean;
+  // 이름과 제목 사이에 놓는 것
+  above?: ReactNode;
+  // 맨 아래에 붙는 버튼
+  footer?: ReactNode;
+  children: ReactNode;
+};
+
+export function Screen({ name, onBack, headline, example = false, above, footer, children }: ScreenProps) {
+  const insets = useSafeAreaInsets();
   return (
-    <ScrollView style={styles.fill} contentContainerStyle={styles.body}>
-      <View style={styles.top}>
-        <Text style={kit.sub}>{name}</Text>
-        {example && <Text style={kit.sub}>예시 화면</Text>}
-      </View>
-      {typeof headline === 'string' ? (
-        <MarkedText style={styles.headline}>{headline}</MarkedText>
-      ) : (
-        headline
-      )}
-      {children}
-    </ScrollView>
+    <View style={styles.fill}>
+      <ScrollView style={styles.fill} contentContainerStyle={styles.body}>
+        <View style={styles.top}>
+          {onBack ? (
+            <View style={styles.back}>
+              <Back onPress={onBack} />
+            </View>
+          ) : (
+            <Text style={styles.name}>{name}</Text>
+          )}
+          {example && <Text style={kit.sub}>예시 화면</Text>}
+        </View>
+        {above}
+        {headline && <MarkedText style={kit.headline}>{headline}</MarkedText>}
+        {children}
+      </ScrollView>
+      {footer && <View style={[styles.footer, { paddingBottom: space.md + insets.bottom }]}>{footer}</View>}
+    </View>
   );
 }
 
-export const Section = ({ children }: { children: ReactNode }) => <Text style={styles.section}>{children}</Text>;
+export const Section = ({ children }: { children: ReactNode }) => (
+  <Text style={styles.section} accessibilityRole="header">
+    {children}
+  </Text>
+);
 
-// 브랜드 이름의 첫 글자
-export const Mark = ({ children }: { children: ReactNode }) => (
-  <View style={styles.mark}>
-    <Text style={styles.markText}>{children}</Text>
+type PicProps = { cover?: string; mark?: string; icon?: LucideIcon; style?: StyleProp<ViewStyle> };
+
+// 릴스 표지. 표지가 없으면 짧은 글이나 아이콘을 둔다
+export const Pic = ({ cover, mark, icon: Icon, style }: PicProps) => (
+  <View style={[styles.pic, style]}>
+    {cover ? (
+      <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} resizeMethod="resize" />
+    ) : mark ? (
+      <Text style={styles.picText} numberOfLines={1} adjustsFontSizeToFit>
+        {mark}
+      </Text>
+    ) : (
+      Icon && <Icon size={24} color={colors.text} />
+    )}
   </View>
 );
 
-type RowProps = { mark: string; cover?: string; title: string; sub: string; right?: string; onPress: () => void };
+type RowProps = { left?: ReactNode; title: string; sub: string; right?: string; onPress?: () => void };
 
-export function Row(props: RowProps) {
-  const { mark, cover, title, sub, right, onPress } = props;
+export function Row({ left, title, sub, right, onPress }: RowProps) {
   return (
     <Pressable
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
       onPress={onPress}
-      accessibilityRole="button"
+      disabled={!onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
     >
-      {cover ? (
-        <Image source={{ uri: cover }} style={styles.cover} resizeMethod="resize" />
-      ) : (
-        <Mark>{mark}</Mark>
-      )}
+      {left}
       <View style={styles.fill}>
-        <Text style={kit.strong}>{title}</Text>
-        <Text style={kit.sub}>{sub}</Text>
+        <Body style={styles.rowTitle}>{title}</Body>
+        <Body style={kit.sub}>{sub}</Body>
       </View>
       {right && <Text style={kit.strong}>{right}</Text>}
+      {onPress && <ChevronRight size={22} color={colors.text} />}
     </Pressable>
   );
 }
+
+export const CheckLine = ({ icon: Icon, strong = false, dim = false, children }: { icon: LucideIcon; strong?: boolean; dim?: boolean; children: string }) => (
+  <View style={styles.check}>
+    <Icon size={24} color={dim ? colors.sub : colors.text} />
+    <View style={styles.fill}>
+      <Body style={[strong && kit.strong, dim && styles.dimText]}>{children}</Body>
+    </View>
+  </View>
+);
+
+// 일의 단계. now까지 칠한다
+export const Flow = ({ steps, now }: { steps: string[]; now: number }) => (
+  <View style={styles.flow} accessible accessibilityLabel={`${steps.length}단계 가운데 ${steps[now]}`}>
+    {steps.map((step, i) => (
+      <View key={step} style={styles.fill}>
+        <View style={[styles.flowBar, i <= now && styles.flowOn]} />
+        <Text style={[kit.sub, i === now && styles.flowNow]}>{step}</Text>
+      </View>
+    ))}
+  </View>
+);
+
+// 점선 칸. 아직 없는 영상 자리에 둔다
+export const Slot = ({ label, style }: { label?: string; style?: StyleProp<ViewStyle> }) => (
+  <View style={[styles.slot, style]}>
+    <Plus size={24} color={colors.text} />
+    {label && <Text style={kit.sub}>{label}</Text>}
+  </View>
+);
 
 // 여러 줄 글. 어절 중간에서 줄을 바꾸지 않는다
 export const Body = ({ style, children }: { style?: StyleProp<TextStyle>; children: string }) => (
@@ -73,55 +139,52 @@ export function Bubble({ mine = false, children }: { mine?: boolean; children: s
   );
 }
 
-export function Dot({ tone, children }: { tone: 'accent' | 'warn' | 'plain'; children: ReactNode }) {
-  return (
-    <View style={styles.dotRow}>
-      <View style={[styles.dot, styles[tone]]} />
-      <Text style={styles.dotText}>{children}</Text>
-    </View>
-  );
-}
-
 export const kit = StyleSheet.create({
   strong: { color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.body, lineHeight: 22 },
   text: { color: colors.text, fontFamily: fonts.regular, fontSize: fontSize.body, lineHeight: 23 },
   sub: { color: colors.sub, fontFamily: fonts.regular, fontSize: fontSize.small, lineHeight: 19 },
+  title: { color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.large, lineHeight: 24 },
+  headline: { color: colors.text, fontFamily: fonts.heading, fontSize: fontSize.display, lineHeight: 38 },
   right: { alignSelf: 'flex-end' },
   card: { ...outline, ...hand.card, backgroundColor: colors.bg },
 });
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  body: { paddingHorizontal: space.page, paddingBottom: space.xl },
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: size.topBar },
-  headline: { color: colors.text, fontFamily: fonts.heading, fontSize: fontSize.display, lineHeight: 38 },
+  body: { paddingHorizontal: space.page, paddingBottom: space.lg },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 52 },
+  back: { marginLeft: -space.md },
+  name: { color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.large },
+  footer: { paddingHorizontal: space.lg, paddingTop: space.md },
   section: {
-    marginTop: space.xl,
-    marginBottom: space.xs,
+    marginTop: space.page,
+    marginBottom: space.sm,
     color: colors.text,
     fontFamily: fonts.bold,
     fontSize: fontSize.large,
-    lineHeight: 26,
+    lineHeight: 24,
   },
-  mark: {
-    width: 44,
-    height: 44,
+  pic: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', ...hand.button, backgroundColor: colors.raised },
+  picText: { paddingHorizontal: space.xs, color: colors.text, fontFamily: fonts.bold, fontSize: fontSize.title },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 68, paddingVertical: space.sm },
+  rowTitle: { lineHeight: 22 },
+  pressed: { opacity: 0.6 },
+  check: { flexDirection: 'row', gap: space.md, paddingVertical: space.sm },
+  dimText: { color: colors.sub },
+  flow: { flexDirection: 'row', gap: space.xs },
+  flowBar: { height: 4, marginBottom: space.sm, borderRadius: 2, backgroundColor: colors.line },
+  flowOn: { backgroundColor: colors.accent },
+  flowNow: { color: colors.text, fontFamily: fonts.semibold },
+  slot: {
     alignItems: 'center',
     justifyContent: 'center',
-    ...hand.small,
-    backgroundColor: colors.raised,
+    gap: space.xs,
+    ...hand.button,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: colors.sub,
   },
-  cover: { width: 44, height: 60, ...hand.small },
-  markText: { color: colors.text, fontFamily: fonts.heading, fontSize: fontSize.large },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 68 },
-  pressed: { opacity: 0.6 },
   bubble: { maxWidth: '86%', paddingHorizontal: 14, paddingVertical: 10, ...hand.button },
   theirs: { alignSelf: 'flex-start', borderBottomLeftRadius: space.xs, backgroundColor: colors.surface },
   mine: { alignSelf: 'flex-end', borderBottomRightRadius: space.xs, ...outline },
-  dotRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  dot: { width: 8, height: 8, borderRadius: 4 },
-  accent: { backgroundColor: colors.accent },
-  warn: { backgroundColor: colors.warn },
-  plain: { backgroundColor: colors.text },
-  dotText: { color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.small },
 });

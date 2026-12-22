@@ -2,155 +2,170 @@ import { formatDay } from '../editor/timeline';
 import type { Guide } from './guide';
 
 // 연동하기 전까지 화면을 채우는 예시. 날짜는 오늘을 기준으로 만든다
-export function dayFrom(offset: number, now = new Date()) {
-  return formatDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset));
-}
+export const dateFrom = (offset: number, now = new Date()) =>
+  new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+export const dayFrom = (offset: number, now = new Date()) => formatDay(dateFrom(offset, now));
 
-export type Stage = '제안' | '협의' | '제작' | '게시' | '정산';
+export type Stage = '제안' | '방문' | '제작' | '게시' | '정산';
 
 export type Deal = {
   id: string;
   brand: string;
+  // 달력 칸에 적는 이름
+  short: string;
   stage: Stage;
-  fee: string;
+  // 만 원. 제품만 받으면 null이다
+  amount: number | null;
   work: string;
   source: string;
   due: string;
-  conditions: { label: string; value: string; missing?: boolean }[];
-  original?: string;
-  draft?: string;
-  // 오늘부터 며칠 뒤에 올리는지. 만드는 중인 협찬에만 있다
+  // 오늘부터 며칠 뒤인지. 지난 날은 음수다
+  replyIn?: number;
+  replyAt?: string;
   postIn?: number;
-  // 릴스를 만드는 협찬에만 있다
+  visitIn?: number;
+  payIn?: number;
+  // 원문에 없어서 물어볼 것
+  asks: string[];
+  // 원문에서 확인한 것
+  facts: string[];
+  original?: string;
+  // AI가 쓴 답장. 뒤의 둘은 비서에게 말하면 바꿔 준다
+  draft?: string;
+  priceDraft?: string;
+  refuseDraft?: string;
   reelGuide?: Guide;
+  caption?: string;
 };
 
 export const DEALS: Deal[] = [
   {
     id: 'greenday',
     brand: '그린데이 선케어',
+    short: '그린데이',
     stage: '제안',
-    fee: '50만 원',
+    amount: 50,
     work: '릴스 1편, 스토리 1개',
     source: '인스타 DM',
     due: '오늘 18:00까지 답장',
-    conditions: [
-      { label: '요구 콘텐츠', value: '릴스 1편, 스토리 1개' },
-      { label: '원고료', value: '50만 원 (내 단가 80만 원)' },
-      { label: '게시 마감', value: dayFrom(11) },
-      { label: '광고 활용 기간', value: '원문에 없음', missing: true },
-    ],
-    original: `안녕하세요, 그린데이 선케어 마케팅팀입니다. 겨울 선케어 캠페인으로 릴스 1편과 스토리 1편을 제안드려요. 원고료는 50만 원이고 ${dayFrom(11)}까지 게시 부탁드립니다. 오늘 중으로 가능 여부를 알려 주세요.`,
-    draft: `안녕하세요, 제안 감사합니다. 릴스 1편과 스토리 1편 기준 원고료는 80만 원이고, ${dayFrom(11)} 게시는 가능합니다. 영상의 광고 활용 기간도 알려 주시면 조건을 정리해 드릴게요.`,
+    replyIn: 0,
+    replyAt: '18:00',
+    asks: ['영상을 광고에 쓰는 기간', '꼭 넣을 문구나 장면'],
+    facts: ['원고료 50만 원', '릴스 1편, 스토리 1개', `${dayFrom(11)}까지 게시`],
+    original: `안녕하세요, 그린데이 선케어 마케팅팀입니다. 겨울 선케어 캠페인으로 릴스 1편과 스토리 1개를 제안드려요. 원고료는 50만 원이고 ${dayFrom(11)}까지 게시 부탁드립니다. 오늘 18시까지 가능 여부를 알려 주세요.`,
+    draft:
+      '제안 감사합니다. 영상을 광고에 쓰실 기간과 꼭 넣어야 할 문구나 장면을 알려 주시면 확인하고 답드리겠습니다.',
+    priceDraft:
+      '제안 감사합니다. 영상을 광고에 쓰실 기간과 꼭 넣어야 할 문구나 장면을 알려 주세요. 원고료도 함께 조율할 수 있을지 여쭙고 싶습니다.',
+    refuseDraft: '제안 감사합니다. 이번에는 일정이 맞지 않아 함께하기 어려울 것 같아요. 다음에 좋은 기회로 뵙겠습니다.',
   },
   {
     id: 'monoroom',
     brand: '모노룸 리빙',
-    stage: '협의',
-    fee: '80만 원',
+    short: '모노룸',
+    stage: '제안',
+    amount: 80,
     work: '릴스 2편',
     source: '전용 메일',
     due: '내일 12:00까지 답장',
-    conditions: [
-      { label: '요구 콘텐츠', value: '릴스 2편' },
-      { label: '원고료', value: '80만 원 (내 단가 160만 원)' },
-      { label: '게시 마감', value: dayFrom(18) },
-      { label: '광고 활용 기간', value: '3개월' },
-    ],
-    original: '릴스 2편에 80만 원으로 진행할 수 있을까요? 영상은 저희 광고에도 3개월 동안 쓰려고 합니다.',
-    draft:
-      '제안해 주신 조건 확인했습니다. 릴스 2편과 광고 활용 3개월을 포함하면 160만 원이 제 단가예요. 예산이 정해져 있다면 릴스 1편으로 줄여 80만 원에 진행하는 방법도 있습니다.',
+    replyIn: 1,
+    replyAt: '12:00',
+    asks: ['꼭 넣을 문구나 장면'],
+    facts: ['원고료 80만 원', '릴스 2편', `${dayFrom(18)}까지 게시`, '광고에 3개월 동안 사용'],
+    original: `안녕하세요, 모노룸 리빙입니다. ${dayFrom(18)}까지 릴스 2편을 80만 원에 진행할 수 있을까요? 영상은 저희 광고에도 3개월 동안 쓰려고 합니다. 내일 12시까지 답을 부탁드려요.`,
+    draft: '제안해 주신 조건을 확인했습니다. 영상에 꼭 넣어야 할 문구나 장면이 있으면 알려 주세요. 보고 바로 답드리겠습니다.',
+    priceDraft:
+      '제안해 주신 조건을 확인했습니다. 광고에 3개월 동안 쓰시는 만큼 원고료를 조율할 수 있을까요? 꼭 넣어야 할 문구나 장면도 알려 주시면 함께 보겠습니다.',
+    refuseDraft: '제안 감사합니다. 이번 달에는 릴스 2편을 맡기 어려워 정중히 사양할게요. 다음에 또 연락 주세요.',
   },
   {
     id: 'harudam',
     brand: '하루담 티',
-    stage: '제안',
-    fee: '제품 제공',
-    work: '체험단 방문 1회',
-    source: '체험단 URL',
+    short: '하루담',
+    stage: '방문',
+    amount: null,
+    work: '피드 1개',
+    source: '체험단 링크',
     due: `${dayFrom(6)} 방문`,
-    conditions: [
-      { label: '요구 콘텐츠', value: '피드 1개' },
-      { label: '원고료', value: '원문에 없음', missing: true },
-      { label: '방문일', value: dayFrom(6) },
-    ],
+    visitIn: 6,
+    asks: [],
+    facts: ['제품 제공', '피드 1개', `${dayFrom(6)}에 매장 방문`],
     original: `하루담 티 체험단으로 초대해요. ${dayFrom(6)}에 매장에서 티 코스를 드셔 보시고 피드 1개를 올려 주세요.`,
-    draft: `안녕하세요, 초대 감사합니다. ${dayFrom(6)} 방문은 가능해요. 제품 제공 외에 원고료도 있는지 알려 주시면 일정을 확정할게요.`,
   },
   {
     id: 'dailyfit',
     brand: '데일리핏',
+    short: '데일리핏',
     stage: '제작',
-    fee: '60만 원',
+    amount: 60,
     work: '릴스 1편',
     source: '내 제안 폼',
     due: '내일까지 게시',
     postIn: 1,
-    conditions: [
-      { label: '요구 콘텐츠', value: '릴스 1편' },
-      { label: '원고료', value: '60만 원' },
-      { label: '게시 마감', value: dayFrom(1) },
-    ],
+    asks: [],
+    facts: ['원고료 60만 원', '릴스 1편', `${dayFrom(1)}까지 게시`],
     reelGuide: {
       phrases: ['데일리핏 앱'],
       banned: ['무조건', '100%'],
       scenes: ['앱 화면을 3초 이상 보여 주기'],
     },
+    caption: '#광고 집에서 3분, 런지 자세부터 잡아 봐요. 기록은 데일리핏 앱으로 해요.',
   },
   {
     id: 'cafeondo',
     brand: '카페 온도',
+    short: '카페',
     stage: '제작',
-    fee: '제품 제공',
+    amount: null,
     work: '스토리 3장',
-    source: '체험단 URL',
+    source: '체험단 링크',
     due: `${dayFrom(3)}까지 게시`,
     postIn: 3,
-    conditions: [
-      { label: '요구 콘텐츠', value: '스토리 3장' },
-      { label: '필수 멘션', value: '@cafe_ondo' },
-      { label: '게시 마감', value: dayFrom(3) },
-    ],
+    asks: [],
+    facts: ['제품 제공', '스토리 3장', '@cafe_ondo 멘션', `${dayFrom(3)}까지 게시`],
   },
   {
     id: 'lumi',
     brand: '루미 코스메틱',
+    short: '루미',
     stage: '게시',
-    fee: '120만 원',
+    amount: 120,
     work: '릴스 1편, 피드 1개',
     source: 'Outlook',
     due: `${dayFrom(7)} 입금 예정`,
-    conditions: [
-      { label: '게시한 날', value: dayFrom(-7) },
-      { label: '원고료', value: '120만 원' },
-      { label: '입금 예정', value: dayFrom(7) },
-    ],
+    payIn: 7,
+    asks: [],
+    facts: ['원고료 120만 원', `${dayFrom(-7)}에 게시`, `${dayFrom(7)} 입금 예정`],
   },
   {
     id: 'orot',
     brand: '오롯 베이커리',
+    short: '오롯',
     stage: '정산',
-    fee: '30만 원',
+    amount: 30,
     work: '피드 1개',
     source: '내 제안 폼',
     due: `${dayFrom(-5)} 입금`,
-    conditions: [
-      { label: '원고료', value: '30만 원' },
-      { label: '원천징수 3.3%', value: '9,900원' },
-      { label: '받은 금액', value: '290,100원' },
-    ],
+    payIn: -5,
+    asks: [],
+    facts: ['원고료 30만 원', '세금 3.3% 9,900원', '받은 금액 290,100원'],
   },
 ];
 
 export const dealOf = (id: string | null) => DEALS.find((deal) => deal.id === id) ?? null;
+export const feeOf = ({ amount }: Deal) => (amount === null ? '제품 제공' : `${amount}만 원`);
 
 // 만들거나 올린 협찬의 원고료(만 원)
-export const incomes = () =>
-  DEALS.filter((deal) => deal.stage === '제작' || deal.stage === '게시')
-    .map((deal) => ({ deal, amount: parseInt(deal.fee, 10) || 0 }))
-    .filter(({ amount }) => amount > 0)
-    .sort((a, b) => b.amount - a.amount);
-export const expectedIncome = () => incomes().reduce((sum, { amount }) => sum + amount, 0);
+export const waitingPay = () =>
+  DEALS.filter((deal) => (deal.stage === '제작' || deal.stage === '게시') && deal.amount !== null);
+export const paid = () => DEALS.filter((deal) => deal.stage === '정산');
+export const sumOf = (deals: Deal[]) => deals.reduce((sum, { amount }) => sum + (amount ?? 0), 0);
+
+// 이번 달에 들어온 돈과 들어올 돈
+export function monthPay(now = new Date()) {
+  const thisMonth = ({ payIn }: Deal) => payIn !== undefined && dateFrom(payIn, now).getMonth() === now.getMonth();
+  return { came: sumOf(paid().filter(thisMonth)), left: sumOf(waitingPay().filter(thisMonth)) };
+}
 
 export type Message = {
   id: string;
@@ -175,78 +190,9 @@ export const MESSAGES: Message[] = [
   { id: 's2', kind: '스팸', name: 'follow_up1', when: '4시간 전', text: '팔로워 늘려 드려요', note: '답장하지 않고 모아 두기만 했어요' },
 ];
 
-export type Task = {
-  id: string;
-  kind: 'reply' | 'reel' | 'praise';
-  dealId?: string;
-  mark: string;
-  due: string;
-  // 목록에 적는 이름과, 지금 할 일일 때 크게 적는 말
-  title: string;
-  headline: string;
-  note: string;
-  button: string;
-};
+// 저장이 평소보다 많았던 예시 릴스
+export const BEST = { name: '달걀 릴스', note: '저장이 평소의 2.1배', when: `${dayFrom(-2)}에 올린 릴스` };
+export const OTHER = { name: '스트레칭 릴스', note: '저장이 평소와 비슷해요' };
 
-const TASKS: Task[] = [
-  {
-    id: 'offer',
-    kind: 'reply',
-    dealId: 'greenday',
-    mark: '그',
-    due: '오늘 18:00까지',
-    title: '그린데이 선케어 제안에 답장',
-    headline: '그린데이 선케어가\n50만 원을 제안했어요',
-    note: '내 단가 80만 원으로 답장을 써 뒀어요.',
-    button: '답장 확인하기',
-  },
-  {
-    id: 'reel',
-    kind: 'reel',
-    dealId: 'dailyfit',
-    mark: '데',
-    due: '내일까지 게시',
-    title: '데일리핏 릴스 편집',
-    headline: '데일리핏 릴스를\n편집할 차례예요',
-    note: '찍어 둔 영상을 고르면 바로 시작해요.',
-    button: '영상 고르기',
-  },
-  {
-    id: 'fee',
-    kind: 'reply',
-    dealId: 'monoroom',
-    mark: '모',
-    due: '내일 12:00까지',
-    title: '모노룸 리빙 단가 답장',
-    headline: '모노룸 리빙이 릴스 2편에\n80만 원을 제안했어요',
-    note: '고를 수 있는 조건 두 가지로 답장을 써 뒀어요.',
-    button: '답장 확인하기',
-  },
-  {
-    id: 'praise',
-    kind: 'praise',
-    mark: '칭',
-    due: '답장을 써 뒀어요',
-    title: '칭찬 댓글에 답장',
-    headline: '칭찬 댓글에 보낼\n답장을 써 뒀어요',
-    note: '읽어 보고 한 번에 보내면 돼요.',
-    button: '답장 읽어 보기',
-  },
-];
-
-// 남은 할 일. 칭찬 답장은 써 둔 답장을 모두 보내야 끝난다
-export function todayTasks(isDone: (id: string) => boolean): Task[] {
-  return TASKS.filter((task) =>
-    task.dealId ? !isDone(task.dealId) : MESSAGES.some((m) => m.kind === '칭찬' && m.reply && !isDone(m.id)),
-  );
-}
-
-export const TOPICS = ['신발장 정리 전후 비교', '냉장고 칸 나누기', '책상 위 선 정리'];
-
-// 인스타그램 일별 조회수(만). 마지막 값이 오늘이다
-export const VIEWS = [8.1, 9.0, 9.6, 10.7, 11.4, 13.9, 19.7];
-export const CHANNELS = [
-  { name: '인스타그램', views: '82.4만', change: '+42%' },
-  { name: '유튜브', views: '47.1만', change: '+18%' },
-  { name: '틱톡', views: '21.9만', change: '+31%' },
-];
+// 일별 조회수(만). 마지막 값이 오늘이다
+export const VIEWS = [3.1, 2.8, 3.9, 3.5, 5.1, 4.8, 6.4];

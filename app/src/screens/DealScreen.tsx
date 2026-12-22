@@ -1,162 +1,119 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ChevronLeft } from 'lucide-react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Check as CheckIcon, ChevronDown, ChevronRight, CircleHelp, Square, SquareCheck } from 'lucide-react-native';
 
 import Button from '../components/Button';
-import TextSheet from '../components/editor/TextSheet';
-import { Bubble, kit, Mark, Section } from '../components/kit';
-import { MarkedText } from '../components/Marker';
-import { useToast } from '../components/Toast';
-import type { Deal } from '../data/example';
-import type { Replies } from '../data/useReplies';
-import { colors, fonts, fontSize, hitArea, size, space } from '../theme';
-
-type Line = { label: string; value: string; missing?: boolean };
-
-const Lines = ({ lines }: { lines: Line[] }) =>
-  lines.map(({ label, value, missing }) => (
-    <View key={label} style={styles.line}>
-      <Text style={[kit.sub, styles.key]}>{label}</Text>
-      <Text style={[kit.strong, styles.fill, missing && styles.missing]}>{value}</Text>
-    </View>
-  ));
+import { Bubble, CheckLine, Flow, kit, Pic, Screen, Section } from '../components/kit';
+import { feeOf, type Deal } from '../data/example';
+import { countWord, type Check } from '../data/suggestions';
+import { colors, hand, size, space } from '../theme';
 
 type Props = {
   deal: Deal;
-  replies: Replies;
-  hasReel: boolean;
-  // 답장을 쓰는 창이 열려 있는지. 시스템 뒤로 가기를 App이 처리한다
-  writing: boolean;
-  onWriting: (writing: boolean) => void;
+  // 보낸 답장. 보내지 않았으면 null이다
+  sent: string | null;
+  cover: string | undefined;
+  checks: Check[];
+  // 완성본까지 만들었는지
+  finished: boolean;
+  onReply: () => void;
   onEdit: () => void;
   onBack: () => void;
 };
 
-export default function DealScreen({ deal, replies, hasReel, writing, onWriting, onEdit, onBack }: Props) {
-  const insets = useSafeAreaInsets();
-  const toast = useToast();
-  const guide = deal.reelGuide;
-  const sent = replies.isSent(deal.id);
-  const reply = replies.textOf(deal.id, deal.draft);
-  const footer = guide !== undefined || (deal.draft !== undefined && !sent);
+const STEPS = ['답장', '만들기', '게시', '입금'];
+const STEP_OF = { 제안: 0, 방문: 1, 제작: 1, 게시: 3, 정산: 3 } as const;
+
+export default function DealScreen({ deal, sent, cover, checks, finished, onReply, onEdit, onBack }: Props) {
+  const [reading, setReading] = useState(false);
+  const left = checks.filter((check) => !check.done);
+  const making = deal.stage === '제작';
+  const asking = deal.stage === '제안' && sent === null;
+
+  const headline = asking
+    ? `*${countWord(deal.asks.length)} 가지*만 더\n물어보면 돼요`
+    : sent !== null
+      ? '답장을 보냈어요'
+      : !making
+        ? deal.due.replace(/^(\S+ \S+)/, '*$1*')
+        : finished
+          ? '완성본을\n만들었어요'
+          : !cover
+            ? '영상을 고르면\n바로 만들어요'
+            : left.length > 0
+              ? `*${countWord(left.length)} 가지*만\n더 지키면 돼요`
+              : '조건을 다\n지켰어요';
 
   return (
-    <View style={styles.fill}>
-      <View style={styles.bar}>
-        <Pressable style={hitArea} onPress={onBack} accessibilityRole="button" accessibilityLabel="뒤로">
-          <ChevronLeft size={28} color={colors.text} />
-        </Pressable>
-        <Text style={[kit.sub, styles.example]}>예시 화면</Text>
-      </View>
-      <ScrollView
-        style={styles.fill}
-        contentContainerStyle={[styles.body, { paddingBottom: space.xl + (footer ? 0 : insets.bottom) }]}
-      >
+    <Screen
+      onBack={onBack}
+      example
+      headline={headline}
+      above={
         <View style={styles.head}>
-          <Mark>{deal.brand[0]}</Mark>
-          <View style={styles.fill}>
-            <Text style={kit.strong}>{deal.brand}</Text>
-            <Text style={kit.sub}>{deal.source}</Text>
-          </View>
-        </View>
-        <View style={styles.money}>
-          <MarkedText style={styles.fee}>{`*${deal.fee}*`}</MarkedText>
-        </View>
-        <Text style={kit.sub}>{`${deal.work}, ${sent ? '답장을 보냈어요' : deal.due}`}</Text>
-
-        {deal.original && (
-          <View style={styles.talk}>
-            <Bubble>{deal.original}</Bubble>
-            <Text style={[kit.sub, kit.right]}>
-              {sent ? '보낸 답장' : replies.isEdited(deal.id) ? '내가 고친 답장' : 'AI가 쓴 답장'}
-            </Text>
-            <Bubble mine>{reply}</Bubble>
-          </View>
-        )}
-
-        <Section>{deal.original ? '제안에서 찾은 조건' : '조건'}</Section>
-        <Lines lines={deal.conditions} />
-
-        {guide && (
-          <>
-            <Section>영상에 지킬 것</Section>
-            <Lines
-              lines={[
-                { label: '넣을 문구', value: guide.phrases.join(', ') },
-                { label: '찍을 장면', value: guide.scenes.join(', ') },
-                { label: '못 쓰는 말', value: guide.banned.join(', ') },
-              ]}
-            />
-          </>
-        )}
-      </ScrollView>
-
-      {footer && (
-        <View style={[styles.footer, { paddingBottom: space.md + insets.bottom }]}>
-          {guide ? (
-            <View style={styles.fill}>
-              <Button label={hasReel ? '이어서 편집하기' : '영상 고르기'} onPress={onEdit} />
-            </View>
-          ) : (
-            <>
-              <View style={styles.fill}>
-                <Button label="고치기" kind="secondary" onPress={() => onWriting(true)} />
-              </View>
-              <View style={styles.main}>
-                <Button
-                  label="답장 보내기"
-                  onPress={() => {
-                    replies.send(deal.id);
-                    toast('예시 화면이라 실제로 보내지는 않았어요.');
-                    onBack();
-                  }}
-                />
-              </View>
-            </>
+          <Text style={kit.strong}>{deal.brand}</Text>
+          <Text style={kit.sub}>{making ? `${feeOf(deal)}, ${deal.due}` : asking ? deal.due : `${feeOf(deal)}, ${deal.work}`}</Text>
+          {deal.original && (
+            <Pressable
+              style={styles.more}
+              onPress={() => setReading(!reading)}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: reading }}
+            >
+              <Text style={kit.strong}>받은 글 보기</Text>
+              {reading ? <ChevronDown size={20} color={colors.text} /> : <ChevronRight size={20} color={colors.text} />}
+            </Pressable>
           )}
+          {reading && <Bubble>{deal.original!}</Bubble>}
+        </View>
+      }
+      footer={
+        asking ? (
+          <Button label="비서와 답장 쓰기" onPress={onReply} />
+        ) : (
+          making && <Button label={cover ? '이어서 편집' : '영상 고르기'} onPress={onEdit} />
+        )
+      }
+    >
+      {cover && <Pic cover={cover} style={styles.cover} />}
+      {deal.stage !== '제안' && (
+        <View style={styles.flow}>
+          <Flow steps={STEPS} now={STEP_OF[deal.stage]} />
         </View>
       )}
-
-      {writing && (
-        <TextSheet
-          title="답장"
-          placeholder="보낼 답장을 입력해요"
-          multiline
-          initialText={reply}
-          onDone={(text) => {
-            if (text.trim() !== '') replies.edit(deal.id, text.trim());
-            onWriting(false);
-          }}
-          onClose={() => onWriting(false)}
-        />
+      {sent !== null && (
+        <View style={styles.sent}>
+          <Text style={[kit.sub, kit.right]}>보낸 답장</Text>
+          <Bubble mine>{sent}</Bubble>
+        </View>
       )}
-    </View>
+      <View style={styles.list}>
+        {asking && deal.asks.map((text) => (
+          <CheckLine key={text} icon={CircleHelp} strong>
+            {text}
+          </CheckLine>
+        ))}
+        {checks.map(({ text, done }) => (
+          <CheckLine key={text} icon={done ? SquareCheck : Square} strong={!done} dim={done}>
+            {text}
+          </CheckLine>
+        ))}
+      </View>
+      <Section>{deal.original ? '받은 글에서 확인했어요' : '조건'}</Section>
+      {deal.facts.map((text) => (
+        <CheckLine key={text} icon={CheckIcon}>
+          {text}
+        </CheckLine>
+      ))}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  main: { flex: 2 },
-  bar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    height: size.topBar,
-    paddingHorizontal: space.xs,
-  },
-  example: { marginRight: space.lg },
-  body: { paddingHorizontal: space.page },
-  head: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  money: { marginTop: space.md, marginBottom: space.sm },
-  fee: {
-    color: colors.text,
-    fontFamily: fonts.heading,
-    fontSize: fontSize.number,
-    lineHeight: 48,
-  },
-  talk: { gap: space.sm, marginTop: space.xl },
-  line: { flexDirection: 'row', paddingVertical: space.sm },
-  key: { width: 112, lineHeight: 22 },
-  missing: { color: colors.warn },
-  footer: { flexDirection: 'row', gap: space.sm, paddingHorizontal: space.page, paddingTop: space.md },
+  head: { marginBottom: space.md },
+  more: { flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: size.hit, alignSelf: 'flex-start' },
+  cover: { height: 220, marginTop: space.lg, ...hand.card },
+  flow: { marginTop: space.lg },
+  sent: { gap: space.sm, marginTop: space.lg },
+  list: { marginTop: space.md },
 });

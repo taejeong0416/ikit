@@ -42,7 +42,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: space.lg,
     right: space.lg,
-    bottom: size.tabBar + size.cta + space.xl,
+    bottom: size.tabBar + size.cta + 2 * space.page,
     padding: space.lg,
     borderRadius: radius.md,
     backgroundColor: colors.text,

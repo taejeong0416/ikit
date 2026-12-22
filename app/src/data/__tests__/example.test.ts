@@ -1,4 +1,4 @@
-import { dayFrom, DEALS, expectedIncome, todayTasks } from '../example';
+import { dayFrom, DEALS, monthPay, sumOf, waitingPay } from '../example';
 
 test('예시 날짜는 오늘을 기준으로 달을 넘겨 계산한다', () => {
   const now = new Date(2026, 11, 25, 23, 30);
@@ -10,12 +10,15 @@ test('릴스 가이드는 제작 단계 협찬에만 있다', () => {
 });
 
 test('받을 돈은 만들거나 올린 협찬의 원고료만 더한다', () => {
-  expect(expectedIncome()).toBe(180);
+  expect(sumOf(waitingPay())).toBe(180);
 });
 
-test('끝낸 일은 빠지고 칭찬 답장은 모두 보내야 끝난다', () => {
-  const ids = (...done: string[]) => todayTasks((id) => done.includes(id)).map((task) => task.id);
-  expect(ids()).toEqual(['offer', 'reel', 'fee', 'praise']);
-  expect(ids('greenday', 'p1')).toEqual(['reel', 'fee', 'praise']);
-  expect(ids('greenday', 'dailyfit', 'monoroom', 'p1', 'p2')).toEqual([]);
+test('이번 달 돈은 입금일이 이번 달인 것만 센다', () => {
+  expect(monthPay(new Date(2026, 11, 22))).toEqual({ came: 30, left: 120 });
+  expect(monthPay(new Date(2026, 11, 28))).toEqual({ came: 30, left: 0 });
+  expect(monthPay(new Date(2026, 11, 3))).toEqual({ came: 0, left: 120 });
+});
+
+test('단가를 비교하는 말을 쓰지 않는다', () => {
+  expect(JSON.stringify(DEALS)).not.toMatch(/단가|시세|평균보다|(높|낮)은 금액/);
 });
