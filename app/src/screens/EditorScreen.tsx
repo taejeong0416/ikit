@@ -1,7 +1,7 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, BackHandler, Linking, StyleSheet, View } from 'react-native';
 import { requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
-import { Blend, Captions, Ellipsis, Music, Redo2, Sticker, Undo2 } from 'lucide-react-native';
+import { Blend, Captions, Ellipsis, Music, Sticker } from 'lucide-react-native';
 import { useSharedValue } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { FrameDrawer, VideoComposition } from '@azzapp/react-native-skia-video';
@@ -9,10 +9,12 @@ import type { FrameDrawer, VideoComposition } from '@azzapp/react-native-skia-vi
 import Button from '../components/Button';
 import AutoCaptionSheet from '../components/editor/AutoCaptionSheet';
 import { CaptionBar, CaptionSheet } from '../components/editor/CaptionList';
+import ChatPanel, { type ChatLine } from '../components/editor/ChatPanel';
 import CutStrip from '../components/editor/CutStrip';
 import Dock from '../components/editor/Dock';
 import ExportSheet from '../components/editor/ExportSheet';
 import GuideList, { GuideBar, GuideHead, GuideNotes } from '../components/editor/GuideList';
+import HandSwitch, { type Hand } from '../components/editor/HandSwitch';
 import MoreSheet from '../components/editor/MoreSheet';
 import Preview, { type ReelPlayerController } from '../components/editor/Preview';
 import Timeline, { type TimelineHandle } from '../components/editor/Timeline';
@@ -32,6 +34,8 @@ import { useToast } from '../components/Toast';
 import { dealOf } from '../data/example';
 import { placeLines, type Line } from '../editor/autoCaption';
 import { captionCenter, captionFrame } from '../editor/caption';
+import { askChat } from '../editor/chatClient';
+import { applyEdits, captionIds, chatInput, isUndone, targetOf, type Choices } from '../editor/chatEdit';
 import { buildReelScene, createReelDrawer } from '../editor/drawReel';
 import { hitBox, type Box, type Point } from '../editor/geometry';
 import { applyEdit, createHistory, redo, undo, type History } from '../editor/history';
@@ -112,6 +116,7 @@ import {
 import { cutPauses, savedOf, stepsOf, toggleStep, type Step } from '../editor/steps';
 import { reelFile, saveReel } from '../editor/store';
 import { useCaptionFont } from '../editor/useCaptionFont';
+import { useKeyboardInset } from '../editor/useKeyboardInset';
 import { useQuiet } from '../editor/useQuiet';
 import { useReelExport } from '../editor/useReelExport';
 import { useReelImages } from '../editor/useReelImages';
@@ -136,6 +141,18 @@ type Draft = { kind: 'trim' | 'move' | 'value'; base: Project; next: Project };
 // id가 없으면 새로 쓰는 글이다
 type Writing = { kind: 'caption' | 'text'; id: string | null; text: string };
 type Target = NonNullable<Selection>;
+
+// 채팅 한 번. sent는 보낼 때의 릴스, made는 답으로 바꾼 릴스
+type Talk = {
+  key: number;
+  me: string;
+  target?: string;
+  sent: Project;
+  reply?: string;
+  choices?: Choices | null;
+  made?: Project;
+};
+const HISTORY_TURNS = 6;
 
 const isIn = (project: Project, { type, id }: Target) => {
   const items = { clip: project.clips, caption: project.captions, overlay: project.overlays, sound: project.sounds };
@@ -178,6 +195,10 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   // 미리보기에서 옮기는 동안에는 화면을 바꾸지 않는다
   const [heldMode, setHeldMode] = useState<Mode | null>(null);
   const [renaming, setRenaming] = useState(false);
+  const [hand, setHand] = useState<Hand>('direct');
+  const [talks, setTalks] = useState<Talk[]>([]);
+  const [asking, setAsking] = useState(false);
+  const [chatDraft, setChatDraft] = useState('');
   const [readyFor, setReadyFor] = useState<VideoComposition | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [playerFailed, setPlayerFailed] = useState(false);
@@ -209,7 +230,11 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   const shown = draft?.next ?? project;
   const drawn = trimmingClip ? project : shown;
   const { images, ready: imagesReady } = useReelImages(project);
-  const mode = heldMode ?? modeOf(tray, selection);
+  const chatting = hand === 'chat';
+  // 채팅에서는 고른 것이 있어도 첫 화면의 영상과 컷 카드를 그대로 보인다
+  const mode = chatting ? 'home' : (heldMode ?? modeOf(tray, selection));
+  const keyboard = useKeyboardInset();
+  const typing = chatting && !renaming && keyboard.inset !== null;
   const pauses = useQuiet(project);
   const steps = stepsOf(project, deal?.reelGuide, pauses);
 
@@ -513,7 +538,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     if (playingRef.current) return pausePreview();
     const target = targetAt(point);
     // 고른 자막을 다시 누르면 문구를 고친다
-    if (target?.type === 'caption' && target.id === selection?.id && !panel) return onTool('text');
+    if (!chatting && target?.type === 'caption' && target.id === selection?.id && !panel) return onTool('text');
     if (target) return choose(target);
     // 빈 곳을 누르면 고른 요소를 놓고, 놓을 것이 없으면 재생한다
     if (selection?.type === 'overlay') choose(null);
@@ -891,6 +916,68 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     moveTo(t);
   };
 
+  const target = targetOf(project, selection);
+  const targetName = target && ('cut' in target ? `컷 ${target.cut}` : `자막 ${target.caption}`);
+  const ask = async (request: string) => {
+    pausePreview();
+    const key = Date.now();
+    const sent = project;
+    const past = talks.flatMap(({ me, reply }) => (reply ? [{ me, reply }] : [])).slice(-HISTORY_TURNS);
+    const input = chatInput(sent, selection, timeRef.current, deal?.reelGuide ?? null);
+    setTalks((all) => [...all, { key, me: request, target: targetName ?? undefined, sent }]);
+    setChatDraft('');
+    setAsking(true);
+    const asked = await askChat({ request, history: past, ...input });
+    setAsking(false);
+    if ('error' in asked) {
+      setTalks((all) => all.filter((talk) => talk.key !== key));
+      setChatDraft((now) => now || request);
+      toast(asked.error);
+      return;
+    }
+    const { reply, edits, choices } = asked.answer;
+    // 기다리는 동안 손으로 바꾼 릴스에 이어서 바꾼다
+    const before = projectRef.current;
+    const { project: next, missed } = applyEdits(before, sent, edits);
+    const changed = JSON.stringify(next) !== JSON.stringify(before);
+    if (changed) latest.current.commitChat(next);
+    let said = reply;
+    if (edits.length > 0 && !changed) said = '그렇게는 바꿀 수 없어서 그대로 두었어요.';
+    else if (missed > 0) said = `${reply} 바꿀 수 없는 ${missed}가지는 그대로 두었어요.`;
+    setTalks((all) =>
+      all.map((talk) => (talk.key === key ? { ...talk, reply: said, choices, made: changed ? next : undefined } : talk)),
+    );
+  };
+  // 답을 받았을 때의 화면 상태로 바꾼다
+  const latest = useRef({ commitChat: (_next: Project) => {} });
+  latest.current.commitChat = (next) => {
+    pausePreview();
+    commitInPlace(next);
+    if (selection && !isIn(next, selection)) choose(null);
+  };
+  const choiceId = ({ sent, choices }: Talk) => choices && captionIds(sent)[choices.caption - 1];
+  const chooseText = (key: number, text: string) => {
+    const id = choiceId(talks.find((talk) => talk.key === key)!);
+    const range = captionRanges(project).find((one) => one.id === id);
+    if (!range) return toast('이 자막은 지워졌어요');
+    pausePreview();
+    commit(editCaption(project, range.id, { text }));
+    moveTo(timeForSelection(range, timeRef.current));
+  };
+  const chatLines = talks.flatMap((talk): ChatLine[] => {
+    const { key, me, reply, choices, made } = talk;
+    const mine: ChatLine = { key, from: 'me', text: me, target: talk.target };
+    if (reply === undefined) return [mine];
+    const text = made && isUndone(history, made) ? '되돌린 편집이에요.' : reply;
+    const current = project.captions.find((c) => c.id === choiceId(talk))?.text;
+    const options = choices?.texts.map((one) => ({ text: one, chosen: one === current }));
+    return [mine, { key: key + 0.5, from: 'ai', text, choices: options }];
+  });
+  const changeHand = (next: Hand) => {
+    pausePreview();
+    setHand(next);
+  };
+
   const startExport = () => {
     if (!fontMgr) return;
     pausePreview();
@@ -929,6 +1016,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     else if (panel) closePanel();
     else if (moreOpen) setMoreOpen(false);
     else if (timing) closeTiming();
+    else if (chatting) changeHand('direct');
     else if (mode !== 'home') closeTool();
     else leave();
   };
@@ -1007,8 +1095,6 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     { label: '소리', icon: Music, onPress: () => openTray('sound') },
     { label: '꾸미기', icon: Sticker, onPress: () => openTray('deco') },
     { label: '화면', icon: Blend, onPress: () => openTray('screen') },
-    { label: '되돌리기', icon: Undo2, disabled: !canUndo, onPress: () => step(undo) },
-    ...(canRedo ? [{ label: '다시 실행', icon: Redo2, onPress: () => step(redo) }] : []),
   ];
 
   const overlay = selection?.type === 'overlay' ? project.overlays.find((o) => o.id === selection.id) : undefined;
@@ -1060,12 +1146,21 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   );
 
   return (
-    <SafeAreaView style={styles.safe} edges={['bottom', 'left', 'right']}>
+    <SafeAreaView
+      ref={keyboard.ref}
+      onLayout={keyboard.onLayout}
+      style={styles.safe}
+      edges={typing ? ['left', 'right'] : ['bottom', 'left', 'right']}
+    >
       {mode === 'home' ? (
         <TopBar
           name={project.name}
           due={deal ? deal.due : null}
           canExport={fontMgr !== null && imagesReady && !failed}
+          canUndo={canUndo}
+          canRedo={canRedo}
+          onUndo={() => step(undo)}
+          onRedo={() => step(redo)}
           onBack={leave}
           onRename={() => {
             pausePreview();
@@ -1144,23 +1239,29 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
           </View>
         </View>
       </View>
-      <PlaybackBar
-        clock={clock}
-        total={totalDuration(shown)}
-        clips={clipRanges(shown)}
-        playing={playing}
-        canPlay={ready && !failed}
-        onToggle={togglePlay}
-        onScrubStart={pausePreview}
-        onScrub={onScrub}
-      />
+      {!typing && (
+        <PlaybackBar
+          clock={clock}
+          total={totalDuration(shown)}
+          clips={clipRanges(shown)}
+          playing={playing}
+          canPlay={ready && !failed}
+          onToggle={togglePlay}
+          onScrubStart={pausePreview}
+          onScrub={onScrub}
+        />
+      )}
 
-      {(mode === 'home' || mode === 'screen') && (
+      {(mode === 'home' || mode === 'screen') && !typing && (
         <CutStrip
           project={project}
           currentId={project.clips[clipIndexAt(project, time)].id}
           thumbUri={thumbUri}
-          onOpen={(id) => select({ type: 'clip', id }, clipRanges(project).find((one) => one.id === id)!)}
+          onOpen={(id) => {
+            // 채팅에서 고른 컷을 다시 누르면 놓는다
+            if (chatting && selection?.id === id) return choose(null);
+            select({ type: 'clip', id }, clipRanges(project).find((one) => one.id === id)!);
+          }}
           onPlace={(id, index) => {
             const next = placeClip(project, id, index);
             commit(next);
@@ -1169,8 +1270,28 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
           onAdd={addAtEnd}
         />
       )}
-      {mode === 'home' && <GuideBar steps={steps} onOpen={() => openTray('guide')} />}
-      {mode === 'home' && <Dock tools={homeTools} />}
+      {mode === 'home' && (
+        <View style={styles.work}>
+          {chatting ? (
+            <ChatPanel
+              lines={chatLines}
+              target={targetName}
+              hints={targetName ? ['자막 짧게', '1초 줄여 줘'] : ['자막 전부 조금 위로', '마지막 컷을 맨 앞으로']}
+              busy={asking}
+              draft={chatDraft}
+              onDraft={setChatDraft}
+              onSend={ask}
+              onChoose={(key, text) => chooseText(Math.floor(key), text)}
+              onClearTarget={() => choose(null)}
+            />
+          ) : (
+            <>
+              <GuideBar steps={steps} onOpen={() => openTray('guide')} />
+              <Dock tools={homeTools} />
+            </>
+          )}
+        </View>
+      )}
       {mode === 'guide' && (
         <GuideList
           steps={steps}
@@ -1227,6 +1348,10 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
       {mode === 'sound' && <ToolBar id={selection?.id ?? mode} tools={tools.sound} />}
       {mode === 'deco' && <ToolBar id={selection?.id ?? mode} tools={tools.deco} />}
       {mode === 'screen' && <ToolBar id={mode} tools={tools.screen} />}
+      {(mode === 'home' || mode === 'cut' || (mode === 'captions' && !timing)) && !typing && (
+        <HandSwitch value={hand} onChange={changeHand} />
+      )}
+      {typing && <View style={{ height: (keyboard.inset ?? 0) + space.sm }} />}
       {moreOpen && mode === 'cut' && (
         <MoreSheet title={`${currentIndex + 1}번째 컷 도구`} tools={cutTools.more} onClose={() => setMoreOpen(false)} />
       )}
@@ -1380,6 +1505,8 @@ const styles = StyleSheet.create({
   stageSmall: { flex: 0, height: 5 * size.hit + 2 * space.xs, gap: space.lg, paddingRight: space.lg },
   previewSmall: { width: 136 },
   action: { padding: space.lg },
+  // 직접 편집과 채팅이 같은 크기로 쓰는 자리
+  work: { height: 176, justifyContent: 'space-evenly' },
   // 타임라인 위로 올라와 미리보기 크기를 바꾸지 않는다
   panel: { position: 'absolute', left: 0, right: 0, bottom: 0 },
 });

@@ -25,12 +25,17 @@ type Props = {
   // 협찬과 연결된 릴스면 게시 마감
   due: string | null;
   canExport: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
   onBack: () => void;
   onRename: () => void;
   onExport: () => void;
 };
 
-export default function TopBar({ name, due, canExport, onBack, onRename, onExport }: Props) {
+export default function TopBar(props: Props) {
+  const { name, due, canExport, canUndo, canRedo, onUndo, onRedo, onBack, onRename, onExport } = props;
   return (
     <View style={styles.bar}>
       <Round icon={ChevronLeft} label="편집 마치기" onPress={onBack} />
@@ -52,6 +57,10 @@ export default function TopBar({ name, due, canExport, onBack, onRename, onExpor
           </Text>
         )}
       </Pressable>
+      <View style={styles.steps}>
+        <Round icon={Undo2} label="실행 취소" disabled={!canUndo} onPress={onUndo} />
+        {canRedo && <Round icon={Redo2} label="다시 실행" onPress={onRedo} />}
+      </View>
       <Pressable
         style={({ pressed }) => [styles.pill, (!canExport || pressed) && styles.dim]}
         onPress={onExport}
