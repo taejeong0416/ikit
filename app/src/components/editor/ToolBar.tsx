@@ -8,7 +8,9 @@ import {
   AudioLines,
   Blend,
   BringToFront,
+  Captions,
   Copy,
+  Highlighter,
   FoldHorizontal,
   Gauge,
   GalleryHorizontal,
@@ -26,6 +28,7 @@ import {
   SlidersHorizontal,
   Snowflake,
   Sparkles,
+  Timer,
   SplitSquareHorizontal,
   Star,
   SunMedium,
@@ -68,7 +71,10 @@ export type ToolKey =
   | 'forward'
   | 'backward'
   | 'delete'
-  | 'text';
+  | 'text'
+  | 'timing'
+  | 'addCaption'
+  | 'autoCaption';
 
 export type Tool = { label: string; icon: LucideIcon; disabled?: boolean; onPress: () => void };
 
@@ -152,6 +158,16 @@ export function toolsOf({ project, selection, can, onTool, onPanel }: Options) {
     tool('addPhoto', '사진', ImageIcon),
     tool('addBlur', '모자이크', Grid3x3),
   ];
+  const captions =
+    selection?.type === 'caption'
+      ? [
+          tool('text', '문구', Pencil),
+          panel('emphasis', '강조', Highlighter),
+          panel('style', '모양', Type),
+          tool('timing', '시간', Timer),
+          tool('delete', '삭제', Trash2),
+        ]
+      : [tool('addCaption', '직접 쓰기', Pencil), tool('autoCaption', '자동 자막', Captions)];
   const sound =
     selection?.type === 'sound'
       ? [
@@ -170,7 +186,7 @@ export function toolsOf({ project, selection, can, onTool, onPanel }: Options) {
     tool('cover', '커버', GalleryHorizontal),
   ];
   const chosen = selection?.type === 'overlay' && project.overlays.find((o) => o.id === selection.id);
-  return { cut, deco: chosen ? overlay(chosen.content) : deco, sound, screen };
+  return { cut, deco: chosen ? overlay(chosen.content) : deco, captions, sound, screen };
 }
 
 // 화면 맨 아래의 가로 도구

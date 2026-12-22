@@ -93,6 +93,9 @@ const TITLE: Record<PanelKey, string> = {
   fade: '서서히',
 };
 
+// 자막 모양에서 칩으로 오가는 것
+const CAPTION_LOOKS: PanelKey[] = ['style', 'font', 'color', 'size', 'position'];
+
 type Change = (project: Project) => Project;
 export type Edit = {
   // 바로 반영한다
@@ -112,15 +115,16 @@ type Props = {
   // 글꼴을 아직 읽지 못했으면 null이다
   fontMgr: SkTypefaceFontProvider | null;
   edit: Edit;
+  onPanel: (key: PanelKey) => void;
   onClose: () => void;
 };
 
-export const POSITIONS: { value: CaptionPosition; label: string; icon: LucideIcon }[] = [
+const POSITIONS: { value: CaptionPosition; label: string; icon: LucideIcon }[] = [
   { value: 'top', label: '위', icon: AlignVerticalJustifyStart },
   { value: 'middle', label: '가운데', icon: AlignVerticalJustifyCenter },
   { value: 'bottom', label: '아래', icon: AlignVerticalJustifyEnd },
 ];
-export const SIZES: { value: CaptionSize; label: string; icon: number }[] = [
+const SIZES: { value: CaptionSize; label: string; icon: number }[] = [
   { value: 'small', label: '작게', icon: 16 },
   { value: 'medium', label: '보통', icon: 20 },
   { value: 'large', label: '크게', icon: 26 },
@@ -213,7 +217,7 @@ function Colors({ value, onPick }: { value: string; onPick: (color: string) => v
 }
 
 export default function Panel(props: Props) {
-  const { panel, project, selection, scene, fontMgr, edit, onClose } = props;
+  const { panel, project, selection, scene, fontMgr, edit, onPanel, onClose } = props;
   const insets = useSafeAreaInsets();
   const [adjustKey, setAdjustKey] = useState<AdjustKey>('brightness');
   const [placeKey, setPlaceKey] = useState<PlaceKey>('scale');
@@ -225,6 +229,8 @@ export default function Panel(props: Props) {
   const overlay = selection?.type === 'overlay' ? project.overlays.find((o) => o.id === id) : undefined;
   const sound = selection?.type === 'sound' ? project.sounds.find((s) => s.id === id) : undefined;
   const content = overlay?.content;
+
+  const looks = caption !== undefined && CAPTION_LOOKS.includes(panel);
 
   const slide = { onStart: edit.begin, onEnd: edit.end };
   const toAll = (change: Change, count: number) =>
@@ -592,7 +598,7 @@ export default function Panel(props: Props) {
     <View style={[styles.root, { paddingBottom: insets.bottom }]}>
       <View style={styles.header}>
         <Text style={styles.title}>
-          {panel === 'emphasis' && caption?.marks.length === 0 ? '강조할 단어를 누르세요' : TITLE[panel]}
+          {panel === 'emphasis' && caption?.marks.length === 0 ? '강조할 단어를 누르세요' : looks ? '자막 모양' : TITLE[panel]}
         </Text>
         <View style={styles.actions}>
           {clip && (panel === 'filter' || panel === 'adjust') &&
@@ -605,7 +611,14 @@ export default function Panel(props: Props) {
           </Pressable>
         </View>
       </View>
-      <View style={styles.body}>{body()}</View>
+      {looks && (
+        <Row>
+          {CAPTION_LOOKS.map((key) => (
+            <Chip key={key} label={TITLE[key]} selected={key === panel} onPress={() => onPanel(key)} />
+          ))}
+        </Row>
+      )}
+      <View style={[styles.body, looks && styles.looksBody]}>{body()}</View>
     </View>
   );
 }
@@ -618,6 +631,8 @@ const styles = StyleSheet.create({
   },
   // 아래에 깔린 도구 줄을 모두 덮는다
   body: { minHeight: size.toolRow, justifyContent: 'center', paddingBottom: space.sm },
+  // 칩을 바꿔도 높이가 그대로다
+  looksBody: { minHeight: size.toolRow + space.lg },
   header: {
     flexDirection: 'row',
     alignItems: 'center',

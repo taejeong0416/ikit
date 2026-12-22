@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'rea
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, fonts, fontSize, hitArea, radius, space } from '../../theme';
+import { colors, fonts, fontSize, hitArea, radius, size, space } from '../../theme';
 
 type Props = {
   title: string;
@@ -10,11 +10,17 @@ type Props = {
   // 줄을 바꿀 수 있는 글인지
   multiline?: boolean;
   initialText: string;
+  // 뒤의 영상을 어둡게 가리지 않는다
+  clear?: boolean;
+  onChange?: (text: string) => void;
+  // 입력 칸 위 가장자리가 놓인 높이
+  onTop?: (y: number) => void;
   onDone: (text: string) => void;
   onClose: () => void;
 };
 
-export default function TextSheet({ title, placeholder, multiline = false, initialText, onDone, onClose }: Props) {
+export default function TextSheet(props: Props) {
+  const { title, placeholder, multiline = false, initialText, clear = false, onChange, onTop, onDone, onClose } = props;
   const insets = useSafeAreaInsets();
   const hiddenRef = useRef(() => {});
   const rootRef = useRef<ComponentRef<typeof View>>(null);
@@ -52,8 +58,11 @@ export default function TextSheet({ title, placeholder, multiline = false, initi
   }, [place, initialText]);
 
   return (
-    <View ref={rootRef} style={styles.root} onLayout={place}>
-      <View style={[styles.sheet, { bottom, paddingBottom: space.lg + (bottom === 0 ? insets.bottom : 0) }]}>
+    <View ref={rootRef} style={[styles.root, clear && styles.clear]} onLayout={place}>
+      <View
+        style={[styles.sheet, { bottom, paddingBottom: space.lg + (bottom === 0 ? insets.bottom : 0) }]}
+        onLayout={(e) => onTop?.(e.nativeEvent.layout.y)}
+      >
         <View style={styles.header}>
           <Pressable style={styles.close} onPress={onClose} accessibilityRole="button">
             <Text style={styles.closeText}>닫기</Text>
@@ -69,10 +78,11 @@ export default function TextSheet({ title, placeholder, multiline = false, initi
         </View>
         <TextInput
           ref={inputRef}
-          style={[styles.input, multiline && styles.multiline]}
+          style={[styles.input, multiline && styles.multiline, clear && styles.short]}
           defaultValue={initialText}
           onChangeText={(text) => {
             textRef.current = text;
+            onChange?.(text);
           }}
           autoFocus
           multiline={multiline}
@@ -89,6 +99,7 @@ export default function TextSheet({ title, placeholder, multiline = false, initi
 
 const styles = StyleSheet.create({
   root: { ...StyleSheet.absoluteFill, backgroundColor: colors.overlay },
+  clear: { backgroundColor: 'transparent' },
   sheet: {
     position: 'absolute',
     left: 0,
@@ -115,5 +126,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: fontSize.large,
   },
+  // 영상이 보이게 한 줄에서 시작해 글이 늘면 커진다
+  short: { minHeight: size.hit, maxHeight: 96 },
   multiline: { minHeight: 96, maxHeight: 160 },
 });

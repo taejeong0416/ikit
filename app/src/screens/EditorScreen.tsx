@@ -8,7 +8,7 @@ import type { FrameDrawer, VideoComposition } from '@azzapp/react-native-skia-vi
 
 import Button from '../components/Button';
 import AutoCaptionSheet from '../components/editor/AutoCaptionSheet';
-import CaptionList, { CaptionLooks } from '../components/editor/CaptionList';
+import { CaptionBar, CaptionSheet } from '../components/editor/CaptionList';
 import CutStrip from '../components/editor/CutStrip';
 import Dock from '../components/editor/Dock';
 import ExportSheet from '../components/editor/ExportSheet';
@@ -168,7 +168,12 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   const [tray, setTray] = useState<Tray>('home');
   const [origin, setOrigin] = useState<Origin>('home');
   const [moreOpen, setMoreOpen] = useState(false);
-  // 자막 목록 대신 눈금 타임라인을 보인다
+  const [captionsOpen, setCaptionsOpen] = useState(false);
+  // 영상과 입력 칸이 놓인 높이. 고치는 자막이 입력 칸에 가리지 않게 영상을 올린다
+  const [stageArea, setStageArea] = useState({ y: 0, width: 0, height: 0 });
+  const [clipTop, setClipTop] = useState(0);
+  const [sheetTop, setSheetTop] = useState<number | null>(null);
+  // 자막 도구 대신 눈금 타임라인을 보인다
   const [timing, setTiming] = useState(false);
   // 미리보기에서 옮기는 동안에는 화면을 바꾸지 않는다
   const [heldMode, setHeldMode] = useState<Mode | null>(null);
@@ -272,8 +277,9 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   useEffect(() => {
     if (!playing) return;
     let frame = 0;
-    // 초나 컷이 바뀔 때만 화면을 다시 그린다
-    const markOf = (t: number) => `${Math.floor(t)}:${clipIndexAt(projectRef.current, t)}`;
+    // 초, 컷, 자막이 바뀔 때만 화면을 다시 그린다
+    const markOf = (t: number) =>
+      `${Math.floor(t)}:${clipIndexAt(projectRef.current, t)}:${captionAt(projectRef.current, t)?.id}`;
     let mark = markOf(timeRef.current);
     const tick = () => {
       const player = playerRef.current;
@@ -502,6 +508,8 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   const tap = (point: Point) => {
     if (playingRef.current) return pausePreview();
     const target = targetAt(point);
+    // 고른 자막을 다시 누르면 문구를 고친다
+    if (target?.type === 'caption' && target.id === selection?.id && !panel) return onTool('text');
     if (target) return choose(target);
     // 빈 곳을 누르면 고른 요소를 놓고, 놓을 것이 없으면 재생한다
     if (selection?.type === 'overlay') choose(null);
@@ -647,14 +655,25 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     setSilenceOpen(true);
   };
 
-  // 자막의 모양은 고른 줄, 재생선이 놓인 줄, 첫 줄 순서로 정한다
-  const ranges = captionRanges(project);
-  const lookedId = (selection?.type === 'caption' ? selection.id : captionAt(project, time)?.id) ?? ranges[0]?.id;
-  const openLook = (key: PanelKey) => {
-    const range = ranges.find((one) => one.id === lookedId);
-    if (!range) return;
-    select({ type: 'caption', id: range.id }, range);
-    setPanel(key);
+  // 자막 화면에서는 재생선이 놓인 자막을 고른다
+  const captionId = selection?.type === 'caption' ? selection.id : undefined;
+  const following = mode === 'captions' && !draft && !writing && !panel && !timing;
+  if (following) {
+    // 다른 화면에서 자막을 눌러 왔으면 재생선이 자막을 벗어나도 이 화면에 머문다
+    if (tray !== 'captions') {
+      if (tray === 'home' || tray === 'guide') setOrigin(tray);
+      setTray('captions');
+    }
+    const id = captionAt(project, time)?.id;
+    if (id !== captionId) setSelection(id === undefined ? null : { type: 'caption', id });
+  }
+
+  const selectCaption = (range: Range) => select({ type: 'caption', id: range.id }, range);
+  const closeTiming = () => {
+    const range = captionRanges(project).find((one) => one.id === captionId);
+    // 시간을 맞추는 동안 재생선이 벗어났어도 그 자막으로 돌아온다
+    if (range) selectCaption(range);
+    setTiming(false);
   };
   const closePanel = () => {
     if (tray === 'screen') choose(null);
@@ -697,12 +716,27 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     pausePreview();
     const caption = captionAt(project, timeRef.current);
     if (caption) choose({ type: 'caption', id: caption.id });
-    setWriting({ kind: 'caption', id: caption?.id ?? null, text: caption?.text ?? '' });
+    startCaption(caption?.id ?? null, caption?.text ?? '');
+  };
+  const startCaption = (id: string | null, text: string) => {
+    beginDraft('value');
+    setWriting({ kind: 'caption', id, text });
+  };
+  // 치는 글을 영상에 바로 보인다
+  const previewCaption = (text: string) => {
+    const id = writing?.id;
+    if (text.trim() === '') return updateDraft((base) => base);
+    updateDraft((base) => (id ? editCaption(base, id, { text }) : addCaption(base, timeRef.current, text).project));
+  };
+  const closeWriting = () => {
+    endDraft();
+    setWriting(null);
+    setSheetTop(null);
   };
 
   const finishWriting = (text: string) => {
     if (!writing) return;
-    setWriting(null);
+    closeWriting();
     if (writing.kind === 'text') {
       const trimmed = text.trim();
       if (writing.id === null) {
@@ -734,6 +768,8 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   const onTool = (tool: ToolKey) => {
     pausePreview();
     if (tool === 'silence') return openSilence();
+    if (tool === 'addCaption') return writeCaption();
+    if (tool === 'autoCaption') return setAutoOpen(true);
     if (tool === 'addText') return setWriting({ kind: 'text', id: null, text: '' });
     if (tool === 'addSticker') return setStickerOpen(true);
     if (tool === 'addPhoto') return void addPhoto();
@@ -792,8 +828,9 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     const { id } = selection;
     if (selection.type === 'caption') {
       if (tool === 'text') {
-        setWriting({ kind: 'caption', id, text: project.captions.find((c) => c.id === id)!.text });
+        startCaption(id, project.captions.find((c) => c.id === id)!.text);
       }
+      if (tool === 'timing') setTiming(true);
       if (tool === 'delete') {
         commit(deleteCaption(project, id));
         choose(null);
@@ -874,10 +911,11 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     if (exportOpen) {
       if (!exportBusy) setExportOpen(false);
     } else if (renaming) setRenaming(false);
-    else if (writing) setWriting(null);
+    else if (writing) closeWriting();
     else if (stickerOpen) setStickerOpen(false);
     else if (soundSheet) setSoundSheet(null);
     else if (autoOpen) setAutoOpen(false);
+    else if (captionsOpen) setCaptionsOpen(false);
     else if (silenceOpen) setSilenceOpen(false);
     else if (recordOpen) {
       // 녹음 중이면 멈추고 넣는다
@@ -886,7 +924,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     }
     else if (panel) closePanel();
     else if (moreOpen) setMoreOpen(false);
-    else if (timing) setTiming(false);
+    else if (timing) closeTiming();
     else if (mode !== 'home') closeTool();
     else leave();
   };
@@ -974,13 +1012,25 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   const heading: Record<Exclude<Mode, 'home'>, { title: string; sub?: string }> = {
     guide: { title: '편집 가이드', sub: `${steps.length}개 중 ${steps.filter((one) => one.done).length}개 끝냄` },
     cut: { title: `${currentIndex + 1}번째 컷`, sub: `모두 ${project.clips.length}개` },
-    captions: { title: '자막', sub: ranges.length > 0 ? `${ranges.length}줄` : undefined },
+    captions: { title: '자막', sub: project.captions.length > 0 ? `${project.captions.length}개` : undefined },
     sound: { title: sound ? SOUND_NAME[sound.kind] : '소리' },
     deco: { title: overlay ? OVERLAY_NAME[overlay.content.kind] : '꾸미기' },
     screen: { title: '화면' },
   };
-  // 자막과 가이드는 작은 미리보기 아래에 목록을 편다
-  const small = mode === 'captions' || mode === 'guide';
+  // 가이드는 작은 미리보기 아래에 목록을 편다
+  const small = mode === 'guide';
+  // 고치는 자막의 아래쪽이 입력 칸 위로 나오도록 영상을 올리는 거리
+  let lift = 0;
+  if (writing?.kind === 'caption' && sheetTop !== null) {
+    const box = captionBox();
+    const bottom = box ? (box.y + box.height / 2) / canvas.height : 7 / 8;
+    const videoHeight = Math.min(
+      stageArea.height - 4 * space.xs,
+      ((stageArea.width - space.lg - space.sm) * canvas.height) / canvas.width,
+    );
+    const middle = clipTop + stageArea.y + stageArea.height / 2;
+    lift = Math.max(0, middle + (bottom - 1 / 2) * videoHeight + space.lg - sheetTop);
+  }
   const saved = pauses ? savedOf(pauses).count : 0;
 
   const timeline = (
@@ -1030,55 +1080,65 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
           onDone={mode === 'cut' || mode === 'guide' ? undefined : closeTool}
         />
       )}
-      {mode !== 'home' && mode !== 'guide' && <GuideNotes steps={steps} mode={mode} onToggle={toggleGuide} />}
-      <View style={[styles.stage, mode === 'home' && styles.stageHome, small && styles.stageSmall]}>
-        <View style={small ? styles.previewSmall : styles.fill}>
-          <Preview
-            playerKey={String(attempt)}
-            composition={failed ? null : composition}
-            drawFrame={drawFrame}
-            canvas={canvas}
-            scene={thumbUri(sceneAt(shown, sceneTime))}
-            coverScene={!ready || (trimmingClip && draft.next !== draft.base)}
-            failed={failed}
-            playerRef={playerRef}
-            redrawRef={redrawRef}
-            onRetry={() => {
-              setPlayerFailed(false);
-              setAttempt((n) => n + 1);
+      <View
+        style={[styles.clip, !small && styles.fill]}
+        onLayout={(e) => setClipTop(e.nativeEvent.layout.y)}
+      >
+        <View style={[!small && styles.fill, { transform: [{ translateY: -lift }] }]}>
+          {mode !== 'home' && mode !== 'guide' && <GuideNotes steps={steps} mode={mode} onToggle={toggleGuide} />}
+          <View
+            style={[styles.stage, mode === 'home' && styles.stageHome, small && styles.stageSmall]}
+            onLayout={(e) => {
+              const { y, width, height } = e.nativeEvent.layout;
+              setStageArea({ y, width, height });
             }}
-            selected={frame}
-            centered={centered}
-            before={mode === 'home' ? neighborOf(-1) : null}
-            after={mode === 'home' ? neighborOf(1) : null}
-            onTap={tap}
-            onGrab={grab}
-            onMove={move}
-            onDrop={drop}
-            onReady={onPlayerReady}
-            onError={onPlayerError}
-            onComplete={finishPlayback}
-          />
+          >
+            <View style={small ? styles.previewSmall : styles.fill}>
+              <Preview
+                playerKey={String(attempt)}
+                composition={failed ? null : composition}
+                drawFrame={drawFrame}
+                canvas={canvas}
+                scene={thumbUri(sceneAt(shown, sceneTime))}
+                coverScene={!ready || (trimmingClip && draft.next !== draft.base)}
+                failed={failed}
+                playerRef={playerRef}
+                redrawRef={redrawRef}
+                onRetry={() => {
+                  setPlayerFailed(false);
+                  setAttempt((n) => n + 1);
+                }}
+                selected={frame}
+                centered={centered}
+                before={mode === 'home' ? neighborOf(-1) : null}
+                after={mode === 'home' ? neighborOf(1) : null}
+                onTap={tap}
+                onGrab={grab}
+                onMove={move}
+                onDrop={drop}
+                onReady={onPlayerReady}
+                onError={onPlayerError}
+                onComplete={finishPlayback}
+              />
+            </View>
+            {mode === 'cut' && (
+              <Rail
+                tools={[
+                  ...cutTools.main,
+                  {
+                    label: '더 보기',
+                    icon: Ellipsis,
+                    onPress: () => {
+                      pausePreview();
+                      setMoreOpen(true);
+                    },
+                  },
+                ]}
+              />
+            )}
+            {mode === 'guide' && <GuideHead steps={steps} brand={deal?.brand} due={deal?.due} />}
+          </View>
         </View>
-        {mode === 'cut' && (
-          <Rail
-            tools={[
-              ...cutTools.main,
-              {
-                label: '더 보기',
-                icon: Ellipsis,
-                onPress: () => {
-                  pausePreview();
-                  setMoreOpen(true);
-                },
-              },
-            ]}
-          />
-        )}
-        {mode === 'captions' && (
-          <CaptionLooks caption={project.captions.find((c) => c.id === lookedId)} onOpen={openLook} />
-        )}
-        {mode === 'guide' && <GuideHead steps={steps} brand={deal?.brand} due={deal?.due} />}
       </View>
       <PlaybackBar
         clock={clock}
@@ -1136,33 +1196,29 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
           onDone={closeTool}
         />
       )}
-      {mode === 'captions' &&
-        (timing ? (
-          <View style={styles.fill}>
-            {timeline}
-            <View style={styles.action}>
-              <Button label="자막 목록으로" kind="secondary" onPress={() => setTiming(false)} />
-            </View>
-          </View>
-        ) : (
-          <CaptionList
+      {mode === 'captions' && !timing && (
+        <>
+          <CaptionBar
             project={project}
-            selectedId={selection?.type === 'caption' ? selection.id : undefined}
-            onSelect={(range) => select({ type: 'caption', id: range.id }, range)}
-            onEdit={() => onTool('text')}
-            onEmphasis={() => openPanel('emphasis')}
-            onTiming={() => {
+            time={time}
+            selectedId={captionId}
+            onSelect={selectCaption}
+            onOpen={() => {
               pausePreview();
-              setTiming(true);
+              setCaptionsOpen(true);
             }}
-            onDelete={() => onTool('delete')}
-            onAuto={() => {
-              pausePreview();
-              setAutoOpen(true);
-            }}
-            onAdd={writeCaption}
           />
-        ))}
+          <ToolBar id={captionId ? 'caption' : mode} tools={tools.captions} />
+        </>
+      )}
+      {mode === 'captions' && timing && (
+        <>
+          {timeline}
+          <View style={styles.action}>
+            <Button label="시간 맞추기 끝내기" kind="secondary" onPress={closeTiming} />
+          </View>
+        </>
+      )}
       {(mode === 'sound' || mode === 'deco') && timeline}
       {mode === 'sound' && <ToolBar id={selection?.id ?? mode} tools={tools.sound} />}
       {mode === 'deco' && <ToolBar id={selection?.id ?? mode} tools={tools.deco} />}
@@ -1180,6 +1236,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
             scene={thumbUri(sceneAt(project, sceneTime))}
             fontMgr={fontMgr}
             edit={edit}
+            onPanel={setPanel}
             onClose={closePanel}
           />
         </View>
@@ -1216,8 +1273,11 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
           placeholder={writing.kind === 'text' ? '화면에 놓을 글을 입력해요' : '자막 문구를 입력해요'}
           multiline
           initialText={writing.text}
+          clear={writing.kind === 'caption'}
+          onChange={writing.kind === 'caption' ? previewCaption : undefined}
+          onTop={setSheetTop}
           onDone={finishWriting}
-          onClose={() => setWriting(null)}
+          onClose={closeWriting}
         />
       )}
       {stickerOpen && (
@@ -1235,6 +1295,25 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
           onPickMusic={addMusic}
           onPickEffect={addEffect}
           onClose={() => setSoundSheet(null)}
+        />
+      )}
+      {captionsOpen && (
+        <CaptionSheet
+          project={project}
+          selectedId={captionId}
+          onSelect={(range) => {
+            setCaptionsOpen(false);
+            selectCaption(range);
+          }}
+          onAuto={() => {
+            setCaptionsOpen(false);
+            setAutoOpen(true);
+          }}
+          onAdd={() => {
+            setCaptionsOpen(false);
+            writeCaption();
+          }}
+          onClose={() => setCaptionsOpen(false)}
         />
       )}
       {autoOpen && (
@@ -1282,6 +1361,8 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
+  // 올린 영상이 위쪽 막대를 가리지 않게 자른다
+  clip: { overflow: 'hidden' },
   fill: { flex: 1 },
   stage: {
     flex: 1,
@@ -1292,7 +1373,6 @@ const styles = StyleSheet.create({
     paddingRight: space.sm,
   },
   stageHome: { paddingLeft: 0, paddingRight: 0 },
-  // 옆에 자막의 모양 다섯 줄이 들어가는 높이
   stageSmall: { flex: 0, height: 5 * size.hit + 2 * space.xs, gap: space.lg, paddingRight: space.lg },
   previewSmall: { width: 136 },
   action: { padding: space.lg },

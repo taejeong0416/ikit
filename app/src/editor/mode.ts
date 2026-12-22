@@ -15,7 +15,7 @@ const MODE_OF: Record<NonNullable<Selection>['type'], Mode> = {
 // 고른 것이 있으면 그것을 다듬는 화면을 보인다
 export const modeOf = (tray: Tray, selection: Selection): Mode => (selection ? MODE_OF[selection.type] : tray);
 
-// 고른 것을 먼저 놓고, 놓을 것이 없으면 도구를 연 화면으로 간다. 자막 목록은 고른 줄이 있어도 바로 닫는다
+// 고른 것을 먼저 놓고, 놓을 것이 없으면 도구를 연 화면으로 간다. 자막 화면은 고른 자막이 있어도 바로 닫는다
 export function closeMode(tray: Tray, selection: Selection, origin: Origin): Tray {
   const inList = selection?.type === 'caption' && tray === 'captions';
   if (selection && !inList) return tray;

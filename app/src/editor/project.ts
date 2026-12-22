@@ -209,6 +209,12 @@ export function captionAt(project: Project, time: number): Caption | undefined {
   return range && project.captions.find((c) => c.id === range.id);
 }
 
+// 재생선보다 앞에서 시작하는 마지막 자막이나 뒤에서 시작하는 첫 자막. 재생선이 놓인 자막은 뺀다
+export function captionBeside(project: Project, time: number, step: -1 | 1): Range | undefined {
+  const ranges = captionRanges(project);
+  return step > 0 ? ranges.find((r) => r.start > time) : ranges.filter((r) => r.end <= time).at(-1);
+}
+
 export function clipIndexAt(project: Project, time: number): number {
   const ranges = clipRanges(project);
   const index = ranges.findIndex((range) => time < range.end);
