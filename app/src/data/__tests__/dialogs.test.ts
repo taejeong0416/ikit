@@ -58,9 +58,14 @@ test('첫 3초에 많이 넘긴 릴스는 첫 장면을 바꾼 대본이 바로 
 
 test('물은 말에 예시 숫자로 답한다', () => {
   const said = (text: string) => answerExample(text)?.say;
-  expect(said('입금 언제 돼?')).toContain(`루미 코스메틱 120만 원은 ${dayFrom(7)}에`);
-  expect(said('이번 주 일정 알려 줘')).toContain('데일리핏은 내일까지 게시');
-  expect(said('협찬 제안 온 거 있어?')).toContain('그린데이는 오늘 18:00까지 답장');
+  const rows = (text: string) => answerExample(text)?.rows;
+  expect(said('입금 언제 돼?')).toContain('180만 원');
+  expect(rows('입금 언제 돼?')).toEqual([
+    { name: '루미 코스메틱', note: `${dayFrom(7)} 입금 예정`, value: '120만 원' },
+    { name: '데일리핏', note: '입금일을 아직 몰라요', value: '60만 원' },
+  ]);
+  expect(rows('이번 주 일정 알려 줘')).toContainEqual({ name: '데일리핏', note: '내일까지 게시' });
+  expect(rows('협찬 제안 온 거 있어?')).toContainEqual({ name: '그린데이', note: '오늘 18:00까지 답장', value: '50만 원' });
   expect(said('틴트 릴스 왜 잘됐어?')).toContain('저장이 평소의 2.1배');
   expect(answerExample('요즘 뭐 찍으면 좋을까?')?.topics).toHaveLength(3);
   expect(answerExample('안녕')).toBeNull();
