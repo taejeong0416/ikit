@@ -4,6 +4,7 @@ import { ArrowUp, ChevronRight } from 'lucide-react-native';
 
 import Assistant from '../components/Assistant';
 import Button from '../components/Button';
+import { Day, Mine, Theirs, Waiting } from '../components/Chat';
 import { Back, Body, kit, Pic } from '../components/kit';
 import { COVERS, TOPIC_COVERS } from '../data/covers';
 import {
@@ -27,7 +28,7 @@ import { useKeyboardInset } from '../editor/useKeyboardInset';
 import { colors, disabledOpacity, fonts, fontSize, hand, hitArea, outline, size, space } from '../theme';
 
 export type Writing = { title: string; placeholder: string; text: string; onDone: (text: string) => void };
-type Line = { me: string } | { reply: Reply };
+type Line = { me: string } | { reply: Reply } | { day: string };
 
 type Props = {
   subject: Subject;
@@ -43,7 +44,7 @@ type Props = {
   onBack: () => void;
 };
 
-const THINK_MS = 500;
+const THINK_MS = 1100;
 
 export default function AssistantScreen(props: Props) {
   const { subject, said, typing = false, example, onWrite, onSendReply, onShoot, onExample, onBack } = props;
@@ -52,8 +53,10 @@ export default function AssistantScreen(props: Props) {
     const answer = said && respond(subject, said, null);
     if (answer) return [{ me: said }, { reply: answer }];
     const past = example && subject.kind === 'free' ? pastTalk() : [];
-    return [...past.flatMap((one): Line[] => [{ me: one.said }, { reply: one.reply }]), ...first];
+    if (past.length === 0) return first;
+    return [{ day: '어제' }, ...past.flatMap((one): Line[] => [{ me: one.said }, { reply: one.reply }]), { day: '오늘' }, ...first];
   });
+  const [opened] = useState(lines.length);
   const [thinking, setThinking] = useState(false);
   const [draft, setDraft] = useState('');
   const [focused, setFocused] = useState(false);
@@ -101,9 +104,22 @@ export default function AssistantScreen(props: Props) {
   };
 
   const card = (reply: Reply, active: boolean) => {
-    const { draft: letter, script, topics } = reply;
+    const { draft: letter, script, topics, rows } = reply;
     return (
       <>
+        {rows && (
+          <View style={[kit.card, styles.card, styles.rows]}>
+            {rows.map(({ name, note, value }) => (
+              <View key={name} style={styles.item}>
+                <View style={styles.fill}>
+                  <Body style={kit.strong}>{name}</Body>
+                  <Body style={kit.sub}>{note}</Body>
+                </View>
+                {value && <Text style={kit.title}>{value}</Text>}
+              </View>
+            ))}
+          </View>
+        )}
         {letter !== undefined && (
           <View style={[kit.card, styles.card]}>
             <Text style={kit.sub}>AI가 쓴 답장</Text>
@@ -202,18 +218,17 @@ export default function AssistantScreen(props: Props) {
           </View>
         )}
         {lines.map((line, i) =>
-          'me' in line ? (
-            <View key={i} style={styles.me}>
-              <Body>{line.me}</Body>
-            </View>
+          'day' in line ? (
+            <Day key={i}>{line.day}</Day>
+          ) : 'me' in line ? (
+            <Mine key={i} text={line.me} fresh={i >= opened} />
           ) : (
-            <View key={i} style={styles.reply}>
-              <Body>{line.reply.say}</Body>
+            <Theirs key={i} text={line.reply.say} mood={line.reply.mood} fresh={i >= opened}>
               {card(line.reply, i === lastAt)}
-            </View>
+            </Theirs>
           ),
         )}
-        {thinking && <Text style={kit.sub}>생각하고 있어요</Text>}
+        {thinking && <Waiting />}
         {latest && latest.next.length > 0 && (
           <View style={styles.next}>
             {latest.next.map((text) => (
@@ -255,24 +270,17 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   top: { height: 76, alignItems: 'center', justifyContent: 'center' },
   back: { position: 'absolute', left: space.sm, top: 14 },
-  log: { gap: space.lg, paddingHorizontal: space.page, paddingVertical: space.md },
-  me: {
-    alignSelf: 'flex-end',
-    maxWidth: '86%',
-    paddingHorizontal: space.lg,
-    paddingVertical: space.sm,
-    ...hand.button,
-    borderBottomRightRadius: space.xs,
-    backgroundColor: colors.surface,
-  },
-  reply: { gap: space.md },
+  log: { gap: space.lg, paddingHorizontal: space.lg, paddingVertical: space.md },
   card: { padding: space.lg, gap: space.xs },
+  rows: { gap: space.md },
+  item: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   two: { flexDirection: 'row', gap: space.sm, marginTop: space.md },
   scene: { flexDirection: 'row', paddingVertical: space.xs },
   seconds: { width: 44, color: colors.sub },
   topic: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   pic: { width: 56, height: 72 },
-  next: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  // 말풍선과 왼쪽을 맞춘다
+  next: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginLeft: 48 },
   dim: { opacity: disabledOpacity },
   ask: {
     flexDirection: 'row',

@@ -1,8 +1,9 @@
-import { useEffect, useRef, type ComponentRef } from 'react';
-import { ActivityIndicator, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ArrowUp, X } from 'lucide-react-native';
 
 import { colors, disabledOpacity, fonts, fontSize, hand, hitArea, outline, size, space } from '../../theme';
+import { Mine, Theirs, Waiting } from '../Chat';
 
 export type ChatLine = {
   key: number;
@@ -58,6 +59,8 @@ const Chips = ({ items, onPress }: ChipsProps) => (
 export default function ChatPanel(props: Props) {
   const { lines, target, hints, busy, draft, onDraft, onSend, onChoose, onClearTarget, onNeed } = props;
   const logRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  // 채팅을 열 때 이미 있던 말
+  const [old] = useState(() => new Set(lines.map(({ key }) => key)));
   const latest = useRef(props);
   useEffect(() => {
     latest.current = props;
@@ -106,21 +109,18 @@ export default function ChatPanel(props: Props) {
       >
         {lines.map((line) =>
           line.from === 'me' ? (
-            <View key={line.key} style={styles.me}>
-              {line.target && <Text style={styles.meTarget}>{line.target}</Text>}
-              <Text style={styles.meText}>{line.text}</Text>
-            </View>
+            <Mine key={line.key} text={line.text} target={line.target} fresh={!old.has(line.key)} />
           ) : (
             <View key={line.key}>
-              <Text style={styles.text}>{line.text}</Text>
+              <Theirs text={line.text} fresh={!old.has(line.key)} />
               {line.choices && <Chips items={line.choices} onPress={(text) => onChoose(line.key, text)} />}
             </View>
           ),
         )}
-        {busy && <ActivityIndicator style={styles.busy} color={colors.text} accessibilityLabel="답을 기다리고 있어요" />}
+        {busy && <Waiting />}
         {lines.length === 0 && (
           <View>
-            <Text style={styles.text}>{target ? `${target}, 어떻게 바꿀까요?` : '무엇을 바꿀까요?'}</Text>
+            <Theirs text={target ? `${target}, 어떻게 바꿀까요?` : '무엇을 바꿀까요?'} />
             <Chips items={hints.map((text) => ({ text }))} onPress={(text) => !busy && onSend(text)} />
           </View>
         )}
@@ -170,18 +170,6 @@ const styles = StyleSheet.create({
   bar: { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.line },
   fill: { flex: 1 },
   log: { flexGrow: 1, justifyContent: 'flex-end', gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.sm },
-  me: {
-    alignSelf: 'flex-end',
-    maxWidth: '85%',
-    paddingHorizontal: space.md,
-    paddingVertical: space.sm,
-    ...hand.small,
-    backgroundColor: colors.text,
-  },
-  meTarget: { color: colors.line, fontFamily: fonts.regular, fontSize: fontSize.small },
-  meText: { color: colors.bg, fontFamily: fonts.regular, fontSize: fontSize.body },
-  text: { color: colors.text, fontFamily: fonts.regular, fontSize: fontSize.body, lineHeight: 22 },
-  busy: { alignSelf: 'flex-start' },
   // 후보는 화면 끝까지 밀린다
   chips: { marginTop: space.sm, marginHorizontal: -space.lg },
   chipRow: { gap: space.sm, paddingHorizontal: space.lg },

@@ -7,12 +7,16 @@ export type Mood = 'smile' | 'write' | 'think' | 'idea' | 'happy' | 'worry' | 's
 export type Subject = { kind: 'deal'; id: string } | { kind: 'plan'; reelId?: string } | { kind: 'free' } | { kind: 'paste' };
 export type Script = { topic: string; scenes: (Scene & { casual: string })[] };
 export type Topic = { title: string; note: string };
+export type Row = { name: string; note: string; value?: string };
+
 export type Reply = {
   mood: Mood;
   say: string;
   draft?: string;
   topics?: Topic[];
   script?: Script;
+  // 협찬마다 한 줄씩 나눈 답
+  rows?: Row[];
   // 이어서 할 수 있는 말
   next: string[];
 };
@@ -168,25 +172,33 @@ export function respond(subject: Subject, said: string, script: Script | null): 
   return null;
 }
 
-const withEun = (word: string) => `${word}${(word.charCodeAt(word.length - 1) - 0xac00) % 28 > 0 ? '은' : '는'}`;
-
 // 직접 쓴 말에 든 낱말을 보고 예시 숫자로 답한다
 const ANSWERS: [RegExp, () => Reply][] = [
   [
     /입금|정산|받을 돈|들어오는 돈|수입/,
     () => {
-      const each = waitingPay().map((deal) =>
-        deal.payIn === undefined ? `${deal.brand} ${feeOf(deal)}은 입금일을 아직 몰라요.` : `${deal.brand} ${feeOf(deal)}은 ${dayFrom(deal.payIn)}에 들어와요.`,
-      );
-      return { mood: 'smile', say: `받을 돈은 모두 ${sumOf(waitingPay())}만 원이에요. ${each.join(' ')}`, next: [] };
+      // 입금일을 아는 것부터 적는다
+      const pays = waitingPay().sort((a, b) => (a.payIn ?? Infinity) - (b.payIn ?? Infinity));
+      return {
+        mood: 'smile',
+        say: `받을 돈은 모두 ${sumOf(pays)}만 원이에요.`,
+        rows: pays.map((deal) => ({
+          name: deal.brand,
+          note: deal.payIn === undefined ? '입금일을 아직 몰라요' : `${dayFrom(deal.payIn)} 입금 예정`,
+          value: feeOf(deal),
+        })),
+        next: [],
+      };
     },
   ],
   [
     /일정|마감|이번 주|뭐부터/,
-    () => {
-      const near = DEALS.filter(({ stage }) => stage === '제안' || stage === '제작').map(({ short, due }) => `${withEun(short)} ${due}`);
-      return { mood: 'write', say: `${near.join(', ')}예요. 오늘은 그린데이 답장부터 하면 돼요.`, next: [] };
-    },
+    () => ({
+      mood: 'write',
+      say: '오늘은 그린데이 답장부터 하면 돼요.',
+      rows: DEALS.filter(({ stage }) => stage === '제안' || stage === '제작').map(({ short, due }) => ({ name: short, note: due })),
+      next: [],
+    }),
   ],
   [
     /왜|잘된|잘됐|분석|조회|저장/,
@@ -195,8 +207,13 @@ const ANSWERS: [RegExp, () => Reply][] = [
   [
     /협찬|제안|답장/,
     () => {
-      const offers = DEALS.filter(({ stage }) => stage === '제안').map(({ short, due }) => `${withEun(short)} ${due}`);
-      return { mood: 'write', say: `답할 제안이 ${offers.length}개 있어요. ${offers.join(', ')}이에요. 답장은 둘 다 써 뒀어요.`, next: [] };
+      const offers = DEALS.filter(({ stage }) => stage === '제안');
+      return {
+        mood: 'write',
+        say: `답할 제안이 ${offers.length}개 있어요. 답장은 모두 써 뒀어요.`,
+        rows: offers.map((deal) => ({ name: deal.short, note: deal.due, value: feeOf(deal) })),
+        next: [],
+      };
     },
   ],
   [/주제|찍|기획|릴스/, () => respond({ kind: 'free' }, SAY.topics, null)!],

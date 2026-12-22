@@ -12,14 +12,16 @@ const PICTURES: Record<Mood, number> = {
   sleep: require('../../assets/assistant/sleep.png'),
 };
 
-export default function Assistant({ mood, small = false }: { mood: Mood; small?: boolean }) {
+// face는 말풍선 옆에 붙이는 얼굴이다
+export default function Assistant({ mood, small = false, face = false }: { mood: Mood; small?: boolean; face?: boolean }) {
   return (
     <Image
       source={PICTURES[mood]}
-      style={small ? { width: 80, height: 68 } : { width: 112, height: 95 }}
+      style={face ? { width: 40, height: 34 } : small ? { width: 80, height: 68 } : { width: 112, height: 95 }}
       resizeMode="contain"
       fadeDuration={0}
-      accessibilityLabel="비서 캐릭터"
+      accessible={!face}
+      accessibilityLabel={face ? undefined : '비서 캐릭터'}
     />
   );
 }
