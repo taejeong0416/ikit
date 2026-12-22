@@ -1,5 +1,5 @@
-import { useRef, type ComponentRef } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, type ComponentRef } from 'react';
+import { ActivityIndicator, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ArrowUp, X } from 'lucide-react-native';
 
 import { colors, disabledOpacity, fonts, fontSize, hand, hitArea, outline, size, space } from '../../theme';
@@ -24,6 +24,11 @@ type Props = {
   onSend: (text: string) => void;
   onChoose: (key: number, text: string) => void;
   onClearTarget: () => void;
+  // 대화와 입력 칸을 모두 보이는 데 필요한 높이
+  onNeed: (height: number) => void;
+  onGrab: () => void;
+  onDrag: (dy: number) => void;
+  onGrow: (focus: 'talk' | 'video') => void;
 };
 
 type ChipsProps = { items: { text: string; chosen?: boolean }[]; onPress: (text: string) => void };
@@ -51,8 +56,22 @@ const Chips = ({ items, onPress }: ChipsProps) => (
 );
 
 export default function ChatPanel(props: Props) {
-  const { lines, target, hints, busy, draft, onDraft, onSend, onChoose, onClearTarget } = props;
+  const { lines, target, hints, busy, draft, onDraft, onSend, onChoose, onClearTarget, onNeed } = props;
   const logRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const latest = useRef(props);
+  useEffect(() => {
+    latest.current = props;
+  });
+  const pan = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: () => latest.current.onGrab(),
+      onPanResponderMove: (_, { dy }) => latest.current.onDrag(dy),
+    }),
+  ).current;
+  // 자리의 높이가 정해진 다음에 맨 아래로 민다
+  const toEnd = () => requestAnimationFrame(() => logRef.current?.scrollToEnd({ animated: false }));
   const canSend = !busy && draft.trim() !== '';
   const send = () => {
     if (canSend) onSend(draft.trim());
@@ -60,13 +79,29 @@ export default function ChatPanel(props: Props) {
 
   return (
     <View style={styles.root}>
+      <View
+        {...pan.panHandlers}
+        style={styles.handle}
+        hitSlop={{ top: space.md, bottom: space.md }}
+        accessible
+        accessibilityRole="adjustable"
+        accessibilityLabel="채팅 크기"
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+        onAccessibilityAction={(e) => props.onGrow(e.nativeEvent.actionName === 'increment' ? 'talk' : 'video')}
+      >
+        <View style={styles.bar} />
+      </View>
       <ScrollView
         ref={logRef}
         style={styles.fill}
         contentContainerStyle={styles.log}
         keyboardShouldPersistTaps="handled"
-        onContentSizeChange={() => logRef.current?.scrollToEnd({ animated: false })}
-        onLayout={() => logRef.current?.scrollToEnd({ animated: false })}
+        onContentSizeChange={(_, height) => {
+          onNeed(height + HANDLE_HEIGHT + size.cta);
+          toEnd();
+        }}
+        onLayout={toEnd}
+        onScrollBeginDrag={() => props.onGrow('talk')}
         accessibilityLiveRegion="polite"
       >
         {lines.map((line) =>
@@ -129,8 +164,12 @@ export default function ChatPanel(props: Props) {
   );
 }
 
+const HANDLE_HEIGHT = 20;
+
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  handle: { height: HANDLE_HEIGHT, alignItems: 'center', justifyContent: 'center' },
+  bar: { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.line },
   fill: { flex: 1 },
   log: { flexGrow: 1, justifyContent: 'flex-end', gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.sm },
   me: {

@@ -2,7 +2,7 @@ import { startTransition, useCallback, useEffect, useMemo, useRef, useState } fr
 import { Alert, BackHandler, Linking, StyleSheet, View } from 'react-native';
 import { requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
 import { Blend, Captions, Ellipsis, Music, Sticker } from 'lucide-react-native';
-import { useSharedValue } from 'react-native-reanimated';
+import Animated, { useSharedValue } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { FrameDrawer, VideoComposition } from '@azzapp/react-native-skia-video';
 
@@ -116,6 +116,7 @@ import {
 import { cutPauses, savedOf, stepsOf, toggleStep, type Step } from '../editor/steps';
 import { reelFile, saveReel } from '../editor/store';
 import { useCaptionFont } from '../editor/useCaptionFont';
+import { useChatSize, WORK_HEIGHT } from '../editor/useChatSize';
 import { useKeyboardInset } from '../editor/useKeyboardInset';
 import { useQuiet } from '../editor/useQuiet';
 import { useReelExport } from '../editor/useReelExport';
@@ -235,6 +236,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   const mode = chatting ? 'home' : (heldMode ?? modeOf(tray, selection));
   const keyboard = useKeyboardInset();
   const typing = chatting && !renaming && keyboard.inset !== null;
+  const chatSize = useChatSize(typing);
   const pauses = useQuiet(project);
   const steps = stepsOf(project, deal?.reelGuide, pauses);
 
@@ -535,6 +537,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     if (done) commit(done.next);
   };
   const tap = (point: Point) => {
+    if (chatting) chatSize.show('video');
     if (playingRef.current) return pausePreview();
     const target = targetAt(point);
     // 고른 자막을 다시 누르면 문구를 고친다
@@ -927,6 +930,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     setTalks((all) => [...all, { key, me: request, target: targetName ?? undefined, sent }]);
     setChatDraft('');
     setAsking(true);
+    chatSize.show('talk');
     const asked = await askChat({ request, history: past, ...input });
     setAsking(false);
     if ('error' in asked) {
@@ -941,6 +945,8 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     const { project: next, missed } = applyEdits(before, sent, edits);
     const changed = JSON.stringify(next) !== JSON.stringify(before);
     if (changed) latest.current.commitChat(next);
+    // 바꾼 결과가 크게 보이게 한다
+    if (changed) chatSize.show('video');
     let said = reply;
     if (edits.length > 0 && !changed) said = '그렇게는 바꿀 수 없어서 그대로 두었어요.';
     else if (missed > 0) said = `${reply} 바꿀 수 없는 ${missed}가지는 그대로 두었어요.`;
@@ -963,6 +969,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     pausePreview();
     commit(editCaption(project, range.id, { text }));
     moveTo(timeForSelection(range, timeRef.current));
+    chatSize.show('video');
   };
   const chatLines = talks.flatMap((talk): ChatLine[] => {
     const { key, me, reply, choices, made } = talk;
@@ -1271,7 +1278,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
         />
       )}
       {mode === 'home' && (
-        <View style={styles.work}>
+        <Animated.View style={[styles.work, chatting && chatSize.style]}>
           {chatting ? (
             <ChatPanel
               lines={chatLines}
@@ -1283,6 +1290,10 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
               onSend={ask}
               onChoose={(key, text) => chooseText(Math.floor(key), text)}
               onClearTarget={() => choose(null)}
+              onNeed={chatSize.need}
+              onGrab={chatSize.grab}
+              onDrag={chatSize.drag}
+              onGrow={chatSize.show}
             />
           ) : (
             <>
@@ -1290,7 +1301,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
               <Dock tools={homeTools} />
             </>
           )}
-        </View>
+        </Animated.View>
       )}
       {mode === 'guide' && (
         <GuideList
@@ -1506,7 +1517,7 @@ const styles = StyleSheet.create({
   previewSmall: { width: 136 },
   action: { padding: space.lg },
   // 직접 편집과 채팅이 같은 크기로 쓰는 자리
-  work: { height: 176, justifyContent: 'space-evenly' },
+  work: { height: WORK_HEIGHT, justifyContent: 'space-evenly' },
   // 타임라인 위로 올라와 미리보기 크기를 바꾸지 않는다
   panel: { position: 'absolute', left: 0, right: 0, bottom: 0 },
 });
