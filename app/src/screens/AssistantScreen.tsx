@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ArrowUp, ChevronRight, EggFried } from 'lucide-react-native';
+import { ArrowUp, ChevronRight } from 'lucide-react-native';
 
 import Assistant from '../components/Assistant';
 import Button from '../components/Button';
-import { Back, Body, kit, Pic } from '../components/kit';
+import { Back, Body, kit } from '../components/kit';
 import {
   chooseTopic,
   editScript,
@@ -154,7 +154,6 @@ export default function AssistantScreen(props: Props) {
             disabled={!active}
             accessibilityRole="button"
           >
-            <Pic icon={EggFried} style={styles.topicPic} />
             <View style={styles.fill}>
               <Body style={kit.title}>{title}</Body>
               <Body style={kit.sub}>{note}</Body>
@@ -261,8 +260,7 @@ const styles = StyleSheet.create({
   two: { flexDirection: 'row', gap: space.sm, marginTop: space.md },
   scene: { flexDirection: 'row', paddingVertical: space.xs },
   seconds: { width: 44, color: colors.sub },
-  topic: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  topicPic: { width: 56, height: 64 },
+  topic: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56 },
   next: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   dim: { opacity: disabledOpacity },
   ask: {

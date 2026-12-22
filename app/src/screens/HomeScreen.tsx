@@ -1,5 +1,5 @@
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Clapperboard, ClipboardPaste, EggFried, Link, MessageCircle, type LucideIcon } from 'lucide-react-native';
+import { Clapperboard, ClipboardPaste, Link, MessageCircle, type LucideIcon } from 'lucide-react-native';
 
 import Assistant from '../components/Assistant';
 import Button from '../components/Button';
@@ -24,7 +24,7 @@ const ICONS: Record<Suggestion['open']['kind'], LucideIcon> = {
   pick: Clapperboard,
   reply: MessageCircle,
   talk: MessageCircle,
-  plan: EggFried,
+  plan: Clapperboard,
   paste: ClipboardPaste,
   connect: Link,
 };
