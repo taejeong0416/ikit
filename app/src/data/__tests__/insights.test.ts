@@ -40,12 +40,12 @@ test('첫 3초에 많이 넘긴 릴스에서만 첫 장면 바꾸기가 나온�
 });
 
 test('예시 문구가 예시 숫자와 맞는다', () => {
-  const best = post('pan');
+  const best = post('tint');
   expect(tagNote(tagOf(best, POSTS))).toBe(BEST.note);
   expect(POSTS.flatMap((one) => tagOf(one, POSTS) ?? []).map(tagText)).toEqual(['저장 2.1배', '공유 1.8배', '저장 1.6배', '조회 0.6배', '저장 1.5배', '조회 0.6배', '저장 1.8배']);
   expect(rankOf(best, 'saves', POSTS)).toBe(1);
-  expect(rankOf(post('wake'), 'views', POSTS)).toBe(9);
-  expect(compare(post('wake'), POSTS).find(({ farthest }) => farthest)?.metric).toBe('kept');
+  expect(rankOf(post('bare'), 'views', POSTS)).toBe(9);
+  expect(compare(post('bare'), POSTS).find(({ farthest }) => farthest)?.metric).toBe('kept');
   expect(compare(post('closet'), POSTS).some(({ farthest }) => farthest)).toBe(false);
   expect(resultFirstLift(POSTS).count).toBe(4);
   expect(resultFirstLift(POSTS).ratio).toBeCloseTo(1.7, 1);

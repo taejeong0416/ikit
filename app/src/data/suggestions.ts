@@ -95,7 +95,7 @@ export function suggest({ isDone, leftOf, shoots }: Now): Suggestion[] {
   all.sort((a, b) => a.due!.in - b.due!.in);
   all.push(...shoots.map(shootSuggestion));
   if (!isDone('plan') && shoots.length === 0) {
-    all.push({ id: 'plan', title: '달걀 릴스를 하나 더 찍을까요?', why: `지난 ${BEST.name}가 평소보다 2.1배 저장됐어요.`, open: { kind: 'plan' } });
+    all.push({ id: 'plan', title: '틴트 릴스를 하나 더 찍을까요?', why: `지난 ${BEST.name}가 평소보다 2.1배 저장됐어요.`, open: { kind: 'plan' } });
   }
   all.push(...offers);
   if (MESSAGES.some((m) => m.kind === '칭찬' && m.reply && !isDone(m.id))) {

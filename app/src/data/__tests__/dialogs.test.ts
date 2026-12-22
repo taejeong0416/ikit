@@ -30,7 +30,7 @@ test('준비하지 않은 말에는 답이 없다', () => {
 });
 
 test('대본을 줄이고 말투를 바꾼다', () => {
-  const script = respond(plan, '3분 오믈렛으로 할래', null)!.script!;
+  const script = respond(plan, '3분 데일리 메이크업으로 할래', null)!.script!;
   expect(totalSeconds(script.scenes)).toBe(18);
   expect(totalSeconds(respond(plan, SAY.shorter, script)!.script!.scenes)).toBe(14);
   const casual = respond(plan, SAY.tone, script)!.script!;
@@ -38,10 +38,10 @@ test('대본을 줄이고 말투를 바꾼다', () => {
 });
 
 test('고친 대본은 줄마다 장면이 된다', () => {
-  const script = respond(plan, '3분 오믈렛으로 할래', null)!.script!;
+  const script = respond(plan, '3분 데일리 메이크업으로 할래', null)!.script!;
   const edited = editScript(script, `새 첫 줄\n\n${script.scenes[1].line}\n셋\n넷\n다섯`);
   expect(edited.scenes.map(({ line }) => line)).toEqual(['새 첫 줄', script.scenes[1].line, '셋', '넷', '다섯']);
-  expect(edited.scenes[0].title).toBe('완성된 오믈렛');
+  expect(edited.scenes[0].title).toBe('완성된 얼굴');
 });
 
 test('받침에 맞는 조사를 붙인다', () => {
