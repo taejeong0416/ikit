@@ -36,6 +36,15 @@ describe('소스 검색', () => {
     expect(searchSources(items, '두둥', '알림')).toEqual([]);
   });
 
+  test('줄을 바꾼 자막도 문구의 일부와 초성으로 찾는다', () => {
+    const lines = [
+      { label: '아침마다\n딱 하루 10분', group: '' },
+      { label: '물부터 마셔요', group: '' },
+    ];
+    expect(searchSources(lines, '아침마다 딱', null)).toEqual([lines[0]]);
+    expect(searchSources(lines, 'ㅁㅂㅌ', null)).toEqual([lines[1]]);
+  });
+
   test('맞는 것이 없으면 빈 목록이다', () => {
     expect(searchSources(items, '폭죽', null)).toEqual([]);
   });

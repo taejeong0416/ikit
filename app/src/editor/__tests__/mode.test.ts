@@ -26,7 +26,7 @@ describe('closeMode', () => {
     expect(closeMode('sound', pick('sound'), 'home')).toBe('sound');
     expect(closeMode('sound', null, 'home')).toBe('home');
   });
-  test('자막 목록은 고른 줄이 있어도 한 번에 닫힌다', () => {
+  test('자막 화면은 고른 자막이 있어도 한 번에 닫힌다', () => {
     expect(closeMode('captions', pick('caption'), 'home')).toBe('home');
   });
   test('가이드에서 연 도구는 가이드로 돌아가고, 가이드는 첫 화면으로 닫힌다', () => {

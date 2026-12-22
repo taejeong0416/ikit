@@ -9,6 +9,7 @@ import {
   canSplit,
   captionAt,
   captionRanges,
+  captionBeside,
   clipRanges,
   compositionKey,
   coverTime,
@@ -396,4 +397,19 @@ describe('장면에 묶인 요소', () => {
     expect(deleteClip(covered, b)).toMatchObject({ overlays: [], cover: null });
     expect(deleteClip(covered, a).overlays).toHaveLength(1);
   });
+});
+
+test('재생선 자리에서 이전 자막과 다음 자막을 찾는다', () => {
+  const { project: base } = { project: createProject('r', [media('a', 20)], null) };
+  const first = addCaption(base, 2, '하나');
+  const second = addCaption(first.project, 8, '둘');
+  const { project } = second;
+  expect(captionBeside(project, 0, -1)).toBeUndefined();
+  expect(captionBeside(project, 0, 1)?.id).toBe(first.id);
+  // 자막 위에서는 그 자막을 건너뛴다
+  expect(captionBeside(project, 2, 1)?.id).toBe(second.id);
+  expect(captionBeside(project, 2, -1)).toBeUndefined();
+  expect(captionBeside(project, 6, -1)?.id).toBe(first.id);
+  expect(captionBeside(project, 8.5, -1)?.id).toBe(first.id);
+  expect(captionBeside(project, 8.5, 1)).toBeUndefined();
 });
