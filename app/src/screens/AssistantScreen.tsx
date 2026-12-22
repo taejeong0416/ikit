@@ -222,7 +222,7 @@ export default function AssistantScreen(props: Props) {
           submitBehavior="submit"
           returnKeyType="send"
           maxLength={300}
-          placeholder="이어서 말해 보세요"
+          placeholder="메시지"
           placeholderTextColor={colors.sub}
           accessibilityLabel="비서에게 말하기"
         />

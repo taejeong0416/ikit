@@ -145,7 +145,7 @@ export default function ChatPanel(props: Props) {
           submitBehavior="submit"
           returnKeyType="send"
           maxLength={300}
-          placeholder={target ? '어떻게 할까요?' : '바꿀 것을 말해 주세요'}
+          placeholder={target ? '여기 조금만 짧게' : '자막 좀 크게 해 줘'}
           placeholderTextColor={colors.sub}
           accessibilityLabel="채팅으로 편집하기"
         />

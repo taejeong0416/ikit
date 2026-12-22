@@ -31,7 +31,7 @@ export const space = { xs: 4, sm: 8, md: 12, lg: 16, page: 20, xl: 24 } as const
 
 export const radius = { sm: 12, md: 20, lg: 24, full: 999 } as const;
 
-export const size = { hit: 48, topBar: 60, playbar: 48, toolRow: 84, cta: 52, tabBar: 56 } as const;
+export const size = { hit: 48, topBar: 60, playbar: 48, toolRow: 84, cta: 52, tabBar: 56, tabIcon: 26 } as const;
 
 export const disabledOpacity = 0.4;
 

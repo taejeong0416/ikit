@@ -6,7 +6,8 @@ import { StatusBar } from 'expo-status-bar';
 
 import AskBar from './src/components/AskBar';
 import ImportOverlay from './src/components/ImportOverlay';
-import TabBar, { type Tab } from './src/components/TabBar';
+import TabBar from './src/components/TabBar';
+import type { Tab } from './src/components/TabIcon';
 import { ToastProvider, useToast } from './src/components/Toast';
 import TextSheet from './src/components/editor/TextSheet';
 import { SAY, type Script, type Subject } from './src/data/dialogs';
@@ -51,10 +52,10 @@ type Page =
   | { kind: 'income' | 'talk' | 'new' };
 
 const HINTS: Record<Tab, string> = {
-  home: '물어보거나 시켜 보세요',
-  create: '뭘 찍을지 같이 정해 보세요',
-  deals: '제안을 붙여 넣어 보세요',
-  stats: '뭐가 잘됐는지 물어보세요',
+  home: '오늘 뭐부터 하지?',
+  create: '요즘 뭐 찍으면 좋을까?',
+  deals: '이 제안 답장 좀 써 줘',
+  stats: '이 릴스 왜 잘된 거야?',
 };
 
 const readWorks = () => ({ reels: listReels(), shoots: listShoots() });
@@ -363,7 +364,7 @@ function Main({ onImporting }: { onImporting: (text: string | null) => void }) {
         <>
           <View style={styles.fill}>{body()}</View>
           {page?.kind !== 'chat' && (
-            <AskBar hint={page?.kind === 'income' ? '입금일을 물어보는 글 써 줘' : HINTS[tab]} onPress={() => push({ kind: 'chat', subject: { kind: 'free' }, typing: true })} />
+            <AskBar hint={page?.kind === 'income' ? '입금 언제 되는지 물어봐 줘' : HINTS[tab]} onPress={() => push({ kind: 'chat', subject: { kind: 'free' }, typing: true })} />
           )}
           <TabBar tab={tab} onChange={(next) => go(next)} />
         </>
