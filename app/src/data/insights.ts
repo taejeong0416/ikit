@@ -36,12 +36,14 @@ export function median(values: number[]) {
   return sorted.length % 2 === 1 ? sorted[Math.floor(mid)] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
-// 최근 릴스 10개. 더 오래된 릴스는 그 릴스까지의 10개와 비교한다. posts는 최신순이다
+// 최근 릴스 10개. 더 오래된 릴스는 비슷한 때 올린 10개와 비교한다. posts는 최신순이다
 export function groupOf(post: Posted, posts: Posted[]) {
   const index = posts.indexOf(post);
   const from = Math.max(0, index - RECENT + 1);
   return posts.slice(from, from + RECENT);
 }
+
+export const groupName = (post: Posted, posts: Posted[]) => (posts.indexOf(post) < RECENT ? '최근' : '비슷한 때 올린');
 
 export const usualOf = (metric: Metric, group: Posted[]) => median(group.map((post) => post[metric]));
 

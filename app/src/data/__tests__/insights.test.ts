@@ -1,5 +1,5 @@
 import { BEST, MY_HOUR, ONLINE, POSTS } from '../example';
-import { bestHours, compare, groupOf, hourText, median, rankOf, readPost, resultFirstLift, tagNote, tagOf, tagText, usualOf, type Posted } from '../insights';
+import { bestHours, compare, groupName, groupOf, hourText, median, rankOf, readPost, resultFirstLift, tagNote, tagOf, tagText, usualOf, type Posted } from '../insights';
 
 const plain: Posted = { id: 'x', name: 'x', ago: 1, views: 3, kept: 60, watch: 10, saves: 100, shares: 20 };
 const with10 = (post: Posted) => [post, ...Array.from({ length: 11 }, (_, i) => ({ ...plain, id: `${i}` }))];
@@ -10,6 +10,7 @@ test('평소는 최근 릴스 10개의 중앙값이다', () => {
   expect(median([1, 2, 4, 100])).toBe(3);
   expect(groupOf(POSTS[0], POSTS)).toEqual(POSTS.slice(0, 10));
   expect(groupOf(POSTS[11], POSTS)).toEqual(POSTS.slice(2, 12));
+  expect([9, 10].map((i) => groupName(POSTS[i], POSTS))).toEqual(['최근', '비슷한 때 올린']);
   expect(usualOf('saves', POSTS.slice(0, 10))).toBe(162);
 });
 

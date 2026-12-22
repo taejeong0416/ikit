@@ -5,7 +5,7 @@ import { Body, kit, Screen } from '../components/kit';
 import { MarkedText } from '../components/Marker';
 import { canRemake } from '../data/dialogs';
 import { dayFrom, POSTS } from '../data/example';
-import { compare, METRIC_NAMES, rankOf, readPost, tagOf, withGa, type Metric } from '../data/insights';
+import { compare, groupName, METRIC_NAMES, rankOf, readPost, tagOf, withGa, type Metric } from '../data/insights';
 import { colors, space } from '../theme';
 
 const withUnit = (metric: Metric, value: number) => `${Math.round(value)}${metric === 'kept' ? '%' : metric === 'watch' ? '초' : ''}`;
@@ -15,7 +15,7 @@ type Props = { id: string; onPlan: () => void; onBack: () => void };
 export default function ReelStatsScreen({ id, onPlan, onBack }: Props) {
   const post = POSTS.find((one) => one.id === id)!;
   const tag = tagOf(post, POSTS);
-  const rank = tag && `${withGa(tag.metric)} 최근 10개 중 *${rankOf(post, tag.metric, POSTS)}위*`;
+  const rank = tag && `${withGa(tag.metric)} ${groupName(post, POSTS)} 10개 중 *${rankOf(post, tag.metric, POSTS)}위*`;
   return (
     <Screen
       onBack={onBack}
@@ -51,7 +51,7 @@ export default function ReelStatsScreen({ id, onPlan, onBack }: Props) {
           );
         })}
       </View>
-      <Body style={kit.sub}>올린 지 이틀째의 숫자를 최근 릴스 10개와 비교했어요. 세로줄이 평소예요.</Body>
+      <Body style={kit.sub}>{`올린 지 이틀째의 숫자를 ${groupName(post, POSTS)} 릴스 10개와 비교했어요. 세로줄이 평소예요.`}</Body>
     </Screen>
   );
 }
