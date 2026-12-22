@@ -1,72 +1,121 @@
-import { StyleSheet, Text, View } from 'react-native';
-import { Clapperboard, EggFried, Link } from 'lucide-react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Link } from 'lucide-react-native';
 
 import Button from '../components/Button';
-import { Body, kit, Pic, Row, Screen, Section } from '../components/kit';
+import { Body, kit, Screen, Section } from '../components/kit';
 import { MarkedText } from '../components/Marker';
-import { BEST, OTHER, VIEWS } from '../data/example';
-import { colors, hand, space } from '../theme';
+import { MY_HOUR, ONLINE, POSTS } from '../data/example';
+import { bestHours, hourText, ratioText, resultFirstLift, tagNote, tagOf, tagText } from '../data/insights';
+import { colors, fonts, fontSize, hand, space } from '../theme';
 
-const CHART_HEIGHT = 72;
-const WEEKDAYS = '일월화수목금토';
+type Props = {
+  example: boolean;
+  onPlan: () => void;
+  onOpen: (id: string) => void;
+  onConnect: () => void;
+  onExample: () => void;
+};
 
-type Props = { example: boolean; onPlan: () => void; onConnect: () => void; onExample: () => void };
-
-export default function StatsScreen({ example, onPlan, onConnect, onExample }: Props) {
+export default function StatsScreen({ example, onPlan, onOpen, onConnect, onExample }: Props) {
   if (!example) {
     return (
-      <Screen name="성과" headline={'잘된 릴스를\n찾아 줄게요'}>
+      <Screen name="분석" headline={'잘된 릴스를\n찾아 줄게요'}>
         <View style={styles.box}>
           <Link size={24} color={colors.text} />
           <Button label="인스타그램 연결하기" onPress={onConnect} />
-          <Text style={kit.sub}>연결하면 저장과 조회를 볼 수 있어요</Text>
+          <Text style={kit.sub}>연결하면 평소와 무엇이 달랐는지 알려 줘요</Text>
         </View>
         <Button label="예시로 둘러보기" kind="secondary" onPress={onExample} />
       </Screen>
     );
   }
-  const today = new Date().getDay();
-  const max = Math.max(...VIEWS);
+  const { count, ratio } = resultFirstLift(POSTS);
+  const { peak, post } = bestHours(ONLINE);
   return (
-    <Screen name="성과" headline={`${BEST.name}가\n많이 저장됐어요`} example>
-      <View style={styles.best}>
-        <Pic icon={EggFried} style={styles.bestPic} />
-        <View style={styles.fill}>
-          <MarkedText style={kit.title}>{BEST.note.replace(/(\S+)$/, '*$1*')}</MarkedText>
-          <Body style={kit.sub}>{BEST.when}</Body>
-        </View>
+    <Screen name="분석" headline={'완성된 모습부터\n보여 주면 잘돼요'} example>
+      <View style={styles.reason}>
+        <MarkedText style={kit.text}>{`그렇게 시작한 릴스 ${count}개는\n저장이 평소의 *${ratioText(ratio)}*였어요`}</MarkedText>
       </View>
-      <Button label="비서와 비슷한 릴스 기획하기" onPress={onPlan} />
+      <Button label="이 방식으로 다음 릴스 기획하기" onPress={onPlan} />
 
-      <Section>일별 조회</Section>
-      <View style={styles.chart} accessible accessibilityLabel={`최근 7일 조회수. 오늘 ${VIEWS.at(-1)}만`}>
-        {VIEWS.map((value, i) => {
-          const last = i === VIEWS.length - 1;
+      <Section>내 릴스</Section>
+      <Body style={kit.sub}>평소와 많이 다른 릴스에만 표시했어요</Body>
+      <View style={styles.feed}>
+        {POSTS.map((one) => {
+          const tag = tagOf(one, POSTS);
           return (
-            <View key={i} style={styles.day}>
-              {last && <Text style={[kit.sub, styles.now, styles.value]}>{`${value}만`}</Text>}
-              <View style={[styles.bar, { height: (value / max) * CHART_HEIGHT }, last && styles.lastBar]} />
-              <Text style={[kit.sub, last && styles.now]}>{last ? '오늘' : WEEKDAYS[(today + i + 1) % VIEWS.length]}</Text>
-            </View>
+            <Pressable
+              key={one.id}
+              style={({ pressed }) => [styles.cell, pressed && styles.pressed]}
+              onPress={() => onOpen(one.id)}
+              accessibilityRole="button"
+              accessibilityLabel={`${one.name}, ${tagNote(tag)}`}
+            >
+              <Body style={styles.name}>{one.name.replace(' 릴스', '')}</Body>
+              {tag && <Text style={[styles.tag, tag.ratio > 1 ? styles.good : styles.low]}>{tagText(tag)}</Text>}
+            </Pressable>
           );
         })}
       </View>
-      <Row left={<Pic icon={Clapperboard} style={styles.otherPic} />} title={OTHER.name} sub={OTHER.note} />
+
+      <Section>팬이 많이 접속하는 시간</Section>
+      <Body style={styles.peak}>{`${hourText(peak)}에 가장 많아요`}</Body>
+      <View
+        style={styles.hours}
+        accessible
+        accessibilityLabel={`${hourText(peak)}에 가장 많이 접속해요. 보통 ${hourText(MY_HOUR)}에 올려요`}
+      >
+        {ONLINE.map((value, hour) => (
+          <View key={hour} style={styles.hour}>
+            <View style={[styles.heat, { opacity: Math.max(0.06, value / 100) }]} />
+            {hour === MY_HOUR && <View style={styles.mine} />}
+          </View>
+        ))}
+      </View>
+      <View style={styles.axis}>
+        {['0시', '6시', '12시', '18시', '24시'].map((text) => (
+          <Text key={text} style={kit.sub}>
+            {text}
+          </Text>
+        ))}
+      </View>
+      <Body>{`보통 ${hourText(MY_HOUR)}에 올리고 있어요. 팬이 모이기 전인 ${hourText(post)}쯤 올려 보세요.`}</Body>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  best: { flexDirection: 'row', alignItems: 'center', gap: space.lg, marginVertical: space.md },
-  bestPic: { width: 88, height: 96 },
-  otherPic: { width: 44, height: 44 },
-  chart: { flexDirection: 'row', alignItems: 'flex-end', gap: space.sm, marginBottom: space.sm },
-  day: { flex: 1, alignItems: 'center', gap: space.xs },
-  bar: { alignSelf: 'stretch', ...hand.small, backgroundColor: colors.raised },
-  lastBar: { backgroundColor: colors.accent },
-  now: { color: colors.text },
-  value: { width: 72, textAlign: 'center' },
+  reason: { marginTop: space.sm, marginBottom: space.lg },
+  feed: { flexDirection: 'row', flexWrap: 'wrap', gap: 2, marginTop: space.sm, marginHorizontal: -space.page },
+  cell: {
+    flexBasis: '32%',
+    flexGrow: 1,
+    minHeight: 116,
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: space.sm,
+    padding: space.md,
+    backgroundColor: colors.surface,
+  },
+  pressed: { opacity: 0.6 },
+  name: { fontFamily: fonts.semibold, lineHeight: 21 },
+  tag: {
+    overflow: 'hidden',
+    paddingHorizontal: space.sm,
+    paddingVertical: 3,
+    ...hand.small,
+    color: colors.onAccent,
+    fontFamily: fonts.semibold,
+    fontSize: fontSize.small,
+  },
+  good: { backgroundColor: colors.accent },
+  low: { backgroundColor: colors.text },
+  peak: { marginBottom: space.md, fontFamily: fonts.bold, fontSize: fontSize.title, lineHeight: 28 },
+  hours: { flexDirection: 'row', gap: 2 },
+  hour: { flex: 1, height: 50 },
+  heat: { height: 40, borderRadius: space.xs, backgroundColor: colors.accent },
+  mine: { alignSelf: 'center', width: 3, height: 8, marginTop: 2, backgroundColor: colors.text },
+  axis: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: space.md },
   box: {
     alignItems: 'center',
     gap: space.lg,

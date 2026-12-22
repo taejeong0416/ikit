@@ -1,5 +1,6 @@
 import { formatDay } from '../editor/timeline';
 import type { Guide } from './guide';
+import type { Posted } from './insights';
 
 // 연동하기 전까지 화면을 채우는 예시. 날짜는 오늘을 기준으로 만든다
 export const dateFrom = (offset: number, now = new Date()) =>
@@ -191,8 +192,25 @@ export const MESSAGES: Message[] = [
 ];
 
 // 저장이 평소보다 많았던 예시 릴스
-export const BEST = { name: '달걀 릴스', note: '저장이 평소의 2.1배', when: `${dayFrom(-2)}에 올린 릴스` };
-export const OTHER = { name: '스트레칭 릴스', note: '저장이 평소와 비슷해요' };
+export const BEST = { id: 'pan', name: '달걀 릴스', note: '저장이 평소의 2.1배' };
 
-// 일별 조회수(만). 마지막 값이 오늘이다
-export const VIEWS = [3.1, 2.8, 3.9, 3.5, 5.1, 4.8, 6.4];
+// 최신순
+export const POSTS: Posted[] = [
+  { id: 'pan', name: '달걀 릴스', ago: 2, resultFirst: true, views: 4.2, kept: 71, watch: 12, saves: 340, shares: 41 },
+  { id: 'stretch', name: '스트레칭 릴스', ago: 4, views: 3, kept: 58, watch: 9, saves: 160, shares: 44 },
+  { id: 'lunge', name: '런지 릴스', ago: 6, views: 3.9, kept: 64, watch: 10, saves: 190, shares: 79 },
+  { id: 'omelette', name: '오믈렛 릴스', ago: 7, resultFirst: true, views: 3.6, kept: 66, watch: 11, saves: 260, shares: 46 },
+  { id: 'wake', name: '아침 기상 릴스', ago: 8, views: 1.8, kept: 39, watch: 9, saves: 120, shares: 40 },
+  { id: 'squat', name: '스쿼트 릴스', ago: 10, views: 2.9, kept: 57, watch: 9, saves: 150, shares: 45 },
+  { id: 'salad', name: '샐러드 릴스', ago: 12, resultFirst: true, views: 3.4, kept: 65, watch: 11, saves: 250, shares: 50 },
+  { id: 'shelf', name: '선반 정리 릴스', ago: 14, views: 2.4, kept: 50, watch: 8, saves: 140, shares: 38 },
+  { id: 'press', name: '어깨 운동 릴스', ago: 16, views: 3, kept: 58, watch: 9, saves: 164, shares: 44 },
+  { id: 'breath', name: '호흡 릴스', ago: 18, views: 1.7, kept: 44, watch: 8, saves: 130, shares: 36 },
+  { id: 'toast', name: '토스트 릴스', ago: 20, resultFirst: true, views: 3.8, kept: 67, watch: 11, saves: 290, shares: 48 },
+  { id: 'closet', name: '옷장 정리 릴스', ago: 22, views: 2.8, kept: 56, watch: 9, saves: 155, shares: 43 },
+];
+
+// 0시부터 시간마다 접속한 팔로워. 가장 많은 시간이 100이다
+export const ONLINE = [5, 3, 2, 2, 3, 8, 20, 36, 40, 34, 32, 38, 52, 46, 36, 34, 38, 46, 58, 70, 86, 100, 82, 40];
+// 보통 올리는 시간
+export const MY_HOUR = 14;

@@ -8,7 +8,7 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'home', label: '홈' },
   { key: 'create', label: '만들기' },
   { key: 'deals', label: '협찬' },
-  { key: 'stats', label: '성과' },
+  { key: 'stats', label: '분석' },
 ];
 
 export default function TabBar({ tab, onChange }: { tab: Tab; onChange: (tab: Tab) => void }) {

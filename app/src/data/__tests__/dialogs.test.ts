@@ -1,4 +1,5 @@
-import { chooseTopic, editScript, opening, respond, SAY, withRo, type Reply, type Subject } from '../dialogs';
+import { canRemake, refOf, chooseTopic, editScript, opening, respond, SAY, withRo, type Reply, type Subject } from '../dialogs';
+import { POSTS } from '../example';
 import { totalSeconds } from '../shoot';
 
 jest.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: {} }));
@@ -45,4 +46,12 @@ test('고친 대본은 줄마다 장면이 된다', () => {
 
 test('받침에 맞는 조사를 붙인다', () => {
   expect(['오믈렛', '비교', '연필'].map(withRo)).toEqual(['오믈렛으로', '비교로', '연필로']);
+});
+
+test('첫 3초에 많이 넘긴 릴스는 첫 장면을 바꾼 대본이 바로 나온다', () => {
+  for (const { id, name } of POSTS) {
+    const subject = { kind: 'plan', reelId: id } as const;
+    expect(refOf(subject)?.title).toBe(name);
+    expect(opening(subject).script !== undefined).toBe(canRemake(id));
+  }
 });

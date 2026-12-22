@@ -1,9 +1,10 @@
-import { BEST, dealOf, feeOf } from './example';
+import { BEST, dealOf, feeOf, POSTS } from './example';
+import { readPost, tagNote, tagOf } from './insights';
 import { totalSeconds, type Scene } from './shoot';
 
 // 비서의 예시 대화. 실제 AI를 연결하면 이 파일이 하는 일을 대신한다
 export type Mood = 'smile' | 'write' | 'think' | 'idea' | 'happy' | 'worry' | 'sleep';
-export type Subject = { kind: 'deal'; id: string } | { kind: 'plan' } | { kind: 'free' } | { kind: 'paste' };
+export type Subject = { kind: 'deal'; id: string } | { kind: 'plan'; reelId?: string } | { kind: 'free' } | { kind: 'paste' };
 export type Script = { topic: string; scenes: (Scene & { casual: string })[] };
 export type Topic = { title: string; note: string };
 export type Reply = {
@@ -71,6 +72,28 @@ const TOPICS = [
   ]),
 ];
 
+// 첫 장면만 바꾼 대본. 릴스마다 하나씩 있다
+const REMAKES: Record<string, (typeof TOPICS)[number]> = {
+  wake: topic('아침 기상 다시 찍기', '', [
+    ['다 차린 아침상', 3, '식탁을 위에서', '7시에 일어나면 이렇게 먹어요', '7시에 일어나면 이 아침'],
+    ['알람 끄기', 4, '손과 시계만', '알람은 침대에서 먼 곳에 둬요', '알람은 멀리 두기'],
+    ['물 한 잔', 4, '옆에서 가까이', '일어나자마자 물부터 마셔요', '일어나면 물부터'],
+  ]),
+  shelf: topic('선반 정리 다시 찍기', '', [
+    ['정리된 선반', 3, '정면에서', '10분이면 이렇게 바뀌어요', '10분이면 이렇게'],
+    ['모두 꺼내기', 5, '선반을 정면에서', '선반에 있는 것을 모두 꺼내요', '일단 다 꺼내기'],
+    ['자주 쓰는 것부터', 5, '손만 가까이', '자주 쓰는 것을 눈높이에 둬요', '자주 쓰는 건 눈높이'],
+  ]),
+  breath: topic('호흡 다시 찍기', '', [
+    ['편해진 얼굴', 3, '얼굴을 가까이', '1분만 따라 하면 어깨가 내려가요', '1분이면 어깨가 내려가'],
+    ['들이쉬기', 4, '옆에서', '코로 넷을 세며 들이쉬어요', '코로 넷 세기'],
+    ['내쉬기', 6, '옆에서', '입으로 여섯을 세며 내쉬어요', '입으로 여섯 세기'],
+  ]),
+};
+const postOf = (id = BEST.id) => POSTS.find((post) => post.id === id)!;
+// 첫 장면을 바꿔 다시 만들 릴스인지
+export const canRemake = (id: string) => readPost(postOf(id), POSTS).weakStart;
+
 const topicsReply = (say: string, picked: typeof TOPICS): Reply => ({
   mood: 'idea',
   say,
@@ -94,6 +117,11 @@ export const UNKNOWN: Reply = {
 };
 
 export function opening(subject: Subject): Reply {
+  if (subject.kind === 'plan' && subject.reelId && canRemake(subject.reelId)) {
+    const { title, scenes } = REMAKES[subject.reelId];
+    return scriptReply('첫 3초에 결과가 보이게 첫 장면을 바꿨어요.', { topic: title, scenes });
+  }
+  if (subject.kind === 'plan' && subject.reelId && subject.reelId !== BEST.id) return topicsReply('예시로 고른 주제예요. 어떤 걸로 할까요?', TOPICS.slice(0, 3));
   if (subject.kind === 'plan') return topicsReply('달걀로 이어서 찍을 만한 주제를 세 개 골랐어요. 어떤 걸로 할까요?', TOPICS.slice(0, 3));
   if (subject.kind === 'paste') {
     return { mood: 'worry', say: '제안을 읽는 AI가 아직 연결되지 않았어요. 어떻게 정리되는지 예시로 먼저 볼까요?', next: [SAY.example] };
@@ -104,7 +132,10 @@ export function opening(subject: Subject): Reply {
 }
 
 export function refOf(subject: Subject): { title: string; note: string } | null {
-  if (subject.kind === 'plan') return { title: BEST.name, note: BEST.note };
+  if (subject.kind === 'plan') {
+    const post = postOf(subject.reelId);
+    return { title: post.name, note: tagNote(tagOf(post, POSTS)) };
+  }
   const deal = subject.kind === 'deal' ? dealOf(subject.id) : null;
   return deal && { title: deal.brand, note: `${feeOf(deal)}, ${deal.work}` };
 }

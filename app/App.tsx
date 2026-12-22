@@ -38,6 +38,7 @@ import HomeScreen from './src/screens/HomeScreen';
 import IncomeScreen from './src/screens/IncomeScreen';
 import PublishScreen from './src/screens/PublishScreen';
 import ShootScreen from './src/screens/ShootScreen';
+import ReelStatsScreen from './src/screens/ReelStatsScreen';
 import StatsScreen from './src/screens/StatsScreen';
 import TalkScreen from './src/screens/TalkScreen';
 import { colors, fonts } from './src/theme';
@@ -48,7 +49,7 @@ LogBox.ignoreAllLogs();
 // 탭 위에 쌓이는 화면. 뒤로 가면 맨 위의 것부터 닫힌다
 type Page =
   | { kind: 'chat'; subject: Subject; said?: string; typing?: boolean }
-  | { kind: 'deal' | 'shoot' | 'publish'; id: string }
+  | { kind: 'deal' | 'shoot' | 'publish' | 'reel'; id: string }
   | { kind: 'income' | 'talk' | 'new' };
 
 const HINTS: Record<Tab, string> = {
@@ -247,6 +248,15 @@ function Main({ onImporting }: { onImporting: (text: string | null) => void }) {
         )
       );
     }
+    if (page?.kind === 'reel') {
+      return (
+        <ReelStatsScreen
+          id={page.id}
+          onPlan={() => push({ kind: 'chat', subject: { kind: 'plan', reelId: page.id } })}
+          onBack={back}
+        />
+      );
+    }
     if (page?.kind === 'publish') {
       const project = loadReel(page.id);
       return (
@@ -355,7 +365,15 @@ function Main({ onImporting }: { onImporting: (text: string | null) => void }) {
         />
       );
     }
-    return <StatsScreen example={example} onPlan={plan} onConnect={connect} onExample={showExample} />;
+    return (
+      <StatsScreen
+        example={example}
+        onPlan={plan}
+        onOpen={(id) => push({ kind: 'reel', id })}
+        onConnect={connect}
+        onExample={showExample}
+      />
+    );
   };
 
   return (
