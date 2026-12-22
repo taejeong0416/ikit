@@ -10,7 +10,7 @@ const ids = (done: string[], shoots = [] as (typeof shoot)[]) =>
   suggest({ isDone: (id) => done.includes(id), leftOf: () => null, shoots }).map(({ id }) => id);
 
 test('제안은 세 개까지 나오고 끝낸 일이 빠지면 다음 일이 올라온다', () => {
-  expect(ids([])).toEqual(['dailyfit', 'greenday', 'plan']);
+  expect(ids([])).toEqual(['greenday', 'dailyfit', 'plan']);
   expect(ids(['dailyfit'])).toEqual(['greenday', 'plan', 'monoroom']);
   expect(ids(['dailyfit', 'greenday', 'plan', 'p1'])).toEqual(['monoroom', 'praise']);
 });
@@ -28,7 +28,7 @@ test('모두 끝내면 제안이 없다', () => {
 });
 
 test('찍던 릴스가 있으면 새 주제 대신 나온다', () => {
-  expect(ids([], [shoot])).toEqual(['dailyfit', 'greenday', 'r']);
+  expect(ids([], [shoot])).toEqual(['greenday', 'dailyfit', 'r']);
   expect(firstSuggestions([shoot]).map(({ id }) => id)).toEqual(['r', 'pick', 'paste']);
 });
 
