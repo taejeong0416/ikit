@@ -45,14 +45,15 @@ test('협찬 조건은 자막에 넣은 만큼 끝난 것으로 나온다', () =
 });
 
 test('올리기 전에 캡션과 영상을 함께 확인한다', () => {
-  const guide = { phrases: ['데일리핏 앱'], banned: ['무조건'], scenes: [] };
+  const guide = { phrases: ['데일리핏 앱'], banned: ['무조건'], scenes: ['앱 화면'] };
   const project = createProject(
     'r',
     [{ id: 'a', kind: 'video', file: 'a.mp4', duration: 3, thumbs: [], thumbEvery: 1 }],
     null,
   );
-  const done = (caption: string) => publishChecks(guide, project, caption).map((check) => check.done);
-  expect(done('#광고 데일리핏 앱으로 해요')).toEqual([true, true, true]);
-  expect(done('운동해요\n#광고')).toEqual([false, false, true]);
-  expect(done('#광고 무 조건 돼요')).toEqual([true, false, false]);
+  const done = (caption: string, checked: string[] = []) =>
+    publishChecks(guide, { ...project, checked }, caption).map((check) => check.done);
+  expect(done('#광고 데일리핏 앱으로 해요', ['scene:앱 화면'])).toEqual([true, true, true, true]);
+  expect(done('운동해요\n#광고')).toEqual([false, false, false, true]);
+  expect(done('#광고 무 조건 돼요')).toEqual([false, true, false, false]);
 });

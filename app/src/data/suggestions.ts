@@ -38,6 +38,8 @@ export function publishChecks(guide: Guide, project: Project, caption: string): 
   const ad = caption.split('\n')[0].includes('#광고');
   const used = banned.filter(({ text, found }) => found || has(text)).map(({ text }) => `"${text}"`);
   return [
+    // 장면은 앱이 확인할 수 없어 편집할 때 직접 체크한 것을 본다
+    ...dealChecks(guide, project).slice(0, guide.scenes.length),
     { text: ad ? '첫 줄에 #광고가 있어요' : '첫 줄에 #광고를 적어 주세요', done: ad },
     ...phrases.map(({ text, found }) =>
       found || has(text)
