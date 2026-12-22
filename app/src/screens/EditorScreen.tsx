@@ -231,9 +231,13 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   const failed = playerFailed || fontFailed;
   const canvas = RATIO_SIZE[project.ratio];
 
+  // 처음 상태로 되돌려도 저장하도록 마지막에 저장한 릴스와 견준다
+  const savedProject = useRef(initial);
   useEffect(() => {
-    if (history.present !== initial) saveReel(history.present);
-  }, [history.present, initial]);
+    if (history.present === savedProject.current) return;
+    saveReel(history.present);
+    savedProject.current = history.present;
+  }, [history.present]);
 
   const seekPlayer = useCallback((t: number) => {
     const current = live.current.composition;
