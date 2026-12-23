@@ -199,7 +199,7 @@ function List(props: Props) {
 }
 
 export default function DealsScreen(props: Props) {
-  const { example, onPaste } = props;
+  const { example, isDone, onPaste } = props;
   const [calendar, setCalendar] = useState(false);
   const icon = (Icon: typeof ListChecks) => (
     <View style={styles.icon}>
@@ -208,7 +208,7 @@ export default function DealsScreen(props: Props) {
   );
   if (!example) {
     return (
-      <Screen name="협찬" headline={'받은 제안을\n정리해 줄게요'}>
+      <Screen name="협찬" headline={'받은 제안을\n붙여 넣어 주세요'}>
         <View style={styles.box}>
           <ClipboardPaste size={24} color={colors.text} />
           <Button label="제안 붙여 넣기" onPress={onPaste} />
@@ -219,9 +219,11 @@ export default function DealsScreen(props: Props) {
       </Screen>
     );
   }
+  const toReply = DEALS.filter((deal) => deal.stage === '제안' && !isDone(deal.id)).length;
   return (
     <Screen
       name="협찬"
+      headline={calendar ? undefined : toReply > 0 ? `답장할 제안이\n${countWord(toReply)} 개 있어요` : '답장을 모두\n보냈어요'}
       above={
         <View style={styles.tabs} accessibilityRole="tablist">
           {([['목록', LayoutGrid, false], ['달력', CalendarDays, true]] as const).map(([name, Icon, value]) => {

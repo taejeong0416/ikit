@@ -6,7 +6,7 @@ import Button from '../components/Button';
 import { Body, kit, Pic } from '../components/kit';
 import { MarkedText } from '../components/Marker';
 import type { Cover } from '../data/covers';
-import { mostUrgent, type Suggestion } from '../data/suggestions';
+import { countWord, mostUrgent, type Suggestion } from '../data/suggestions';
 import { hitArea, space } from '../theme';
 
 type Props = {
@@ -40,8 +40,8 @@ export default function HomeScreen(props: Props) {
         <Pressable onLongPress={() => onExample(!example)}>
           <Assistant mood={resting ? 'sleep' : example ? 'smile' : 'happy'} />
         </Pressable>
-        <MarkedText style={kit.headline}>
-          {resting ? '오늘은 쉬어도 돼요' : example ? '오늘은 뭐 할까요?' : '무엇부터 할까요?'}
+        <MarkedText style={kit.headline} center>
+          {resting ? '오늘은 쉬어도 돼요' : example ? `오늘 챙길 일이\n${countWord(suggestions.length)} 가지 있어요` : '이것부터 해 보세요'}
         </MarkedText>
       </View>
       {resting && (

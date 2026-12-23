@@ -7,6 +7,7 @@ import { Body, kit, Pic, Row, Screen, Section, Slot } from '../components/kit';
 import { MarkedText } from '../components/Marker';
 import type { Deal } from '../data/example';
 import type { Shoot } from '../data/shoot';
+import { countWord } from '../data/suggestions';
 import type { ReelSummary } from '../editor/store';
 import { formatTime, formatWhen } from '../editor/timeline';
 import { colors, hand, hitArea, outline, space } from '../theme';
@@ -96,7 +97,7 @@ export default function CreateScreen(props: Props) {
   }
 
   return (
-    <Screen name="만들기" headline="이어서 만들까요?">
+    <Screen name="만들기" headline={`만들던 릴스가\n${countWord(reels.length + shoots.length)} 개 있어요`}>
       {first && (
         <View>
           <Pic cover={first.cover} style={styles.big} />

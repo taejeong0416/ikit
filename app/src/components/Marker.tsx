@@ -24,11 +24,11 @@ function Stroke({ path, box, style }: { path: string; box: string; style: StyleP
 }
 
 // 별표로 감싼 말에 손으로 그은 밑줄을 친다
-export function MarkedText({ style, children }: { style: StyleProp<TextStyle>; children: string }) {
+export function MarkedText({ style, center, children }: { style: StyleProp<TextStyle>; center?: boolean; children: string }) {
   return (
     <View accessible accessibilityRole="header" accessibilityLabel={children.replaceAll('*', '')}>
       {children.split('\n').map((line, i) => (
-        <View key={i} style={styles.line}>
+        <View key={i} style={[styles.line, center && styles.center]}>
           {line.split('*').map((part, k) => {
             // 조각 끝의 빈칸은 너비에 들어가지 않는다
             const text = <Text style={style}>{part.replaceAll(' ', '\u00A0')}</Text>;
@@ -51,5 +51,6 @@ export const Ring = () => <Stroke path={RING} box="0 0 46 60" style={StyleSheet.
 
 const styles = StyleSheet.create({
   line: { flexDirection: 'row', flexWrap: 'wrap' },
+  center: { justifyContent: 'center' },
   under: { position: 'absolute', left: -4, right: -6, bottom: -5, height: 10 },
 });

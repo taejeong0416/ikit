@@ -20,7 +20,7 @@ type Props = {
 export default function StatsScreen({ example, onPlan, onOpen, onConnect, onExample }: Props) {
   if (!example) {
     return (
-      <Screen name="분석" headline={'잘된 릴스를\n찾아 줄게요'}>
+      <Screen name="분석" headline={'인스타그램을\n연결해 주세요'}>
         <View style={styles.box}>
           <Link size={24} color={colors.text} />
           <Button label="인스타그램 연결하기" onPress={onConnect} />
@@ -33,7 +33,7 @@ export default function StatsScreen({ example, onPlan, onOpen, onConnect, onExam
   const { count, ratio } = resultFirstLift(POSTS);
   const { peak, post } = bestHours(ONLINE);
   return (
-    <Screen name="분석" headline={'완성된 모습부터\n보여 주면 잘돼요'}>
+    <Screen name="분석" headline={'결과를 먼저 보여 준\n릴스가 잘됐어요'}>
       <View style={styles.reason}>
         <MarkedText style={kit.text}>{`그렇게 시작한 릴스 ${count}개는\n저장이 평소의 *${ratioText(ratio)}*였어요`}</MarkedText>
       </View>
