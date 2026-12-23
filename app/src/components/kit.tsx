@@ -30,7 +30,8 @@ export function Screen({ name, onBack, headline, above, footer, children }: Scre
   const insets = useSafeAreaInsets();
   return (
     <View style={styles.fill}>
-      <ScrollView style={styles.fill} contentContainerStyle={styles.body}>
+      {/* 안에서 연 창의 버튼이 키보드가 떠 있어도 한 번에 눌리게 한다 */}
+      <ScrollView style={styles.fill} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <View style={styles.top}>
           {onBack ? (
             <View style={styles.back}>

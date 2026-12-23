@@ -111,7 +111,8 @@ function Grid({ month, selected, lines = 0, labelsOn, onSelect, side, onMove }: 
             accessibilityState={{ selected: on }}
             accessibilityLabel={[dayTitle(date), ...(today ? ['오늘'] : []), ...labels.map(({ spoken }) => spoken)].join(', ')}
           >
-            <View style={[styles.day, on && styles.dayOn, on && today && styles.todayOn]}>
+            {/* 바탕색을 나중에 넣으면 안드로이드가 모서리를 둥글게 그리지 않아 새로 그린다 */}
+            <View key={on ? 'on' : 'off'} style={[styles.day, on && styles.dayOn, on && today && styles.todayOn]}>
               {today && !on && <Ring />}
               <Text
                 style={[kit.strong, date < now && !today && styles.past, on && styles.onDark]}
