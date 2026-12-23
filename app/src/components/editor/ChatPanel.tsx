@@ -21,6 +21,8 @@ type Props = {
   hints: string[];
   busy: boolean;
   draft: string;
+  // 끌어온 컷을 놓으면 입력 칸에 들어가는 자리에 왔는지
+  dropping: boolean;
   onDraft: (text: string) => void;
   onSend: (text: string) => void;
   onChoose: (key: number, text: string) => void;
@@ -57,7 +59,7 @@ const Chips = ({ items, onPress }: ChipsProps) => (
 );
 
 export default function ChatPanel(props: Props) {
-  const { lines, target, hints, busy, draft, onDraft, onSend, onChoose, onClearTarget, onNeed } = props;
+  const { lines, target, hints, busy, draft, dropping, onDraft, onSend, onChoose, onClearTarget, onNeed } = props;
   const logRef = useRef<ComponentRef<typeof ScrollView>>(null);
   // 채팅을 열 때 이미 있던 말
   const [old] = useState(() => new Set(lines.map(({ key }) => key)));
@@ -125,7 +127,7 @@ export default function ChatPanel(props: Props) {
           </View>
         )}
       </ScrollView>
-      <View style={styles.ask}>
+      <View style={[styles.ask, dropping && styles.dropping]}>
         {target && (
           <Pressable
             style={styles.target}
@@ -187,6 +189,7 @@ const styles = StyleSheet.create({
     ...outline,
     ...hand.button,
   },
+  dropping: { backgroundColor: colors.high },
   target: { minHeight: size.hit, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.sm },
   targetText: { color: colors.text, fontFamily: fonts.bold, fontSize: fontSize.body },
   input: {

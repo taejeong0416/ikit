@@ -1,7 +1,7 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, BackHandler, Linking, StyleSheet, View } from 'react-native';
 import { requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
-import { Blend, Captions, Ellipsis, Music, Sticker } from 'lucide-react-native';
+import { Blend, Captions, Music, Scissors, Sticker } from 'lucide-react-native';
 import Animated, { useSharedValue } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { FrameDrawer, VideoComposition } from '@azzapp/react-native-skia-video';
@@ -13,7 +13,7 @@ import ChatPanel, { type ChatLine } from '../components/editor/ChatPanel';
 import CutStrip from '../components/editor/CutStrip';
 import Dock from '../components/editor/Dock';
 import ExportSheet from '../components/editor/ExportSheet';
-import GuideList, { GuideBar, GuideHead, GuideNotes } from '../components/editor/GuideList';
+import GuideList, { GuideBar, GuideHead } from '../components/editor/GuideList';
 import HandSwitch, { type Hand } from '../components/editor/HandSwitch';
 import MoreSheet from '../components/editor/MoreSheet';
 import Preview, { type ReelPlayerController } from '../components/editor/Preview';
@@ -42,7 +42,7 @@ import { applyEdit, createHistory, redo, undo, type History } from '../editor/hi
 import type { Effect } from '../editor/effects';
 import { freezeFrame, pickPhoto } from '../editor/importMedia';
 import { importEffect, importRecording, pickMusic } from '../editor/importSound';
-import { closeMode, modeOf, type Mode, type Origin, type Tray } from '../editor/mode';
+import { closeMode, modeOf, trackEntry, type Entry, type Mode, type Origin, type Tray } from '../editor/mode';
 import {
   addOverlay,
   anchorRange,
@@ -185,7 +185,8 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   // 첫 화면이나 가이드에서 연 도구 화면과, 닫으면 돌아갈 곳
   const [tray, setTray] = useState<Tray>('home');
   const [origin, setOrigin] = useState<Origin>('home');
-  const [moreOpen, setMoreOpen] = useState(false);
+  // 더 보기를 열었으면 화면 옆에 보이는 도구의 수
+  const [moreFrom, setMoreFrom] = useState<number | null>(null);
   const [captionsOpen, setCaptionsOpen] = useState(false);
   // 영상과 입력 칸이 놓인 높이. 고치는 자막이 입력 칸에 가리지 않게 영상을 올린다
   const [stageArea, setStageArea] = useState({ y: 0, width: 0, height: 0 });
@@ -200,6 +201,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   const [talks, setTalks] = useState<Talk[]>([]);
   const [asking, setAsking] = useState(false);
   const [chatDraft, setChatDraft] = useState('');
+  const [dropping, setDropping] = useState(false);
   const [readyFor, setReadyFor] = useState<VideoComposition | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [playerFailed, setPlayerFailed] = useState(false);
@@ -265,6 +267,12 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     saveReel(history.present);
     savedProject.current = history.present;
   }, [history.present]);
+
+  // 도구를 X로 닫으면 돌아갈 릴스
+  const entry = useRef<Entry<Project>>({ present: initial });
+  useEffect(() => {
+    entry.current = trackEntry(entry.current, project, mode, tray, selection);
+  });
 
   const seekPlayer = useCallback((t: number) => {
     const current = live.current.composition;
@@ -388,11 +396,25 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     setOrigin(tray === 'guide' ? 'guide' : 'home');
     setTray(next);
   };
-  const closeTool = () => {
+  const openCut = () => {
     pausePreview();
+    choose({ type: 'clip', id: project.clips[clipIndexAt(project, timeRef.current)].id });
+    setOrigin('home');
+    setTray('cut');
+  };
+  // 컷이 없어졌으면 컷 화면을 닫는다
+  const leaveCut = () => {
+    choose(null);
+    if (tray === 'cut') setTray(origin);
+  };
+  const leaveTool = () => {
+    pausePreview();
+    if (recordOpen) closeRecord();
     setTray(closeMode(tray, selection, origin));
     choose(null);
   };
+  // 녹음 중이면 멈추고 넣는다
+  const closeTool = () => (recordOpen && playing ? pausePreview() : leaveTool());
 
   const select = (next: Target, block: Range) => {
     pausePreview();
@@ -405,7 +427,19 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   const commitInPlace = (next: Project) => {
     const spot = spotAt(project, timeRef.current);
     commit(next);
-    if (compositionKey(next) !== compositionKey(project)) moveTo(clampTime(spotTime(next, spot), totalDuration(next)));
+    if (compositionKey(next) === compositionKey(project)) return;
+    // 보던 컷이 없어졌으면 재생선을 그 자리에 둔다
+    const kept = next.clips.some((c) => c.id === spot.clipId);
+    moveTo(clampTime(kept ? spotTime(next, spot) : timeRef.current, totalDuration(next)));
+  };
+
+  // 도구를 열기 전으로 되돌리고 닫는다. 되돌린 것도 편집으로 남겨 실행 취소로 되살린다
+  const cancelTool = () => {
+    const before = entry.current.item ?? entry.current.tool;
+    leaveTool();
+    if (!before || before === project) return;
+    commitInPlace(before);
+    toast('고친 내용을 취소했어요');
   };
 
   const beginDraft = (kind: Draft['kind']) => {
@@ -510,7 +544,9 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   // 고른 것이 화면에 있으면 그것을, 없으면 손가락이 닿은 것을 옮긴다
   const grab = (point: Point) => {
     const touched = targetAt(point);
-    const target = selection && selection.type !== 'clip' && placeOf(selection) ? selection : (touched ?? selection);
+    // 첫 화면에서는 고른 컷을 옮기지 않고 민다
+    const rest = mode === 'home' && selection?.type === 'clip' ? null : selection;
+    const target = selection && selection.type !== 'clip' && placeOf(selection) ? selection : (touched ?? rest);
     const grip = target && placeOf(target);
     if (!target || !grip) return null;
     setHeldMode(mode);
@@ -654,6 +690,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   };
 
   const openSilence = () => {
+    if (silenceOpen) return setSilenceOpen(false);
     const { id } = project.clips[clipIndexAt(project, timeRef.current)];
     if (selection?.type !== 'clip') choose({ type: 'clip', id });
     setSilenceOpen(true);
@@ -661,7 +698,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   const cutSilence = (clip: Clip, kept: Span[]) => {
     const next = keepSpans(project, clip.id, kept);
     commit(next);
-    choose(null);
+    leaveCut();
     moveTo(startOf(next, clip.id));
     toast(`쉬는 곳 ${savedBy(clip, kept).count}군데를 지웠어요`);
   };
@@ -700,6 +737,9 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     if (id !== captionId) setSelection(id === undefined ? null : { type: 'caption', id });
   }
 
+  // 컷 화면에서는 늘 재생선이 놓인 컷이라도 고르고 있다
+  if (mode === 'cut' && !selection) setSelection({ type: 'clip', id: project.clips[clipIndexAt(project, time)].id });
+
   const selectCaption = (range: Range) => select({ type: 'caption', id: range.id }, range);
   const closeTiming = () => {
     const range = captionRanges(project).find((one) => one.id === captionId);
@@ -714,6 +754,8 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
 
   const openPanel = (key: PanelKey) => {
     pausePreview();
+    if (panel === key) return closePanel();
+    setSilenceOpen(false);
     const index = clipIndexAt(project, timeRef.current);
     if (!selection && (key === 'filter' || key === 'adjust')) setSelection({ type: 'clip', id: project.clips[index].id });
     setPanel(key);
@@ -799,6 +841,8 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
 
   const onTool = (tool: ToolKey) => {
     pausePreview();
+    setPanel(null);
+    if (tool !== 'silence') setSilenceOpen(false);
     if (tool === 'silence') return openSilence();
     if (tool === 'addCaption') return writeCaption();
     if (tool === 'autoCaption') return setAutoOpen(true);
@@ -901,7 +945,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
       const index = project.clips.findIndex((c) => c.id === id);
       const next = deleteClip(project, id);
       commit(next);
-      choose(null);
+      leaveCut();
       moveTo(clipRanges(next)[Math.min(index, next.clips.length - 1)].start);
     }
   };
@@ -980,6 +1024,19 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     const options = choices?.texts.map((one) => ({ text: one, chosen: one === current }));
     return [mine, { key: key + 0.5, from: 'ai', text, choices: options }];
   });
+  const mention = (id: string) => {
+    const name = `컷 ${project.clips.findIndex((c) => c.id === id) + 1} `;
+    setChatDraft((now) => (now.trim() === '' ? name : `${now.trimEnd()} ${name}`));
+  };
+  const onCard = (id: string) => {
+    const range = clipRanges(project).find((one) => one.id === id)!;
+    if (chatting) return selection?.id === id ? choose(null) : select({ type: 'clip', id }, range);
+    const here = project.clips[clipIndexAt(project, time)].id === id;
+    if (mode === 'home') return here ? openCut() : select({ type: 'clip', id }, range);
+    if (here) return select({ type: 'clip', id }, range);
+    pausePreview();
+    moveTo(range.start);
+  };
   const changeHand = (next: Hand) => {
     pausePreview();
     setHand(next);
@@ -1021,7 +1078,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
       else closeRecord();
     }
     else if (panel) closePanel();
-    else if (moreOpen) setMoreOpen(false);
+    else if (moreFrom !== null) setMoreFrom(null);
     else if (timing) closeTiming();
     else if (chatting) changeHand('direct');
     else if (mode !== 'home') closeTool();
@@ -1077,6 +1134,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
       scene: thumbUri(sceneAt(project, start)),
       onPress: () => {
         pausePreview();
+        if (selection?.type === 'clip') choose({ type: 'clip', id: near.id });
         moveTo(start);
       },
     };
@@ -1098,6 +1156,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   });
   const cutTools = tools.cut(current.id);
   const homeTools = [
+    { label: '컷', icon: Scissors, onPress: openCut },
     { label: '자막', icon: Captions, onPress: () => openTray('captions') },
     { label: '소리', icon: Music, onPress: () => openTray('sound') },
     { label: '꾸미기', icon: Sticker, onPress: () => openTray('deco') },
@@ -1182,7 +1241,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
           canRedo={canRedo}
           onUndo={() => step(undo)}
           onRedo={() => step(redo)}
-          onClose={closeTool}
+          onClose={cancelTool}
           onDone={mode === 'cut' || mode === 'guide' ? undefined : closeTool}
         />
       )}
@@ -1191,7 +1250,6 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
         onLayout={(e) => setClipTop(e.nativeEvent.layout.y)}
       >
         <View style={[!small && styles.fill, { transform: [{ translateY: -lift }] }]}>
-          {mode !== 'home' && mode !== 'guide' && <GuideNotes steps={steps} mode={mode} onToggle={toggleGuide} />}
           <View
             style={[styles.stage, mode === 'home' && styles.stageHome, small && styles.stageSmall]}
             onLayout={(e) => {
@@ -1229,17 +1287,13 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
             </View>
             {mode === 'cut' && (
               <Rail
-                tools={[
-                  ...cutTools.main,
-                  {
-                    label: '더 보기',
-                    icon: Ellipsis,
-                    onPress: () => {
-                      pausePreview();
-                      setMoreOpen(true);
-                    },
-                  },
-                ]}
+                tools={cutTools.main}
+                onMore={(shown) => {
+                  pausePreview();
+                  setPanel(null);
+                  setSilenceOpen(false);
+                  setMoreFrom(shown);
+                }}
               />
             )}
             {mode === 'guide' && <GuideHead steps={steps} brand={deal?.brand} due={deal?.due} />}
@@ -1264,17 +1318,15 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
           project={project}
           currentId={project.clips[clipIndexAt(project, time)].id}
           thumbUri={thumbUri}
-          onOpen={(id) => {
-            // 채팅에서 고른 컷을 다시 누르면 놓는다
-            if (chatting && selection?.id === id) return choose(null);
-            select({ type: 'clip', id }, clipRanges(project).find((one) => one.id === id)!);
-          }}
+          onOpen={onCard}
           onPlace={(id, index) => {
             const next = placeClip(project, id, index);
             commit(next);
             moveTo(startOf(next, id));
           }}
           onAdd={addAtEnd}
+          onMention={chatting ? mention : undefined}
+          onOver={setDropping}
         />
       )}
       {mode === 'home' && (
@@ -1286,6 +1338,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
               hints={targetName ? ['자막 짧게', '1초 줄여 줘'] : ['자막 전부 조금 위로', '마지막 컷을 맨 앞으로']}
               busy={asking}
               draft={chatDraft}
+              dropping={dropping}
               onDraft={setChatDraft}
               onSend={ask}
               onChoose={(key, text) => chooseText(Math.floor(key), text)}
@@ -1363,8 +1416,12 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
         <HandSwitch value={hand} onChange={changeHand} />
       )}
       {typing && <View style={{ height: (keyboard.inset ?? 0) + space.sm }} />}
-      {moreOpen && mode === 'cut' && (
-        <MoreSheet title={`${currentIndex + 1}번째 컷 도구`} tools={cutTools.more} onClose={() => setMoreOpen(false)} />
+      {moreFrom !== null && mode === 'cut' && (
+        <MoreSheet
+          title={`${currentIndex + 1}번째 컷 도구`}
+          tools={[...cutTools.main.slice(moreFrom), ...cutTools.more]}
+          onClose={() => setMoreFrom(null)}
+        />
       )}
       {panel && (
         <View style={styles.panel}>

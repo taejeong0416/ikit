@@ -21,10 +21,14 @@ type Props = {
   onGrab: (point: Point) => Grip | null;
   onMove: (place: Place) => void;
   onDrop: () => void;
+  // 옮길 것이 없는 곳을 옆으로 밀 때. 앞뒤로 갈 곳이 있으면 넣는다
+  onSlide?: (dx: number) => void;
+  onSwipe?: (step: -1 | 1) => void;
   children: ReactNode;
 };
 
 const TAP_DISTANCE = 8;
+const SWIPE_DISTANCE = 40;
 
 const pointsOf = (e: GestureResponderEvent): Point[] =>
   e.nativeEvent.touches.slice(0, 2).map(({ pageX, pageY }) => ({ x: pageX, y: pageY }));
@@ -39,8 +43,11 @@ export default function StageGestures(props: Props) {
   // 손가락 수가 바뀌면 그때의 위치에서 다시 잰다
   const grip = useRef<(Grip & { from: Point[]; now: Place }) | null>(null);
   const moved = useRef(false);
+  const sliding = useRef(false);
 
   const finish = () => {
+    if (sliding.current) latest.current.onSlide?.(0);
+    sliding.current = false;
     if (grip.current) latest.current.onDrop();
     else if (!moved.current) latest.current.onTap(start.current);
     grip.current = null;
@@ -63,8 +70,10 @@ export default function StageGestures(props: Props) {
           moved.current = true;
           const grabbed = latest.current.onGrab(start.current);
           grip.current = grabbed && { ...grabbed, from: points, now: grabbed.place };
+          sliding.current = !grabbed && !!latest.current.onSwipe && points.length === 1 && Math.abs(dx) > Math.abs(dy);
           return;
         }
+        if (sliding.current) return latest.current.onSlide?.(dx);
         const held = grip.current;
         if (!held || points.length === 0) return;
         if (points.length !== held.from.length) {
@@ -74,7 +83,11 @@ export default function StageGestures(props: Props) {
         held.now = applyPinch(held.place, pinchOf(held.from, points), latest.current, held.center);
         latest.current.onMove(held.now);
       },
-      onPanResponderRelease: finish,
+      onPanResponderRelease: (_, { dx }) => {
+        const swiped = sliding.current && Math.abs(dx) > SWIPE_DISTANCE;
+        finish();
+        if (swiped) latest.current.onSwipe?.(dx < 0 ? 1 : -1);
+      },
       onPanResponderTerminate: finish,
     }),
   ).current;

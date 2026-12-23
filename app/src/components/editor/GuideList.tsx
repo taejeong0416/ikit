@@ -1,9 +1,8 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ChevronRight, ChevronUp, Circle, CircleCheck } from 'lucide-react-native';
 
-import type { Mode } from '../../editor/mode';
 import type { Step } from '../../editor/steps';
-import { colors, fonts, fontSize, hand, hitArea, outline, size, space } from '../../theme';
+import { colors, fonts, fontSize, hand, hitArea, outline, space } from '../../theme';
 import Button from '../Button';
 
 const doneOf = (steps: Step[]) => steps.filter((step) => step.done).length;
@@ -95,33 +94,6 @@ export default function GuideList({ steps, instant, onInstant, onOpen, onToggle 
   );
 }
 
-// 도구 화면 위에 그 도구로 할 항목을 계속 보인다
-export function GuideNotes({ steps, mode, onToggle }: { steps: Step[]; mode: Mode; onToggle: (step: Step) => void }) {
-  // 필수 장면은 컷을 다듬으면서 확인한다
-  const mine = steps.filter((step) => step.mode === mode || (mode === 'cut' && step.key.startsWith('scene:')));
-  if (mine.length === 0) return null;
-  return (
-    <View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.notes}>
-        {mine.map((step) => (
-          <Pressable
-            key={step.key}
-            style={styles.note}
-            onPress={() => onToggle(step)}
-            disabled={step.found}
-            accessibilityRole="checkbox"
-            accessibilityLabel={step.title}
-            accessibilityState={{ checked: step.done, disabled: step.found }}
-          >
-            <Check done={step.done} />
-            <Text style={[styles.noteText, step.done && styles.doneTitle]}>{step.title}</Text>
-          </Pressable>
-        ))}
-      </ScrollView>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   pressed: { opacity: 0.6 },
@@ -150,7 +122,4 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   check: { ...hitArea, width: 52 },
   body: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 60, paddingVertical: space.sm },
-  notes: { gap: space.lg, paddingHorizontal: space.lg },
-  note: { flexDirection: 'row', alignItems: 'center', gap: space.sm, height: size.hit },
-  noteText: { color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.small },
 });

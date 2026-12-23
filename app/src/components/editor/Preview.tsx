@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { Image as NativeImage, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Canvas, Image } from 'react-native-skia';
 import {
   useVideoCompositionPlayer,
@@ -135,6 +136,10 @@ export default function Preview({
   const width = Math.max(0, Math.floor(canvas.width * fitted));
   const height = Math.max(0, Math.floor(canvas.height * fitted));
 
+  // 미는 손가락을 조금 따라간다
+  const slide = useSharedValue(0);
+  const sliding = useAnimatedStyle(() => ({ transform: [{ translateX: slide.value }] }));
+
   const side = { width: width * SIDE_SCALE, height: height * SIDE_SCALE };
   const edge = (area.width + width) / 2 + SIDE_GAP;
   const neighbor = (near: Neighbor | null | undefined, label: string, place: { left: number } | { right: number }) =>
@@ -153,59 +158,65 @@ export default function Preview({
         if (w > 0 && h > 0) setArea({ width: w, height: h });
       }}
     >
-      {width > 0 && neighbor(before, '앞 컷으로 가기', { right: edge })}
-      {width > 0 && neighbor(after, '뒤 컷으로 가기', { left: edge })}
-      {width > 0 && (
-        <View style={[styles.frame, { width, height }]}>
-          <StageGestures
-            width={width}
-            height={height}
-            canvasWidth={canvas.width}
-            selected={selected}
-            centered={centered}
-            onTap={onTap}
-            onGrab={onGrab}
-            onMove={onMove}
-            onDrop={onDrop}
-          >
-            <NativeImage source={{ uri: scene }} style={{ position: 'absolute', width, height }} resizeMode="cover" />
-            <View style={StyleSheet.absoluteFill} pointerEvents="none">
-              <ReelPlayer
-                key={playerKey}
-                composition={composition}
-                drawFrame={drawFrame}
-                width={width}
-                height={height}
-                playerRef={playerRef}
-                redrawRef={redrawRef}
-                onReady={onReady}
-                onError={onError}
-                onComplete={onComplete}
-              />
-            </View>
-            {coverScene && (
+      <Animated.View style={[styles.row, sliding]}>
+        {width > 0 && neighbor(before, '앞 컷으로 가기', { right: edge })}
+        {width > 0 && neighbor(after, '뒤 컷으로 가기', { left: edge })}
+        {width > 0 && (
+          <View style={[styles.frame, { width, height }]}>
+            <StageGestures
+              width={width}
+              height={height}
+              canvasWidth={canvas.width}
+              selected={selected}
+              centered={centered}
+              onTap={onTap}
+              onGrab={onGrab}
+              onMove={onMove}
+              onDrop={onDrop}
+              onSlide={(dx) => slide.set(dx === 0 ? withTiming(0, { duration: 160 }) : dx * SLIDE_RATE)}
+              onSwipe={before || after ? (step) => (step < 0 ? before : after)?.onPress() : undefined}
+            >
               <NativeImage source={{ uri: scene }} style={{ position: 'absolute', width, height }} resizeMode="cover" />
+              <View style={StyleSheet.absoluteFill} pointerEvents="none">
+                <ReelPlayer
+                  key={playerKey}
+                  composition={composition}
+                  drawFrame={drawFrame}
+                  width={width}
+                  height={height}
+                  playerRef={playerRef}
+                  redrawRef={redrawRef}
+                  onReady={onReady}
+                  onError={onError}
+                  onComplete={onComplete}
+                />
+              </View>
+              {coverScene && (
+                <NativeImage source={{ uri: scene }} style={{ position: 'absolute', width, height }} resizeMode="cover" />
+              )}
+            </StageGestures>
+            {failed && (
+              <View style={styles.overlay}>
+                <Text style={styles.message}>영상을 불러오지 못했어요</Text>
+                <Pressable style={styles.retry} onPress={onRetry} accessibilityRole="button">
+                  <Text style={styles.retryText}>다시 시도</Text>
+                </Pressable>
+              </View>
             )}
-          </StageGestures>
-          {failed && (
-            <View style={styles.overlay}>
-              <Text style={styles.message}>영상을 불러오지 못했어요</Text>
-              <Pressable style={styles.retry} onPress={onRetry} accessibilityRole="button">
-                <Text style={styles.retryText}>다시 시도</Text>
-              </Pressable>
-            </View>
-          )}
-        </View>
-      )}
+          </View>
+        )}
+      </Animated.View>
     </View>
   );
 }
 
+const SLIDE_RATE = 0.35;
 const SIDE_SCALE = 0.88;
 const SIDE_GAP = 10;
 
 const styles = StyleSheet.create({
-  area: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  area: { flex: 1, overflow: 'hidden' },
+  row: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   side: { position: 'absolute', borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.raised },
   frame: { ...hand.card, overflow: 'hidden', backgroundColor: colors.surface },
   overlay: {
