@@ -63,6 +63,8 @@ function Main({ onImporting }: { onImporting: (text: string | null) => void }) {
   const [pages, setPages] = useState<Page[]>([]);
   const [example, setExample] = useExample();
   const replies = useReplies();
+  // 달력에서 고른 날짜. 협찬 목록을 볼 때는 null이다
+  const [day, setDay] = useState<Date | null>(null);
   // 완성본을 만들었거나 새로 시작해서 더 제안하지 않을 일
   const [finished, setFinished] = useState<string[]>([]);
   const [writing, setWriting] = useState<Writing | null>(null);
@@ -360,6 +362,8 @@ function Main({ onImporting }: { onImporting: (text: string | null) => void }) {
           isDone={isDone}
           coverOf={coverOf}
           leftOf={leftOf}
+          day={day}
+          onDay={setDay}
           onOpenDeal={(id) => push({ kind: 'deal', id })}
           onEditDeal={editDeal}
           onOpenIncome={() => push({ kind: 'income' })}

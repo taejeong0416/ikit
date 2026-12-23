@@ -1,4 +1,7 @@
-import { dealEvents, eventsOn, monthCells } from '../calendar';
+import { dayTitle, dealEvents, entriesOn, eventsOn, firstDay, fit, monthCells } from '../calendar';
+import type { Plan } from '../plans';
+
+jest.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: {} }));
 
 test('달의 첫 주는 요일만큼 비운다', () => {
   const december = monthCells(2026, 11);
@@ -27,4 +30,33 @@ test('달을 넘긴 일정은 다음 달 날짜에 나온다', () => {
 test('끝낸 답장과 게시는 빠진다', () => {
   const now = new Date(2026, 11, 22);
   expect(names(new Date(2026, 11, 23), now, 'monoroom', 'dailyfit')).toEqual([]);
+});
+
+const plan = (id: string, date: string, time: string | null = null): Plan => ({ id, title: id, date, kind: null, time, dealId: null });
+
+test('그날의 협찬과 직접 추가한 일정이 시간 순서로 모두 나온다', () => {
+  const now = new Date(2026, 11, 22, 21);
+  const plans = [plan('종일', '2026-12-23'), plan('저녁', '2026-12-23', '18:00'), plan('아침', '2026-12-23', '09:00'), plan('다음 날', '2026-12-24')];
+  const on = (date: Date) =>
+    entriesOn(dealEvents(() => false, now), plans, date).map(({ event, plan: own }) => (own ? own.title : event.deal.short));
+  expect(on(new Date(2026, 11, 23))).toEqual(['아침', '모노룸', '저녁', '데일리핏', '종일']);
+  expect(on(new Date(2026, 11, 24))).toEqual(['다음 날']);
+  expect(on(new Date(2026, 11, 26))).toEqual([]);
+});
+
+test('달을 옮기면 1일을, 이번 달로 돌아오면 오늘을 고른다', () => {
+  const now = new Date(2026, 11, 23, 21);
+  expect(firstDay(new Date(2026, 12, 1), now)).toEqual(new Date(2027, 0, 1));
+  expect(firstDay(new Date(2025, 11, 1), now)).toEqual(new Date(2025, 11, 1));
+  expect(firstDay(new Date(2026, 11, 1), now)).toEqual(new Date(2026, 11, 23));
+});
+
+test('칸에 넘치는 일정은 개수로 줄인다', () => {
+  expect(fit(['가', '나'], 2)).toEqual({ shown: ['가', '나'], more: 0 });
+  expect(fit(['가', '나', '다'], 2)).toEqual({ shown: ['가'], more: 2 });
+  expect(fit([], 2)).toEqual({ shown: [], more: 0 });
+});
+
+test('날짜에 요일을 붙여 적는다', () => {
+  expect(dayTitle(new Date(2026, 11, 23))).toBe('12월 23일 수요일');
 });

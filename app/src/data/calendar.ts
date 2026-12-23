@@ -1,7 +1,14 @@
+import { formatDay } from '../editor/timeline';
 import { dateFrom, DEALS, type Deal } from './example';
+import { dayKey, type Plan } from './plans';
 
 export type EventKind = '답장' | '게시' | '방문' | '입금';
 export type DealEvent = { deal: Deal; kind: EventKind; date: Date };
+// 협찬에서 온 일정이나 직접 추가한 일정
+export type Entry = { event: DealEvent; plan?: undefined } | { plan: Plan; event?: undefined };
+
+export const WEEKDAYS = [...'일월화수목금토'];
+export const dayTitle = (date: Date) => `${formatDay(date)} ${WEEKDAYS[date.getDay()]}요일`;
 
 // 그 달의 날짜. 첫 주에서 비는 칸은 null이다
 export function monthCells(year: number, month: number): (number | null)[] {
@@ -25,3 +32,22 @@ export function dealEvents(isDone: (dealId: string) => boolean, now = new Date()
 
 export const eventsOn = (events: DealEvent[], date: Date) =>
   events.filter((event) => event.date.toDateString() === date.toDateString());
+
+const timeOf = ({ event, plan }: Entry) => (plan ? plan.time : event.kind === '답장' ? event.deal.replyAt : null) ?? '24:00';
+
+// 그날의 일정을 시간 순서로 모은다. 시간이 없는 일정은 뒤에 둔다
+export const entriesOn = (events: DealEvent[], plans: Plan[], date: Date): Entry[] =>
+  [
+    ...eventsOn(events, date).map((event) => ({ event })),
+    ...plans.filter((plan) => plan.date === dayKey(date)).map((plan) => ({ plan })),
+  ].sort((a, b) => timeOf(a).localeCompare(timeOf(b)));
+
+// 달을 옮길 때 고를 날짜. 이번 달이면 오늘이고 다른 달이면 1일이다
+export const firstDay = (month: Date, now = new Date()) =>
+  month.getFullYear() === now.getFullYear() && month.getMonth() === now.getMonth()
+    ? dateFrom(0, now)
+    : new Date(month.getFullYear(), month.getMonth(), 1);
+
+// 넘치면 마지막 줄을 나머지 개수에 내준다
+export const fit = <T>(list: T[], lines: number) =>
+  list.length <= lines ? { shown: list, more: 0 } : { shown: list.slice(0, lines - 1), more: list.length - lines + 1 };

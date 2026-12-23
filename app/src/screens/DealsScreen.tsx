@@ -1,14 +1,19 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, ClipboardPaste, LayoutGrid, ListChecks } from 'lucide-react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { CalendarDays, CalendarPlus, ChevronRight, ClipboardPaste, LayoutGrid, ListChecks } from 'lucide-react-native';
 
 import Button from '../components/Button';
+import { useDialog } from '../components/Dialog';
 import { Body, kit, Pic, Row, Screen, Section, Slot } from '../components/kit';
-import { MarkedText, Ring } from '../components/Marker';
-import { dealEvents, eventsOn, monthCells, type DealEvent, type EventKind } from '../data/calendar';
-import { dateFrom, DEALS, feeOf, sumOf, waitingPay, type Deal } from '../data/example';
+import { MarkedText } from '../components/Marker';
+import MonthView, { kindColor, type DayLabel } from '../components/MonthView';
+import PlanSheet from '../components/PlanSheet';
+import { dayTitle, dealEvents, entriesOn, firstDay, WEEKDAYS, type Entry } from '../data/calendar';
+import { dateFrom, dealOf, DEALS, feeOf, sumOf, waitingPay, type Deal } from '../data/example';
+import { dayKey, dayOf, dropPlan, listPlans, putPlan, savePlans, type Plan } from '../data/plans';
 import { countWord } from '../data/suggestions';
-import { colors, fonts, fontSize, hand, hitArea, size, space } from '../theme';
+import { newId } from '../editor/project';
+import { colors, fonts, fontSize, hand, size, space } from '../theme';
 
 type Props = {
   example: boolean;
@@ -16,96 +21,97 @@ type Props = {
   // 편집을 시작한 릴스의 표지와 남은 조건
   coverOf: (dealId: string) => string | undefined;
   leftOf: (dealId: string) => number | null;
+  // 달력에서 고른 날짜. 목록을 볼 때는 null이다
+  day: Date | null;
+  onDay: (day: Date | null) => void;
   onOpenDeal: (dealId: string) => void;
   onEditDeal: (dealId: string) => void;
   onOpenIncome: () => void;
   onPaste: () => void;
 };
 
-const WEEKDAYS = [...'일월화수목금토'];
-
 const dayWord = (offset: number) =>
   offset === 0 ? '오늘' : offset === 1 ? '내일' : `${WEEKDAYS[dateFrom(offset).getDay()]}요일`;
 
-function Calendar({ isDone, onOpenDeal }: Pick<Props, 'isDone' | 'onOpenDeal'>) {
+const labelOf = ({ event, plan }: Entry): DayLabel =>
+  plan
+    ? { key: plan.id, text: plan.title, spoken: plan.title, kind: plan.kind }
+    : { key: event.deal.id + event.kind, text: event.deal.short, spoken: `${event.deal.short} ${event.kind}`, kind: event.kind };
+
+function Calendar({ example, isDone, onOpenDeal, day, onDay }: Props & { day: Date }) {
   const now = new Date();
-  const [ahead, setAhead] = useState(0);
-  const shown = new Date(now.getFullYear(), now.getMonth() + ahead, 1);
-  const events = dealEvents(isDone, now);
-  const soon = [0, 1].flatMap((offset) => eventsOn(events, dateFrom(offset, now)).map((event) => ({ event, offset })));
-  const sub = ({ deal, kind }: DealEvent) => (kind === '답장' ? `${deal.replyAt}까지` : deal.work);
+  const { height } = useWindowDimensions();
+  const dialog = useDialog();
+  const [plans, setPlans] = useState(listPlans);
+  const [editing, setEditing] = useState<Plan | null>(null);
+  const events = example ? dealEvents(isDone, now) : [];
+  const entries = entriesOn(events, plans, day);
+  const change = (next: Plan[]) => {
+    savePlans(next);
+    setPlans(next);
+    setEditing(null);
+  };
+  const add = () => setEditing({ id: newId('s'), title: '', date: dayKey(day), kind: null, time: null, dealId: null });
+  const remove = ({ id, title }: Plan) =>
+    dialog({
+      title: '일정을 지울까요?',
+      body: `${title} 일정이 사라져요.`,
+      action: { label: '지우기', onPress: () => change(dropPlan(plans, id)) },
+    });
+  const subOf = ({ time, kind, dealId }: Plan) =>
+    [time, kind, example && dealOf(dealId)?.brand].filter(Boolean).join(', ') || '직접 추가한 일정';
 
   return (
     <>
-      <View style={styles.month}>
-        <Pressable style={hitArea} onPress={() => setAhead(ahead - 1)} accessibilityRole="button" accessibilityLabel="이전 달">
-          <ChevronLeft size={24} color={colors.text} />
-        </Pressable>
-        <Text style={styles.monthName}>{`${shown.getMonth() + 1}월`}</Text>
-        <Pressable style={hitArea} onPress={() => setAhead(ahead + 1)} accessibilityRole="button" accessibilityLabel="다음 달">
-          <ChevronRight size={24} color={colors.text} />
-        </Pressable>
-      </View>
-      <View style={styles.calendar}>
-        {WEEKDAYS.map((day) => (
-          <Text key={day} style={[kit.sub, styles.cell, styles.weekday]}>
-            {day}
-          </Text>
-        ))}
-        {monthCells(shown.getFullYear(), shown.getMonth()).map((day, i) => {
-          if (day === null) return <View key={i} style={styles.cell} />;
-          const date = new Date(shown.getFullYear(), shown.getMonth(), day);
-          const today = date.toDateString() === now.toDateString();
-          const past = date < now && !today;
-          const list = eventsOn(events, date);
-          return (
-            <Pressable
-              key={i}
-              style={styles.cell}
-              onPress={() => onOpenDeal(list[0].deal.id)}
-              disabled={list.length === 0}
-              accessibilityRole={list.length > 0 ? 'button' : 'text'}
-              accessibilityLabel={[`${day}일`, ...list.map(({ deal, kind }) => `${deal.short} ${kind}`)].join(', ')}
-            >
-              <View style={styles.day}>
-                {today && <Ring />}
-                <Text style={[kit.strong, past && styles.past]} maxFontSizeMultiplier={1.2}>
-                  {day}
-                </Text>
-              </View>
-              {list.map(({ deal, kind }) => (
-                <View key={deal.id + kind} style={[styles.event, KINDS[kind]]}>
-                  <Text
-                    style={[styles.eventText, (kind === '답장' || kind === '게시') && styles.onDark]}
-                    numberOfLines={1}
-                    maxFontSizeMultiplier={1}
-                  >
-                    {deal.short}
-                  </Text>
-                </View>
-              ))}
-            </Pressable>
-          );
-        })}
-      </View>
+      <MonthView
+        month={day}
+        selected={day}
+        lines={height < 700 ? 2 : 3}
+        labelsOn={(date) => entriesOn(events, plans, date).map(labelOf)}
+        onMonth={(month) => onDay(firstDay(month))}
+        onSelect={onDay}
+      />
       <View style={styles.keys}>
-        {[['답장', KINDS.답장] as const, ['게시', KINDS.게시] as const, ['방문, 입금', KINDS.방문] as const].map(([name, color]) => (
+        {([['답장', '답장'], ['게시', '게시'], ['그 밖의 일정', null]] as const).map(([name, kind]) => (
           <View key={name} style={styles.key}>
-            <View style={[styles.dot, color]} />
+            <View style={[styles.dot, { backgroundColor: kindColor(kind) }]} />
             <Text style={kit.sub}>{name}</Text>
           </View>
         ))}
       </View>
-      {soon.map(({ event, offset }) => (
-        <Row
-          key={event.deal.id + event.kind}
-          left={<Text style={[kit.strong, styles.when]}>{dayWord(offset)}</Text>}
-          title={`${event.deal.brand} ${event.kind}`}
-          sub={sub(event)}
-          onPress={() => onOpenDeal(event.deal.id)}
+      <View style={styles.dayHead}>
+        <Text style={[kit.title, styles.fill]} accessibilityRole="header">
+          {`${dayKey(day) === dayKey(now) ? '오늘, ' : ''}${dayTitle(day)}`}
+        </Text>
+        <Button small kind="secondary" label="일정 추가" onPress={add} />
+      </View>
+      {entries.map((entry) => {
+        const { key, spoken } = labelOf(entry);
+        const { event, plan } = entry;
+        if (plan) return <Row key={key} title={spoken} sub={subOf(plan)} onPress={() => setEditing(plan)} />;
+        const { deal, kind } = event;
+        return (
+          <Row
+            key={key}
+            title={`${deal.brand} ${kind}`}
+            sub={kind === '답장' ? `${deal.replyAt}까지` : deal.work}
+            onPress={() => onOpenDeal(deal.id)}
+          />
+        );
+      })}
+      {entries.length === 0 && <Text style={kit.sub}>일정이 없어요.</Text>}
+      {editing && (
+        <PlanSheet
+          plan={editing}
+          deals={example ? DEALS : []}
+          onSave={(plan) => {
+            change(putPlan(plans, plan));
+            onDay(dayOf(plan.date));
+          }}
+          onDelete={plans.includes(editing) ? () => remove(editing) : undefined}
+          onClose={() => setEditing(null)}
         />
-      ))}
-      {soon.length === 0 && <Text style={[kit.sub, styles.none]}>오늘과 내일은 일정이 없어요.</Text>}
+      )}
     </>
   );
 }
@@ -198,41 +204,46 @@ function List(props: Props) {
   );
 }
 
-export default function DealsScreen(props: Props) {
-  const { example, isDone, onPaste } = props;
-  const [calendar, setCalendar] = useState(false);
+function Empty({ onPaste }: Pick<Props, 'onPaste'>) {
   const icon = (Icon: typeof ListChecks) => (
     <View style={styles.icon}>
       <Icon size={24} color={colors.text} />
     </View>
   );
-  if (!example) {
-    return (
-      <Screen name="협찬" headline={'받은 제안을\n붙여 넣어 주세요'}>
-        <View style={styles.box}>
-          <ClipboardPaste size={24} color={colors.text} />
-          <Button label="제안 붙여 넣기" onPress={onPaste} />
-          <Text style={kit.sub}>DM, 메일, 체험단 링크 모두 돼요</Text>
-        </View>
-        <Row left={icon(ListChecks)} title="빠진 조건 찾기" sub="답장 전에 물어볼 것을 알려 줄게요" onPress={onPaste} />
-        <Row left={icon(CalendarPlus)} title="하고 있는 협찬 넣기" sub="마감과 입금일을 달력에 적어 줄게요" onPress={onPaste} />
-      </Screen>
-    );
-  }
+  return (
+    <>
+      <View style={styles.box}>
+        <ClipboardPaste size={24} color={colors.text} />
+        <Button label="제안 붙여 넣기" onPress={onPaste} />
+        <Text style={kit.sub}>DM, 메일, 체험단 링크 모두 돼요</Text>
+      </View>
+      <Row left={icon(ListChecks)} title="빠진 조건 찾기" sub="답장 전에 물어볼 것을 알려 줄게요" onPress={onPaste} />
+      <Row left={icon(CalendarPlus)} title="하고 있는 협찬 넣기" sub="마감과 입금일을 달력에 적어 줄게요" onPress={onPaste} />
+    </>
+  );
+}
+
+export default function DealsScreen(props: Props) {
+  const { example, isDone, day, onDay, onPaste } = props;
   const toReply = DEALS.filter((deal) => deal.stage === '제안' && !isDone(deal.id)).length;
+  const headline = () => {
+    if (day) return undefined;
+    if (!example) return '받은 제안을\n붙여 넣어 주세요';
+    return toReply > 0 ? `답장할 제안이\n${countWord(toReply)} 개 있어요` : '답장을 모두\n보냈어요';
+  };
   return (
     <Screen
       name="협찬"
-      headline={calendar ? undefined : toReply > 0 ? `답장할 제안이\n${countWord(toReply)} 개 있어요` : '답장을 모두\n보냈어요'}
+      headline={headline()}
       above={
         <View style={styles.tabs} accessibilityRole="tablist">
           {([['목록', LayoutGrid, false], ['달력', CalendarDays, true]] as const).map(([name, Icon, value]) => {
-            const on = calendar === value;
+            const on = (day !== null) === value;
             return (
               <Pressable
                 key={name}
                 style={[styles.tab, on && styles.tabOn]}
-                onPress={() => setCalendar(value)}
+                onPress={() => !on && onDay(value ? dateFrom(0) : null)}
                 hitSlop={4}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: on }}
@@ -245,7 +256,7 @@ export default function DealsScreen(props: Props) {
         </View>
       }
     >
-      {calendar ? <Calendar {...props} /> : <List {...props} />}
+      {day ? <Calendar {...props} day={day} /> : example ? <List {...props} /> : <Empty onPaste={onPaste} />}
     </Screen>
   );
 }
@@ -263,21 +274,10 @@ const styles = StyleSheet.create({
   until: { marginBottom: space.md, color: colors.text, fontFamily: fonts.semibold },
   fee: { color: colors.text, fontFamily: fonts.bold, fontSize: fontSize.title, lineHeight: 28 },
   cover: { height: 104, marginBottom: space.sm },
-  month: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: -space.md },
-  monthName: { color: colors.text, fontFamily: fonts.heading, fontSize: fontSize.title },
-  calendar: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -space.md },
-  cell: { width: `${100 / 7}%`, minHeight: 34, paddingHorizontal: 1, paddingBottom: space.xs },
-  weekday: { minHeight: 0, textAlign: 'center' },
-  day: { width: 32, height: 28, alignSelf: 'center', alignItems: 'center', justifyContent: 'center' },
-  past: { color: colors.sub, fontFamily: fonts.regular },
-  event: { height: 20, justifyContent: 'center', marginTop: 2, borderRadius: 6 },
-  eventText: { color: colors.text, fontFamily: fonts.semibold, fontSize: 12, letterSpacing: -0.8, textAlign: 'center' },
-  onDark: { color: colors.bg },
-  keys: { flexDirection: 'row', gap: space.lg, marginVertical: space.xs },
+  keys: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.lg, marginVertical: space.xs },
   key: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 10, height: 10, borderRadius: 3 },
-  when: { width: 44 },
-  none: { marginTop: space.md },
+  dayHead: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.md, marginBottom: space.sm },
   box: {
     alignItems: 'center',
     gap: space.lg,
@@ -288,10 +288,3 @@ const styles = StyleSheet.create({
   },
   icon: { width: 44, alignItems: 'center' },
 });
-
-const KINDS: Record<EventKind, { backgroundColor: string }> = {
-  답장: { backgroundColor: colors.accent },
-  게시: { backgroundColor: colors.text },
-  방문: { backgroundColor: colors.raised },
-  입금: { backgroundColor: colors.raised },
-};
