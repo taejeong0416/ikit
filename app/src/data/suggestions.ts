@@ -104,9 +104,8 @@ export function suggest({ isDone, leftOf, shoots }: Now): Suggestion[] {
   return all.slice(0, 3);
 }
 
-// 밑줄은 기한이 가장 가까운 제안 하나에만 친다
-export const mostUrgent = (list: Suggestion[]) =>
-  list.reduce<Suggestion | null>((best, one) => (one.due && (!best || one.due.in < best.due!.in) ? one : best), null);
+// 오늘이나 내일까지인 제안의 기한에는 밑줄을 친다
+export const isUrgent = ({ due }: Suggestion) => due !== undefined && due.in <= 1;
 
 const shootSuggestion = ({ id, name, media }: Shoot): Suggestion => ({
   id,

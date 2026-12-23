@@ -226,10 +226,6 @@ export const MISSED: Reply = {
   next: [],
 };
 
-// 입력창으로 연 대화에 보이는 지난 대화
-export const pastTalk = () =>
-  ['루미 입금 언제 돼?', '틴트 릴스는 왜 잘된 거야?'].map((said) => ({ said, reply: answerExample(said)! }));
-
 // 한 줄이 한 장면이다. 늘린 줄은 새 장면이 된다
 export function editScript(script: Script, text: string): Script {
   const lines = text.split('\n').map((line) => line.trim()).filter((line) => line !== '');

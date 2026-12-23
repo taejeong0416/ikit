@@ -1,4 +1,4 @@
-import { answerExample, canRemake, pastTalk, refOf, chooseTopic, editScript, opening, respond, SAY, withRo, type Reply, type Subject } from '../dialogs';
+import { answerExample, canRemake, refOf, chooseTopic, editScript, opening, respond, SAY, withRo, type Reply, type Subject } from '../dialogs';
 import { dayFrom, POSTS } from '../example';
 import { totalSeconds } from '../shoot';
 
@@ -71,8 +71,3 @@ test('물은 말에 예시 숫자로 답한다', () => {
   expect(answerExample('안녕')).toBeNull();
 });
 
-test('지난 대화의 물음에는 모두 답이 있다', () => {
-  const talk = pastTalk();
-  expect(talk.length).toBeGreaterThan(0);
-  for (const { said, reply } of talk) expect([said, reply]).toEqual([said, answerExample(said)]);
-});

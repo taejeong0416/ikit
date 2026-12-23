@@ -1,7 +1,7 @@
 import { addCaption, createProject } from '../../editor/project';
 import { DEALS } from '../example';
 import { createShoot } from '../shoot';
-import { dealChecks, firstSuggestions, mostUrgent, publishChecks, suggest } from '../suggestions';
+import { dealChecks, firstSuggestions, isUrgent, publishChecks, suggest } from '../suggestions';
 
 jest.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: {} }));
 
@@ -15,12 +15,13 @@ test('제안은 세 개까지 나오고 끝낸 일이 빠지면 다음 일이 �
   expect(ids(['dailyfit', 'greenday', 'plan', 'p1'])).toEqual(['monoroom', 'praise']);
 });
 
-test('기한이 가장 가까운 제안 하나를 고른다', () => {
-  const urgent = (...done: string[]) =>
-    mostUrgent(suggest({ isDone: (id) => done.includes(id), leftOf: () => null, shoots: [] }))?.id;
-  expect(urgent()).toBe('greenday');
-  expect(urgent('greenday')).toBe('dailyfit');
-  expect(urgent('greenday', 'dailyfit', 'monoroom')).toBeUndefined();
+test('오늘과 내일까지인 제안만 급하다', () => {
+  const [first] = firstSuggestions([]);
+  const dueIn = (days: number) => isUrgent({ ...first, due: { in: days, text: '' } });
+  expect([0, 1, 2].map(dueIn)).toEqual([true, true, false]);
+  expect(isUrgent(first)).toBe(false);
+  const all = suggest({ isDone: () => false, leftOf: () => null, shoots: [] });
+  expect(all.filter(isUrgent).map(({ id }) => id)).toEqual(['greenday', 'dailyfit']);
 });
 
 test('모두 끝내면 제안이 없다', () => {

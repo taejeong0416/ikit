@@ -6,7 +6,7 @@ import Button from '../components/Button';
 import { Body, kit, Pic } from '../components/kit';
 import { MarkedText } from '../components/Marker';
 import type { Cover } from '../data/covers';
-import { countWord, mostUrgent, type Suggestion } from '../data/suggestions';
+import { countWord, isUrgent, type Suggestion } from '../data/suggestions';
 import { hitArea, space } from '../theme';
 
 type Props = {
@@ -32,7 +32,6 @@ const ICONS: Record<Suggestion['open']['kind'], LucideIcon> = {
 
 export default function HomeScreen(props: Props) {
   const { suggestions, example, coverOf, onOpen, onExample, onNewReel, onTopics } = props;
-  const urgent = mostUrgent(suggestions);
   const resting = suggestions.length === 0;
   return (
     <ScrollView contentContainerStyle={styles.body}>
@@ -63,7 +62,7 @@ export default function HomeScreen(props: Props) {
           <Pic cover={coverOf(one)} mark={one.mark} icon={ICONS[one.open.kind]} style={styles.pic} />
           <View style={styles.fill}>
             {one.due &&
-              (one === urgent ? (
+              (isUrgent(one) ? (
                 <View style={styles.due}>
                   <MarkedText style={kit.strong}>{`*${one.due.text}*`}</MarkedText>
                 </View>

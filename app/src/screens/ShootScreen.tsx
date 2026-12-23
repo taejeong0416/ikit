@@ -3,7 +3,7 @@ import { X } from 'lucide-react-native';
 
 import Button from '../components/Button';
 import { Body, kit, Pic, Screen, Section, Slot } from '../components/kit';
-import type { Shoot } from '../data/shoot';
+import { totalSeconds, type Shoot } from '../data/shoot';
 import type { Media } from '../editor/project';
 import { formatTime } from '../editor/timeline';
 import { colors, hitArea, space } from '../theme';
@@ -58,13 +58,26 @@ export default function ShootScreen({ shoot, coverOf, onPick, onDrop, onEdit, on
         </>
       )}
 
-      <Section>{`${name} 대본`}</Section>
+      <Section>{`${name} 대본, 약 ${totalSeconds(scenes)}초`}</Section>
       <Body style={kit.sub}>참고만 하세요. 순서나 개수는 달라도 돼요.</Body>
       <View style={styles.script}>
-        {scenes.map(({ line, title, guide }, i) => (
-          <View key={i}>
-            <Body>{line}</Body>
-            {title !== line && <Body style={kit.sub}>{`${title}, ${guide}`}</Body>}
+        {scenes.map(({ line, title, guide, seconds }, i) => (
+          <View key={i} style={styles.scene}>
+            <Text style={kit.title}>{i + 1}</Text>
+            <View style={styles.fill}>
+              <View style={styles.head}>
+                <View style={styles.fill}>
+                  <Body style={kit.strong}>{title}</Body>
+                </View>
+                <Text style={kit.sub}>{`${seconds}초`}</Text>
+              </View>
+              {title !== line && (
+                <>
+                  <Body style={kit.sub}>{`찍는 법: ${guide}`}</Body>
+                  <Body>{`할 말: ${line}`}</Body>
+                </>
+              )}
+            </View>
           </View>
         ))}
       </View>
@@ -73,6 +86,7 @@ export default function ShootScreen({ shoot, coverOf, onPick, onDrop, onEdit, on
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   dim: { opacity: 0.6 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: '4%', rowGap: space.md },
   tile: { width: '30.6%' },
@@ -86,5 +100,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: colors.overlay,
   },
-  script: { gap: space.md, marginTop: space.md },
+  script: { gap: space.lg, marginTop: space.md },
+  scene: { flexDirection: 'row', gap: space.md },
+  head: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
 });

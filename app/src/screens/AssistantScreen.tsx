@@ -4,7 +4,7 @@ import { ArrowUp, ChevronRight } from 'lucide-react-native';
 
 import Assistant from '../components/Assistant';
 import Button from '../components/Button';
-import { Day, Mine, Theirs, Waiting } from '../components/Chat';
+import { Mine, Theirs, Waiting } from '../components/Chat';
 import { Back, Body, kit, Pic } from '../components/kit';
 import { COVERS, TOPIC_COVERS } from '../data/covers';
 import {
@@ -13,7 +13,6 @@ import {
   editScript,
   MISSED,
   opening,
-  pastTalk,
   refOf,
   respond,
   SAY,
@@ -28,13 +27,13 @@ import { useKeyboardInset } from '../editor/useKeyboardInset';
 import { colors, disabledOpacity, fonts, fontSize, hand, hitArea, outline, size, space } from '../theme';
 
 export type Writing = { title: string; placeholder: string; text: string; onDone: (text: string) => void };
-type Line = { me: string } | { reply: Reply } | { day: string };
+type Line = { me: string } | { reply: Reply };
 
 type Props = {
   subject: Subject;
   // 대화를 열면서 바로 하는 말
   said?: string;
-  // 입력창을 눌러 열었으면 바로 쓰게 한다
+  // 입력창을 눌러 열었으면 빈 대화에서 바로 쓰게 한다
   typing?: boolean;
   example: boolean;
   onWrite: (writing: Writing) => void;
@@ -49,12 +48,9 @@ const THINK_MS = 1100;
 export default function AssistantScreen(props: Props) {
   const { subject, said, typing = false, example, onWrite, onSendReply, onShoot, onExample, onBack } = props;
   const [lines, setLines] = useState<Line[]>(() => {
-    const first: Line[] = [{ reply: opening(subject) }];
+    if (typing) return [];
     const answer = said && respond(subject, said, null);
-    if (answer) return [{ me: said }, { reply: answer }];
-    const past = example && subject.kind === 'free' ? pastTalk() : [];
-    if (past.length === 0) return first;
-    return [{ day: '어제' }, ...past.flatMap((one): Line[] => [{ me: one.said }, { reply: one.reply }]), { day: '오늘' }, ...first];
+    return answer ? [{ me: said }, { reply: answer }] : [{ reply: opening(subject) }];
   });
   const [opened] = useState(lines.length);
   const [thinking, setThinking] = useState(false);
@@ -71,8 +67,8 @@ export default function AssistantScreen(props: Props) {
   );
 
   const lastAt = lines.length - 1;
-  const last = lines[lastAt];
-  const latest = 'reply' in last ? last.reply : null;
+  const last = lines.at(-1);
+  const latest = last && 'reply' in last ? last.reply : null;
   const ref = refOf(subject);
 
   const say = (text: string) => {
@@ -218,9 +214,7 @@ export default function AssistantScreen(props: Props) {
           </View>
         )}
         {lines.map((line, i) =>
-          'day' in line ? (
-            <Day key={i}>{line.day}</Day>
-          ) : 'me' in line ? (
+          'me' in line ? (
             <Mine key={i} text={line.me} fresh={i >= opened} />
           ) : (
             <Theirs key={i} text={line.reply.say} mood={line.reply.mood} fresh={i >= opened}>
@@ -249,6 +243,8 @@ export default function AssistantScreen(props: Props) {
           submitBehavior="submit"
           returnKeyType="send"
           maxLength={300}
+          placeholder="메시지"
+          placeholderTextColor={colors.sub}
           accessibilityLabel="비서에게 말하기"
         />
         <Pressable

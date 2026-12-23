@@ -59,8 +59,6 @@ export const Waiting = () => (
   </Row>
 );
 
-export const Day = ({ children }: { children: string }) => <Text style={styles.day}>{children}</Text>;
-
 const styles = StyleSheet.create({
   mine: {
     alignSelf: 'flex-end',
@@ -85,5 +83,4 @@ const styles = StyleSheet.create({
   },
   dots: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 43 },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.sub },
-  day: { alignSelf: 'center', color: colors.sub, fontFamily: fonts.regular, fontSize: fontSize.small },
 });

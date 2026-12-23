@@ -1,5 +1,5 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, BackHandler, Linking, StyleSheet, View } from 'react-native';
+import { BackHandler, Linking, StyleSheet, View } from 'react-native';
 import { requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
 import { Blend, Captions, Music, Scissors, Sticker } from 'lucide-react-native';
 import Animated, { useSharedValue } from 'react-native-reanimated';
@@ -593,7 +593,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   const addPhoto = async () => {
     const photo = await pickPhoto(project.id).catch(() => undefined);
     if (photo) add({ kind: 'photo', ...photo });
-    if (photo === undefined) Alert.alert('사진을 열 수 없어요', '다른 사진을 골라 주세요.');
+    if (photo === undefined) dialog({ title: '사진을 열 수 없어요', body: '다른 사진을 골라 주세요.' });
   };
   const freeze = async () => {
     const t = timeRef.current;
@@ -606,7 +606,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
       choose({ type: 'clip', id: added.id });
       moveTo(startOf(added.project, added.id));
     } catch {
-      Alert.alert('이 장면을 멈출 수 없어요', '재생선을 조금 옮기고 다시 눌러 주세요.');
+      dialog({ title: '이 장면을 멈출 수 없어요', body: '재생선을 조금 옮기고 다시 눌러 주세요.' });
     }
   };
   const replace = async (id: string) => {
@@ -630,10 +630,10 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
       const source = await pickMusic(project.id, from, () => setReadingSound('음악을 넣고 있어요'));
       if (source) placeSound('music', source, timeRef.current);
     } catch {
-      Alert.alert(
-        '소리를 가져올 수 없어요',
-        from === 'file' ? '다른 음악 파일을 골라 주세요.' : '소리가 있는 영상을 골라 주세요.',
-      );
+      dialog({
+        title: '소리를 가져올 수 없어요',
+        body: from === 'file' ? '다른 음악 파일을 골라 주세요.' : '소리가 있는 영상을 골라 주세요.',
+      });
     } finally {
       setReadingSound(null);
     }
@@ -646,10 +646,12 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   const openRecord = async () => {
     const { granted } = await requestRecordingPermissionsAsync();
     if (!granted) {
-      Alert.alert('마이크를 쓸 수 없어요', '휴대폰 설정에서 마이크 권한을 허용해 주세요.', [
-        { text: '닫기' },
-        { text: '설정 열기', onPress: () => Linking.openSettings() },
-      ]);
+      dialog({
+        title: '마이크를 쓸 수 없어요',
+        body: '휴대폰 설정에서 마이크 권한을 허용해 주세요.',
+        close: '닫기',
+        action: { label: '설정 열기', onPress: () => Linking.openSettings() },
+      });
       return;
     }
     await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
@@ -675,7 +677,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
       if (uri === null) throw new Error('No recording');
       placeSound('voice', await importRecording(project.id, uri), recordFrom.current);
     } catch {
-      Alert.alert('녹음하지 못했어요', '다른 앱이 마이크를 쓰고 있는지 확인하고 다시 눌러 주세요.');
+      dialog({ title: '녹음하지 못했어요', body: '다른 앱이 마이크를 쓰고 있는지 확인하고 다시 눌러 주세요.' });
     } finally {
       setReadingSound(null);
     }
@@ -813,7 +815,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     }
     const added = addCaption(project, timeRef.current, text);
     if (added.id === null) {
-      if (text.trim() !== '') Alert.alert('여기에는 자막을 넣을 자리가 없어요', '옆 자막을 줄이고 다시 넣어 주세요.');
+      if (text.trim() !== '') dialog({ title: '여기에는 자막을 넣을 자리가 없어요', body: '옆 자막을 줄이고 다시 넣어 주세요.' });
       return;
     }
     commit(added.project);
@@ -873,10 +875,10 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     if (tool === 'merge') {
       const merged = mergeClip(project, timeRef.current, selection?.id);
       if (!merged) {
-        Alert.alert(
-          '이어지는 클립이 없어요',
-          '한 영상을 나눈 클립끼리 붙어 있을 때 합칠 수 있어요. 사이를 잘랐으면 손잡이로 다시 늘리고, 순서를 바꿨으면 제자리로 옮겨 주세요.',
-        );
+        dialog({
+          title: '이어지는 클립이 없어요',
+          body: '한 영상을 나눈 클립끼리 붙어 있을 때 합칠 수 있어요. 사이를 잘랐으면 손잡이로 다시 늘리고, 순서를 바꿨으면 제자리로 옮겨 주세요.',
+        });
         return;
       }
       commit(merged.project);

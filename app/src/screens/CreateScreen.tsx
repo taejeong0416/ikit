@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ChevronRight, Images, MessageCircle, Trash2, type LucideIcon } from 'lucide-react-native';
 
 import Button from '../components/Button';
+import { useDialog } from '../components/Dialog';
 import { Body, kit, Pic, Row, Screen, Section, Slot } from '../components/kit';
 import { MarkedText } from '../components/Marker';
 import type { Deal } from '../data/example';
@@ -61,12 +62,14 @@ const PLAN = { title: '비서와 주제부터 정하기', sub: '주제를 고르
 
 export default function CreateScreen(props: Props) {
   const { reels, shoots, waiting, urgent, subOf, shootCover, onNew, onPick, onPlan, onOpen, onOpenShoot, onEditDeal, onDelete } = props;
+  const dialog = useDialog();
   const [first, ...rest] = reels;
   const remove = (id: string, name: string) =>
-    Alert.alert('릴스를 지울까요?', `${name}에 넣은 내용이 사라져요. 갤러리의 영상은 그대로 있어요.`, [
-      { text: '취소', style: 'cancel' },
-      { text: '지우기', style: 'destructive', onPress: () => onDelete(id) },
-    ]);
+    dialog({
+      title: '릴스를 지울까요?',
+      body: `${name}에 넣은 내용이 사라져요. 갤러리의 영상은 그대로 있어요.`,
+      action: { label: '지우기', onPress: () => onDelete(id) },
+    });
   const waitingTiles = waiting.map((deal) => (
     <Tile
       key={deal.id}
