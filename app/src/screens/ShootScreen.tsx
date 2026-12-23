@@ -63,7 +63,7 @@ export default function ShootScreen({ shoot, coverOf, onPick, onDrop, onEdit, on
       <View style={styles.script}>
         {scenes.map(({ line, title, guide, seconds }, i) => (
           <View key={i} style={styles.scene}>
-            <Text style={kit.title}>{i + 1}</Text>
+            <Text style={[kit.title, styles.number]}>{i + 1}</Text>
             <View style={styles.fill}>
               <View style={styles.head}>
                 <View style={styles.fill}>
@@ -101,6 +101,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.overlay,
   },
   script: { gap: space.lg, marginTop: space.md },
-  scene: { flexDirection: 'row', gap: space.md },
+  scene: { flexDirection: 'row', gap: space.sm },
+  number: { minWidth: 16 },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
 });
