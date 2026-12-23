@@ -3,6 +3,7 @@ import { Image, PanResponder, Pressable, StyleSheet, Text, View } from 'react-na
 import { Trash2 } from 'lucide-react-native';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 
+import type { Span } from '../../editor/silence';
 import { clipLength, FRAME_SECONDS, thumbAt, type Clip, type Edge, type Media } from '../../editor/project';
 import { colors, disabledOpacity, fonts, fontSize, hand, hitArea, radius, size, space } from '../../theme';
 import Button from '../Button';
@@ -14,6 +15,9 @@ const EDGE = 32;
 const THUMBS = 8;
 // 컷 앞뒤로 보이는 원본의 길이. 컷 길이에 대한 비율이다
 const MARGIN_RATIO = 0.3;
+// 짧은 쉬는 구간도 누를 수 있게 넓힌 거리
+const REACH = 12;
+const TAP_DISTANCE = 6;
 
 type Shown = { from: number; to: number };
 const shownAround = (clip: Clip, media: Media): Shown => {
@@ -67,6 +71,12 @@ type Props = {
   canSplit: boolean;
   canDelete: boolean;
   thumbUri: (name: string) => string;
+  // 말이 쉬는 구간. on이면 지울 곳이다
+  pauses: (Span & { on: boolean })[];
+  // 지울 곳을 적은 버튼. 쉬는 곳이 없으면 null이다
+  cutLabel: string | null;
+  onPause: (span: Span) => void;
+  onCutPauses: () => void;
   onTrimStart: () => void;
   onTrim: (edge: Edge, seconds: number) => void;
   onTrimEnd: () => void;
@@ -79,8 +89,8 @@ type Props = {
 
 // 고른 컷 하나를 필름으로 펼쳐 보인다
 export default function TrimBar(props: Props) {
-  const { clip, media, start, clock, canSplit, canDelete, thumbUri } = props;
-  const { onTrimStart, onTrim, onTrimEnd, onSplit, onDelete, onDone } = props;
+  const { clip, media, start, clock, canSplit, canDelete, thumbUri, pauses, cutLabel } = props;
+  const { onTrimStart, onTrim, onTrimEnd, onSplit, onDelete, onDone, onCutPauses } = props;
   const [width, setWidth] = useState(0);
   // 자르는 동안에는 보이는 구간을 그대로 둔다
   const [held, setHeld] = useState<Shown | null>(null);
@@ -99,6 +109,16 @@ export default function TrimBar(props: Props) {
     const at = (now.shown.from + x * now.perDp - now.clip.start) / now.clip.speed;
     return now.start + Math.min(clipLength(now.clip) - FRAME_SECONDS, Math.max(0, at));
   };
+  // 누른 곳에서 가장 가까운 쉬는 구간을 지울 곳에서 빼거나 넣는다
+  const tap = (x: number) => {
+    const { shown: view, perDp: scale, pauses: spans, onPause } = latest.current;
+    const far = ({ start: a, end: b }: Span) => {
+      const at = view.from + x * scale;
+      return Math.max(a - at, at - b, 0) / scale;
+    };
+    const near = [...spans].sort((a, b) => far(a) - far(b))[0];
+    if (near && far(near) <= REACH) onPause(near);
+  };
   const pan = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
@@ -109,7 +129,10 @@ export default function TrimBar(props: Props) {
         latest.current.onScrub(timeAt(touched.current), false);
       },
       onPanResponderMove: (_, { dx }) => latest.current.onScrub(timeAt(touched.current + dx), false),
-      onPanResponderRelease: (_, { dx }) => latest.current.onScrub(timeAt(touched.current + dx), true),
+      onPanResponderRelease: (_, { dx }) => {
+        latest.current.onScrub(timeAt(touched.current + dx), true);
+        if (Math.abs(dx) < TAP_DISTANCE) tap(touched.current);
+      },
       onPanResponderTerminate: (_, { dx }) => latest.current.onScrub(timeAt(touched.current + dx), true),
     }),
   ).current;
@@ -153,6 +176,14 @@ export default function TrimBar(props: Props) {
         <View {...pan.panHandlers} style={StyleSheet.absoluteFill} accessible accessibilityLabel="컷에서 장면 고르기" />
         {width > 0 && (
           <>
+            {!trimming &&
+              pauses.map(({ start: a, end: b, on }) => (
+                <View
+                  key={a}
+                  style={[styles.pause, on && styles.shade, { left: (a - shown.from) / perDp, width: (b - a) / perDp }]}
+                  pointerEvents="none"
+                />
+              ))}
             <View style={[styles.shade, styles.before, { width: left }]} pointerEvents="none" />
             <View style={[styles.shade, styles.after, { left: right }]} pointerEvents="none" />
             <View style={[styles.keep, { left, width: right - left }]} pointerEvents="none" />
@@ -164,7 +195,11 @@ export default function TrimBar(props: Props) {
       </View>
       <View style={styles.note}>
         <Text style={styles.used}>{`${length.toFixed(1)}초 사용`}</Text>
-        {media.kind === 'video' && <Text style={styles.source}>{`원본 ${media.duration.toFixed(1)}초`}</Text>}
+        {cutLabel ? (
+          <Button label={cutLabel} kind="secondary" small disabled={!pauses.some(({ on }) => on)} onPress={onCutPauses} />
+        ) : (
+          media.kind === 'video' && <Text style={styles.source}>{`원본 ${media.duration.toFixed(1)}초`}</Text>
+        )}
       </View>
       <View style={styles.actions}>
         <Pressable
@@ -195,6 +230,8 @@ const styles = StyleSheet.create({
   thumbs: { flex: 1, flexDirection: 'row', overflow: 'hidden' },
   thumb: { flex: 1, height: HEIGHT },
   shade: { position: 'absolute', top: 0, bottom: 0, backgroundColor: 'rgba(255, 255, 255, 0.72)' },
+  // 빼 둔 곳은 양 끝만 표시한다
+  pause: { position: 'absolute', top: 0, bottom: 0, borderLeftWidth: 1, borderRightWidth: 1, borderColor: colors.onVideo },
   before: { left: 0 },
   after: { right: 0 },
   keep: { position: 'absolute', top: 0, bottom: 0, borderTopWidth: 3, borderBottomWidth: 3, borderColor: colors.text },
@@ -213,6 +250,7 @@ const styles = StyleSheet.create({
   grip: { width: 2, height: 20, borderRadius: 1, backgroundColor: colors.bg },
   note: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
     paddingTop: space.sm,
     paddingHorizontal: EDGE,

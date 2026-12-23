@@ -36,6 +36,12 @@ export function quietSpans(levels: number[], from: number): Span[] {
   return spans;
 }
 
+// 컷에 쓴 구간만 본다. levels는 원본의 처음부터 잰 소리 크기다
+export function quietOf(clip: Clip, levels: number[]): Span[] {
+  const from = Math.floor(clip.start * LEVEL_RATE);
+  return quietSpans(levels.slice(from, Math.ceil(clip.end * LEVEL_RATE)), from / LEVEL_RATE);
+}
+
 // pause초(재생 시간) 넘게 쉰 곳을 빼고 남는 구간. 남는 구간은 모두 클립의 최소 길이를 넘는다
 export function keptSpans(clip: Clip, quiet: Span[], pause: number): Span[] {
   const margin = MARGIN_SECONDS * clip.speed;
@@ -64,18 +70,11 @@ export function keptSpans(clip: Clip, quiet: Span[], pause: number): Span[] {
   }, []);
 }
 
-// 지우는 곳의 수와 줄어드는 시간
-export function savedBy(clip: Clip, kept: Span[]): { count: number; seconds: number } {
-  const edges = [clip.start, ...kept.flatMap(({ start, end }) => [start, end]), clip.end];
-  let count = 0;
-  let seconds = 0;
-  for (let i = 0; i < edges.length; i += 2) {
-    const cut = edges[i + 1] - edges[i];
-    if (cut <= 0) continue;
-    count++;
-    seconds += cut / clip.speed;
-  }
-  return { count, seconds };
+// spans 사이에 남은 구간. 남길 구간을 넣으면 지울 구간이, 지울 구간을 넣으면 남길 구간이 나온다
+export function restOf(clip: Clip, spans: Span[]): Span[] {
+  const starts = [clip.start, ...spans.map(({ end }) => end)];
+  const ends = [...spans.map(({ start }) => start), clip.end];
+  return starts.map((start, i) => ({ start, end: ends[i] })).filter(({ start, end }) => end > start);
 }
 
 // 클립을 kept 조각으로 바꾼다. 지운 곳에 있던 것은 다음 조각의 처음으로, 다음이 없으면 마지막 조각의 끝으로 옮긴다

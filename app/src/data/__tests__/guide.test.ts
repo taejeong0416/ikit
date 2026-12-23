@@ -1,6 +1,6 @@
 import { addCaption, createProject, trimClip } from '../../editor/project';
 import { addOverlay, TEXT_DEFAULTS } from '../../editor/overlays';
-import { checkGuide } from '../guide';
+import { checkGuide, confirmScenes, isSceneDone, missingOf, scenesLeft } from '../guide';
 
 const guide = { phrases: ['데일리핏 앱', '7일 무료'], banned: ['무조건'], scenes: [] };
 const base = createProject('r', [{ id: 'a', kind: 'video', file: 'a.mp4', duration: 6, thumbs: ['a.jpg'], thumbEvery: 1 }], null);
@@ -24,4 +24,21 @@ test('화면에 얹은 텍스트도 찾는다', () => {
 test('잘려 나가 보이지 않는 자막은 세지 않는다', () => {
   const project = trimClip(addCaption(base, 4, '데일리핏 앱').project, base.clips[0].id, 'end', -3);
   expect(checkGuide(guide, project).phrases[0].found).toBe(false);
+});
+
+test('내보내기 전에는 빠진 문구와 쓴 금지 표현만 알린다', () => {
+  expect(missingOf(guide, addCaption(base, 0, '무조건 빠져요').project)).toEqual([
+    '"데일리핏 앱" 문구가 빠졌어요',
+    '"7일 무료" 문구가 빠졌어요',
+    '쓰면 안 되는 말이 있어요: "무조건"',
+  ]);
+  expect(missingOf(guide, addCaption(base, 0, '데일리핏 앱 7일 무료').project)).toEqual([]);
+});
+
+test('넣었다고 답한 장면은 다시 묻지 않는다', () => {
+  const scenes = { ...guide, scenes: ['앱 화면'] };
+  expect(scenesLeft(scenes, base)).toEqual(['앱 화면']);
+  const answered = confirmScenes(scenes, base);
+  expect(isSceneDone(answered, '앱 화면')).toBe(true);
+  expect(scenesLeft(scenes, answered)).toEqual([]);
 });

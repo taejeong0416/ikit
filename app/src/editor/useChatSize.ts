@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
-// 직접 편집과 채팅이 함께 쓰는 자리의 기본 높이
+// 채팅의 기본 높이
 export const WORK_HEIGHT = 176;
 const LEAST = 120;
 // 채팅이 가장 커졌을 때 화면에서 차지하는 비율

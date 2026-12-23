@@ -5,6 +5,7 @@ import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 
 import AskBar from './src/components/AskBar';
+import { DialogProvider } from './src/components/Dialog';
 import ImportOverlay from './src/components/ImportOverlay';
 import TabBar from './src/components/TabBar';
 import type { Tab } from './src/components/TabIcon';
@@ -424,7 +425,9 @@ export default function App() {
       <StatusBar style="dark" />
       <SafeAreaView style={styles.root} edges={['top']}>
         <ToastProvider>
-          <Main onImporting={setImporting} />
+          <DialogProvider>
+            <Main onImporting={setImporting} />
+          </DialogProvider>
         </ToastProvider>
         {importing && <ImportOverlay text={importing} />}
       </SafeAreaView>

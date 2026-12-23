@@ -1,8 +1,7 @@
 import type { Selection } from './project';
 
-// 첫 화면, 편집 가이드, 그 둘에서 여는 도구 화면
-export type Origin = 'home' | 'guide';
-export type Tray = Origin | 'cut' | 'captions' | 'sound' | 'deco' | 'screen';
+// 첫 화면과 거기서 여는 도구 화면
+export type Tray = 'home' | 'pauses' | 'cut' | 'captions' | 'sound' | 'deco' | 'screen';
 export type Mode = Tray;
 
 const MODE_OF: Record<NonNullable<Selection>['type'], Mode> = {
@@ -20,17 +19,15 @@ export const modeOf = (tray: Tray, selection: Selection): Mode =>
 const holds = (tray: Tray, selection: NonNullable<Selection>) =>
   (tray === 'cut' || tray === 'captions') && MODE_OF[selection.type] === tray;
 
-// 고른 것을 먼저 놓고, 놓을 것이 없으면 도구를 연 화면으로 간다. 컷과 자막 화면은 고른 것이 있어도 바로 닫는다
-export function closeMode(tray: Tray, selection: Selection, origin: Origin): Tray {
-  if (selection && !holds(tray, selection)) return tray;
-  return tray === 'guide' ? 'home' : origin;
-}
+// 고른 것을 먼저 놓고, 놓을 것이 없으면 첫 화면으로 간다. 컷과 자막 화면은 고른 것이 있어도 바로 닫는다
+export const closeMode = (tray: Tray, selection: Selection): Tray =>
+  selection && !holds(tray, selection) ? tray : 'home';
 
 // X로 닫을 때 돌아갈 값. tool은 도구를 열기 전, item은 그 안에서 하나를 고르기 전
 export type Entry<T> = { present: T; tray?: Tray; tool?: T; picked?: NonNullable<Selection>['type']; item?: T };
 
 export function trackEntry<T>(was: Entry<T>, present: T, mode: Mode, tray: Tray, selection: Selection): Entry<T> {
-  if (mode === 'home' || mode === 'guide') return { present };
+  if (mode === 'home') return { present };
   const tool = tray === was.tray ? was.tool : was.present;
   if (!selection || holds(tray, selection)) return { present, tray, tool };
   const picked = selection.type;

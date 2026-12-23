@@ -5,12 +5,12 @@ const pick = (type: NonNullable<Selection>['type']): Selection => ({ type, id: '
 
 describe('modeOf', () => {
   test('고른 것이 없으면 열어 둔 화면이다', () => {
-    const trays: Tray[] = ['home', 'guide', 'cut', 'captions', 'sound', 'deco', 'screen'];
+    const trays: Tray[] = ['home', 'pauses', 'cut', 'captions', 'sound', 'deco', 'screen'];
     for (const tray of trays) expect(modeOf(tray, null)).toBe(tray);
   });
   test('고른 것을 다듬는 화면이 열어 둔 화면보다 먼저다', () => {
     expect(modeOf('sound', pick('clip'))).toBe('cut');
-    expect(modeOf('guide', pick('clip'))).toBe('cut');
+    expect(modeOf('pauses', pick('clip'))).toBe('cut');
     expect(modeOf('home', pick('caption'))).toBe('captions');
     expect(modeOf('home', pick('overlay'))).toBe('deco');
     expect(modeOf('deco', pick('sound'))).toBe('sound');
@@ -22,20 +22,20 @@ describe('modeOf', () => {
 
 describe('closeMode', () => {
   test('컷을 닫으면 열기 전 화면으로 돌아간다', () => {
-    expect(closeMode('cut', pick('clip'), 'home')).toBe('home');
-    expect(closeMode('sound', pick('clip'), 'home')).toBe('sound');
-    expect(closeMode('cut', pick('overlay'), 'home')).toBe('cut');
+    expect(closeMode('cut', pick('clip'))).toBe('home');
+    expect(closeMode('sound', pick('clip'))).toBe('sound');
+    expect(closeMode('cut', pick('overlay'))).toBe('cut');
   });
   test('소리와 꾸미기는 고른 것을 놓은 다음 닫힌다', () => {
-    expect(closeMode('sound', pick('sound'), 'home')).toBe('sound');
-    expect(closeMode('sound', null, 'home')).toBe('home');
+    expect(closeMode('sound', pick('sound'))).toBe('sound');
+    expect(closeMode('sound', null)).toBe('home');
   });
   test('자막 화면은 고른 자막이 있어도 한 번에 닫힌다', () => {
-    expect(closeMode('captions', pick('caption'), 'home')).toBe('home');
+    expect(closeMode('captions', pick('caption'))).toBe('home');
   });
-  test('가이드에서 연 도구는 가이드로 돌아가고, 가이드는 첫 화면으로 닫힌다', () => {
-    expect(closeMode('captions', null, 'guide')).toBe('guide');
-    expect(closeMode('guide', null, 'guide')).toBe('home');
+  test('고른 것이 없으면 첫 화면으로 닫힌다', () => {
+    expect(closeMode('captions', null)).toBe('home');
+    expect(closeMode('pauses', null)).toBe('home');
   });
 });
 

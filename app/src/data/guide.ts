@@ -15,3 +15,22 @@ export function checkGuide(guide: Guide, project: Project): { phrases: GuideChec
   const check = (text: string) => ({ text, found: all.some((line) => line.includes(squeeze(text))) });
   return { phrases: guide.phrases.map(check), banned: guide.banned.map(check) };
 }
+
+// 자막과 텍스트에서 고칠 것
+export function missingOf(guide: Guide, project: Project): string[] {
+  const { phrases, banned } = checkGuide(guide, project);
+  const used = banned.filter(({ found }) => found).map(({ text }) => `"${text}"`);
+  return [
+    ...phrases.filter(({ found }) => !found).map(({ text }) => `"${text}" 문구가 빠졌어요`),
+    ...(used.length > 0 ? [`쓰면 안 되는 말이 있어요: ${used.join(', ')}`] : []),
+  ];
+}
+
+// 필수 장면은 앱이 확인할 수 없어 넣었다고 답한 것을 릴스에 적어 둔다
+const sceneKey = (text: string) => `scene:${text}`;
+export const isSceneDone = (project: Project, text: string) => project.checked.includes(sceneKey(text));
+export const scenesLeft = (guide: Guide, project: Project) => guide.scenes.filter((text) => !isSceneDone(project, text));
+export const confirmScenes = (guide: Guide, project: Project): Project => ({
+  ...project,
+  checked: [...project.checked, ...scenesLeft(guide, project).map(sceneKey)],
+});

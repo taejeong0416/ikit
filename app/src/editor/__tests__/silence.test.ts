@@ -1,7 +1,7 @@
 import { addCaption, createProject, MIN_CLIP_SECONDS, spotTime, updateClip, type Clip, type Media } from '../project';
 import { addOverlay } from '../overlays';
 import { addSound } from '../sounds';
-import { keepSpans, keptSpans, quietSpans, savedBy, type Span } from '../silence';
+import { keepSpans, keptSpans, quietOf, quietSpans, restOf, type Span } from '../silence';
 
 // 14-talk.mp4(19.8초)에서 0.05초마다 잰 소리 크기(dB). 5.05-6.25초, 9.45-11.05초, 15.27-16.57초에 쉰다
 const TALK = [
@@ -69,8 +69,21 @@ test('말 앞뒤에 0.1초를 남기고, 클립의 처음과 끝은 모두 지�
     [0.9, 4.1],
     [5.9, 9.1],
   ]);
-  const saved = savedBy({ ...clip, start: 0, end: 10 }, kept);
-  expect([saved.count, round(saved.seconds)]).toEqual([3, 3.6]);
+  const cuts = restOf({ ...clip, start: 0, end: 10 }, kept);
+  expect(cuts.map(({ start, end }) => [round(start), round(end)])).toEqual([
+    [0, 0.9],
+    [4.1, 5.9],
+    [9.1, 10],
+  ]);
+  // 지울 구간을 다시 넣으면 남길 구간이 나온다
+  expect(restOf({ ...clip, start: 0, end: 10 }, cuts)).toEqual(kept);
+});
+
+test('원본에서 잰 소리로 컷에 쓴 구간의 쉬는 곳만 찾는다', () => {
+  const spans = long(quietOf({ ...clip, start: 4, end: 10 }, TALK), 0.5);
+  expect(spans).toHaveLength(2);
+  expect(spans[0].start).toBeCloseTo(5.05, 0);
+  expect(spans.every(({ start, end }) => start >= 4 && end <= 10.05)).toBe(true);
 });
 
 test('고른 길이보다 짧게 쉰 곳은 둔다', () => {

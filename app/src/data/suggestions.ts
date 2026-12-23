@@ -1,7 +1,6 @@
 import type { Project } from '../editor/project';
-import { stepsOf } from '../editor/steps';
 import { BEST, DEALS, dealOf, feeOf, MESSAGES } from './example';
-import { checkGuide, type Guide } from './guide';
+import { checkGuide, isSceneDone, type Guide } from './guide';
 import type { Shoot } from './shoot';
 
 export type Suggestion = {
@@ -22,12 +21,14 @@ export type Check = { text: string; done: boolean };
 
 // 협찬 영상에 지킬 것. 편집을 시작하지 않았으면 project가 null이다
 export function dealChecks(guide: Guide, project: Project | null): Check[] {
-  const steps = project ? stepsOf(project, guide, null) : [];
-  const done = (key: string) => steps.some((step) => step.key === key && step.done);
+  const made = project && checkGuide(guide, project);
   return [
-    ...guide.scenes.map((text) => ({ text, done: done(`scene:${text}`) })),
-    ...guide.phrases.map((text) => ({ text: `"${text}" 넣기`, done: done(`phrase:${text}`) })),
-    { text: `${guide.banned.map((text) => `"${text}"`).join(', ')} 쓰지 않기`, done: project === null || done('banned') },
+    ...guide.scenes.map((text) => ({ text, done: project !== null && isSceneDone(project, text) })),
+    ...guide.phrases.map((text, i) => ({ text: `"${text}" 넣기`, done: made !== null && made.phrases[i].found })),
+    {
+      text: `${guide.banned.map((text) => `"${text}"`).join(', ')} 쓰지 않기`,
+      done: made === null || made.banned.every(({ found }) => !found),
+    },
   ];
 }
 
@@ -38,8 +39,7 @@ export function publishChecks(guide: Guide, project: Project, caption: string): 
   const ad = caption.split('\n')[0].includes('#광고');
   const used = banned.filter(({ text, found }) => found || has(text)).map(({ text }) => `"${text}"`);
   return [
-    // 장면은 앱이 확인할 수 없어 편집할 때 직접 체크한 것을 본다
-    ...dealChecks(guide, project).slice(0, guide.scenes.length),
+    ...guide.scenes.map((text) => ({ text, done: isSceneDone(project, text) })),
     { text: ad ? '첫 줄에 #광고가 있어요' : '첫 줄에 #광고를 적어 주세요', done: ad },
     ...phrases.map(({ text, found }) =>
       found || has(text)
