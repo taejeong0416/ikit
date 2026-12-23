@@ -1,6 +1,7 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 
 import { colors, disabledOpacity, fonts, fontSize, hand, outline, size, space } from '../theme';
+import Press from './Press';
 
 type Props = {
   label: string;
@@ -15,8 +16,8 @@ type Props = {
 export default function Button(props: Props) {
   const { label, kind = 'primary', small = false, disabled = false, accessibilityLabel, onPress } = props;
   return (
-    <Pressable
-      style={({ pressed }) => [styles.base, small && styles.small, styles[kind], (disabled || pressed) && styles.dim]}
+    <Press
+      style={[styles.base, small && styles.small, styles[kind], disabled && styles.dim]}
       onPress={onPress}
       disabled={disabled}
       hitSlop={small ? (size.hit - SMALL_HEIGHT) / 2 : undefined}
@@ -25,7 +26,7 @@ export default function Button(props: Props) {
       accessibilityState={{ disabled }}
     >
       <Text style={[styles.label, small && styles.smallLabel, kind === 'primary' && styles.onPrimary, kind === 'white' && styles.onWhite]}>{label}</Text>
-    </Pressable>
+    </Press>
   );
 }
 

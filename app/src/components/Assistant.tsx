@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
-import { AccessibilityInfo, AppState, Image, View } from 'react-native';
-import Animated, { useAnimatedStyle, useFrameCallback, useReducedMotion, useSharedValue, type FrameInfo } from 'react-native-reanimated';
+import { useCallback, useEffect } from 'react';
+import { Image, View } from 'react-native';
+import Animated, { useAnimatedStyle, useFrameCallback, useSharedValue, type FrameInfo } from 'react-native-reanimated';
 import { Canvas, FilterMode, Group, ImageShader, MipmapMode, Rect, Shader, Skia, useImage } from 'react-native-skia';
 
 import type { Mood } from '../data/dialogs';
 import { poseFrom, REST } from './assistantMotion';
 import { PAD, PICTURE, SKSL, STAGE } from './assistantShader';
+import { useAwake, useStill } from './useStill';
 
 const PICTURES: Record<Mood, number> = {
   smile: require('../../assets/assistant/smile.png'),
@@ -24,27 +25,7 @@ const LARGE = { width: 112, height: 95 };
 const effect = Skia.RuntimeEffect.Make(SKSL)!;
 const SAMPLING = { filter: FilterMode.Linear, mipmap: MipmapMode.Linear };
 // Canvas에 첫 그림이 나올 때까지 멈춘 그림을 함께 보여 주는 시간(초)
-const LEAD = 0.1;
-
-// 앱을 켜 둔 채 설정을 바꿔도 따라간다
-function useStill() {
-  const [still, setStill] = useState(useReducedMotion());
-  useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled().then(setStill);
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setStill);
-    return () => subscription.remove();
-  }, []);
-  return still;
-}
-
-function useAwake() {
-  const [awake, setAwake] = useState(AppState.currentState !== 'background');
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => setAwake(state !== 'background'));
-    return () => subscription.remove();
-  }, []);
-  return awake;
-}
+const LEAD = 0.5;
 
 type BodyProps = { mood: Mood; asking: boolean; box: typeof SMALL | typeof LARGE };
 

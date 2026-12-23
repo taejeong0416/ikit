@@ -1,6 +1,7 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { colors, disabledOpacity, fonts, fontSize, space } from '../../theme';
+import Press from '../Press';
 import type { Tool } from './ToolBar';
 
 // 첫 화면 맨 아래의 도구
@@ -8,9 +9,9 @@ export default function Dock({ tools }: { tools: Tool[] }) {
   return (
     <View style={styles.root}>
       {tools.map(({ label, icon: Icon, disabled = false, onPress }) => (
-        <Pressable
+        <Press
           key={label}
-          style={({ pressed }) => [styles.item, (disabled || pressed) && styles.dim]}
+          style={[styles.item, disabled && styles.dim]}
           onPress={onPress}
           disabled={disabled}
           accessibilityRole="button"
@@ -21,7 +22,7 @@ export default function Dock({ tools }: { tools: Tool[] }) {
           <Text style={styles.label} numberOfLines={1}>
             {label}
           </Text>
-        </Pressable>
+        </Press>
       ))}
     </View>
   );

@@ -1,11 +1,12 @@
 import { useRef, type ComponentRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ChevronLeft, ChevronRight, List } from 'lucide-react-native';
 
 import { captionBeside, captionRanges, type Project, type Range } from '../../editor/project';
 import { formatTime } from '../../editor/timeline';
 import { colors, disabledOpacity, fonts, fontSize, hitArea, radius, size, space } from '../../theme';
 import Button from '../Button';
+import Press from '../Press';
 import SourceSearch from './SourceSearch';
 
 type BarProps = {
@@ -24,8 +25,8 @@ export function CaptionBar({ project, time, selectedId, onSelect, onOpen }: BarP
   // 고른 자막이 있으면 그 자막의 앞뒤로 간다
   const at = index < 0 ? time : ranges[index].start;
   const arrow = (label: string, Icon: typeof ChevronLeft, range: Range | undefined) => (
-    <Pressable
-      style={({ pressed }) => [hitArea, (!range || pressed) && styles.dim]}
+    <Press
+      style={[hitArea, !range && styles.dim]}
       onPress={() => range && onSelect(range)}
       disabled={!range}
       accessibilityRole="button"
@@ -33,13 +34,14 @@ export function CaptionBar({ project, time, selectedId, onSelect, onOpen }: BarP
       accessibilityState={{ disabled: !range }}
     >
       <Icon size={24} color={colors.text} />
-    </Pressable>
+    </Press>
   );
   return (
     <View style={styles.bar}>
       {arrow('이전 자막', ChevronLeft, captionBeside(project, at, -1))}
-      <Pressable
-        style={({ pressed }) => [styles.now, pressed && styles.dim]}
+      <Press
+        card
+        style={styles.now}
         onPress={onOpen}
         accessibilityRole="button"
         accessibilityLabel={`전체 자막 열기, ${text ?? '자막이 없는 장면'}`}
@@ -49,7 +51,7 @@ export function CaptionBar({ project, time, selectedId, onSelect, onOpen }: BarP
         </Text>
         <Text style={styles.count}>{index < 0 ? `${ranges.length}개` : `${index + 1}/${ranges.length}`}</Text>
         <List size={20} color={colors.text} />
-      </Pressable>
+      </Press>
       {arrow('다음 자막', ChevronRight, captionBeside(project, at, 1))}
     </View>
   );
@@ -97,9 +99,10 @@ export function CaptionSheet({ project, selectedId, onSelect, onAuto, onAdd, onC
         found.map(({ range, label }) => {
           const selected = range.id === selectedId;
           return (
-            <Pressable
+            <Press
+              card
               key={range.id}
-              style={({ pressed }) => [styles.line, selected && styles.selected, pressed && styles.dim]}
+              style={[styles.line, selected && styles.selected]}
               onLayout={(e) => {
                 if (!selected || placed.current) return;
                 placed.current = true;
@@ -112,7 +115,7 @@ export function CaptionSheet({ project, selectedId, onSelect, onAuto, onAdd, onC
             >
               <Text style={styles.time}>{formatTime(range.start)}</Text>
               <Text style={[styles.text, selected && styles.textSelected]}>{label}</Text>
-            </Pressable>
+            </Press>
           );
         })
       }

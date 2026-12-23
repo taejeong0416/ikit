@@ -8,6 +8,7 @@ import { Body, kit, Pic, Row, Screen, Section, Slot } from '../components/kit';
 import { MarkedText } from '../components/Marker';
 import MonthView, { kindColor, type DayLabel } from '../components/MonthView';
 import PlanSheet from '../components/PlanSheet';
+import Press from '../components/Press';
 import { dayTitle, dealEvents, entriesOn, firstDay, WEEKDAYS, type Entry } from '../data/calendar';
 import { dateFrom, dealOf, DEALS, feeOf, sumOf, waitingPay, type Deal } from '../data/example';
 import { dayKey, dayOf, dropPlan, listPlans, putPlan, savePlans, type Plan } from '../data/plans';
@@ -116,7 +117,8 @@ function Calendar({ example, isDone, onOpenDeal, day, onDay }: Props & { day: Da
   );
 }
 
-function List(props: Props) {
+// 덩어리마다 나타나게 Screen 안에 바로 편다
+function dealList(props: Props) {
   const { isDone, coverOf, leftOf, onOpenDeal, onEditDeal, onOpenIncome } = props;
   const offers = DEALS.filter((deal) => deal.stage === '제안');
   const waiting = offers.filter((deal) => !isDone(deal.id));
@@ -136,20 +138,21 @@ function List(props: Props) {
   ];
   return (
     <>
-      <Pressable style={({ pressed }) => [styles.pay, pressed && styles.dim]} onPress={onOpenIncome} accessibilityRole="button">
+      <Press card style={styles.pay} onPress={onOpenIncome} accessibilityRole="button">
         <Text style={[kit.strong, styles.fill]}>받을 돈</Text>
         <MarkedText style={styles.payText}>{`*${sumOf(waitingPay())}만 원*`}</MarkedText>
         <ChevronRight size={22} color={colors.text} />
-      </Pressable>
+      </Press>
 
       {waiting.length > 0 && (
         <>
           <Section>{`답할 제안 ${waiting.length}`}</Section>
           <View style={styles.pair}>
             {waiting.map((deal) => (
-              <Pressable
+              <Press
+                card
                 key={deal.id}
-                style={({ pressed }) => [kit.card, styles.offer, pressed && styles.dim]}
+                style={[kit.card, styles.offer]}
                 onPress={() => onOpenDeal(deal.id)}
                 accessibilityRole="button"
               >
@@ -157,7 +160,7 @@ function List(props: Props) {
                 <Text style={kit.text}>{deal.short}</Text>
                 <Text style={styles.fee}>{feeOf(deal)}</Text>
                 <Text style={kit.sub}>{`물어볼 것 ${deal.asks.length}개`}</Text>
-              </Pressable>
+              </Press>
             ))}
           </View>
         </>
@@ -168,9 +171,10 @@ function List(props: Props) {
         {making.map((deal) => {
           const cover = coverOf(deal.id);
           return (
-            <Pressable
+            <Press
+              card
               key={deal.id}
-              style={({ pressed }) => [styles.fill, pressed && styles.dim]}
+              style={styles.fill}
               onPress={() => (cover ? onOpenDeal(deal.id) : onEditDeal(deal.id))}
               onLongPress={() => onOpenDeal(deal.id)}
               accessibilityRole="button"
@@ -178,7 +182,7 @@ function List(props: Props) {
               {cover ? <Pic cover={cover} style={styles.cover} /> : <Slot label="영상 넣기" style={styles.cover} />}
               <Body>{deal.amount === null ? deal.brand : `${deal.short} ${feeOf(deal)}`}</Body>
               <Body style={kit.sub}>{makingSub(deal)}</Body>
-            </Pressable>
+            </Press>
           );
         })}
       </View>
@@ -204,7 +208,7 @@ function List(props: Props) {
   );
 }
 
-function Empty({ onPaste }: Pick<Props, 'onPaste'>) {
+function empty(onPaste: () => void) {
   const icon = (Icon: typeof ListChecks) => (
     <View style={styles.icon}>
       <Icon size={24} color={colors.text} />
@@ -256,14 +260,13 @@ export default function DealsScreen(props: Props) {
         </View>
       }
     >
-      {day ? <Calendar {...props} day={day} /> : example ? <List {...props} /> : <Empty onPaste={onPaste} />}
+      {day ? <Calendar {...props} day={day} /> : example ? dealList(props) : empty(onPaste)}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  dim: { opacity: 0.6 },
   tabs: { flexDirection: 'row', minHeight: size.hit, padding: space.xs, marginBottom: space.sm, ...hand.button, backgroundColor: colors.raised },
   tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm, ...hand.small },
   tabOn: { backgroundColor: colors.text },

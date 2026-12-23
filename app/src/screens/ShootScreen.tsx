@@ -1,8 +1,9 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { X } from 'lucide-react-native';
 
 import Button from '../components/Button';
 import { Body, kit, Pic, Screen, Section, Slot } from '../components/kit';
+import Press from '../components/Press';
 import { totalSeconds, type Shoot } from '../data/shoot';
 import type { Media } from '../editor/project';
 import { formatTime } from '../editor/timeline';
@@ -34,8 +35,8 @@ export default function ShootScreen({ shoot, coverOf, onPick, onDrop, onEdit, on
               <View key={one.id} style={styles.tile}>
                 <Pic cover={coverOf(one)} style={styles.pic} />
                 <Text style={kit.sub}>{one.kind === 'image' ? '사진' : formatTime(one.duration)}</Text>
-                <Pressable
-                  style={({ pressed }) => [hitArea, styles.drop, pressed && styles.dim]}
+                <Press
+                  style={[hitArea, styles.drop]}
                   onPress={() => onDrop(one)}
                   accessibilityRole="button"
                   accessibilityLabel={`${i + 1}번째 영상 빼기`}
@@ -43,17 +44,18 @@ export default function ShootScreen({ shoot, coverOf, onPick, onDrop, onEdit, on
                   <View style={styles.dropCircle}>
                     <X size={16} color={colors.onVideo} />
                   </View>
-                </Pressable>
+                </Press>
               </View>
             ))}
-            <Pressable
-              style={({ pressed }) => [styles.tile, pressed && styles.dim]}
+            <Press
+              card
+              style={styles.tile}
               onPress={onPick}
               accessibilityRole="button"
               accessibilityLabel="영상 더 넣기"
             >
               <Slot style={styles.pic} />
-            </Pressable>
+            </Press>
           </View>
         </>
       )}
@@ -87,7 +89,6 @@ export default function ShootScreen({ shoot, coverOf, onPick, onDrop, onEdit, on
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  dim: { opacity: 0.6 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: '4%', rowGap: space.md },
   tile: { width: '30.6%' },
   pic: { height: 120, marginBottom: space.xs },

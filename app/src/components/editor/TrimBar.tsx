@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Image, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, PanResponder, StyleSheet, Text, View } from 'react-native';
 import { Trash2 } from 'lucide-react-native';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 
@@ -7,6 +7,7 @@ import type { Span } from '../../editor/silence';
 import { clipLength, FRAME_SECONDS, thumbAt, type Clip, type Edge, type Media } from '../../editor/project';
 import { colors, disabledOpacity, fonts, fontSize, hand, hitArea, radius, size, space } from '../../theme';
 import Button from '../Button';
+import Press from '../Press';
 
 const HEIGHT = 64;
 const HANDLE = 16;
@@ -202,8 +203,8 @@ export default function TrimBar(props: Props) {
         )}
       </View>
       <View style={styles.actions}>
-        <Pressable
-          style={({ pressed }) => [styles.trash, (!canDelete || pressed) && styles.dim]}
+        <Press
+          style={[styles.trash, !canDelete && styles.dim]}
           onPress={onDelete}
           disabled={!canDelete}
           accessibilityRole="button"
@@ -211,7 +212,7 @@ export default function TrimBar(props: Props) {
           accessibilityState={{ disabled: !canDelete }}
         >
           <Trash2 size={22} color={colors.text} />
-        </Pressable>
+        </Press>
         <View style={styles.fill}>
           <Button label="여기서 나누기" kind="secondary" disabled={!canSplit} onPress={onSplit} />
         </View>

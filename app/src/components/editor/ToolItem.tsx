@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { colors, disabledOpacity, fonts, fontSize, size, space } from '../../theme';
+import Press from '../Press';
 
 export const ICON_SIZE = 22;
 export const ITEM_WIDTH = 68;
@@ -16,8 +17,8 @@ type Props = {
 
 export default function ToolItem({ label, selected = false, disabled = false, onPress, children }: Props) {
   return (
-    <Pressable
-      style={({ pressed }) => [styles.item, (disabled || pressed) && styles.dim]}
+    <Press
+      style={[styles.item, disabled && styles.dim]}
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
@@ -28,7 +29,7 @@ export default function ToolItem({ label, selected = false, disabled = false, on
       <Text style={styles.label} numberOfLines={1}>
         {label}
       </Text>
-    </Pressable>
+    </Press>
   );
 }
 

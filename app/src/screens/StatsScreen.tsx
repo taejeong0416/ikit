@@ -1,9 +1,10 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Link } from 'lucide-react-native';
 
 import Button from '../components/Button';
 import { Body, kit, Pic, Screen, Section } from '../components/kit';
 import { MarkedText } from '../components/Marker';
+import Press from '../components/Press';
 import { COVERS } from '../data/covers';
 import { MY_HOUR, ONLINE, POSTS } from '../data/example';
 import { bestHours, hourText, ratioText, resultFirstLift, tagNote, tagOf, tagText } from '../data/insights';
@@ -45,16 +46,17 @@ export default function StatsScreen({ example, onPlan, onOpen, onConnect, onExam
         {POSTS.map((one) => {
           const tag = tagOf(one, POSTS);
           return (
-            <Pressable
+            <Press
+              card
               key={one.id}
-              style={({ pressed }) => [styles.cell, pressed && styles.pressed]}
+              style={styles.cell}
               onPress={() => onOpen(one.id)}
               accessibilityRole="button"
               accessibilityLabel={`${one.name}, ${tagNote(tag)}`}
             >
               <Pic cover={COVERS[one.id]} style={styles.photo} />
               {tag && <Text style={[styles.tag, tag.ratio > 1 ? styles.good : styles.low]}>{tagText(tag)}</Text>}
-            </Pressable>
+            </Press>
           );
         })}
       </View>
@@ -96,7 +98,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     padding: space.sm,
   },
-  pressed: { opacity: 0.6 },
   photo: {
     position: 'absolute',
     top: 0,

@@ -4,6 +4,7 @@ import { ArrowUp, X } from 'lucide-react-native';
 
 import { colors, disabledOpacity, fonts, fontSize, hand, hitArea, outline, size, space } from '../../theme';
 import { Mine, Theirs, Waiting } from '../Chat';
+import Press from '../Press';
 
 export type ChatLine = {
   key: number;
@@ -45,15 +46,15 @@ const Chips = ({ items, onPress }: ChipsProps) => (
     contentContainerStyle={styles.chipRow}
   >
     {items.map(({ text, chosen = false }) => (
-      <Pressable
+      <Press
         key={text}
-        style={({ pressed }) => [styles.chip, chosen && styles.chosen, pressed && styles.dim]}
+        style={[styles.chip, chosen && styles.chosen]}
         onPress={() => onPress(text)}
         accessibilityRole="button"
         accessibilityState={{ selected: chosen }}
       >
         <Text style={[styles.chipText, chosen && styles.chosenText]}>{text}</Text>
-      </Pressable>
+      </Press>
     ))}
   </ScrollView>
 );

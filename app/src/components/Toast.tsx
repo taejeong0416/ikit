@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { ChevronRight } from 'lucide-react-native';
 
 import { colors, fonts, fontSize, radius, size, space } from '../theme';
+import Press from './Press';
 
 const SHOW_MS = 2500;
 const ACTION_MS = 6000;
@@ -37,8 +38,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         <View style={styles.toast} pointerEvents={toast.action ? 'auto' : 'none'} accessibilityLiveRegion="polite">
           <Text style={styles.text}>{toast.message}</Text>
           {toast.action && (
-            <Pressable
-              style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+            <Press
+              style={styles.action}
               hitSlop={space.md}
               onPress={() => {
                 setToast(null);
@@ -48,7 +49,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             >
               <Text style={styles.text}>{toast.action.label}</Text>
               <ChevronRight size={18} color={colors.bg} />
-            </Pressable>
+            </Press>
           )}
         </View>
       )}
@@ -67,6 +68,5 @@ const styles = StyleSheet.create({
     backgroundColor: colors.text,
   },
   action: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: space.sm },
-  pressed: { opacity: 0.6 },
   text: { color: colors.bg, fontFamily: fonts.semibold, fontSize: fontSize.body, lineHeight: 22 },
 });

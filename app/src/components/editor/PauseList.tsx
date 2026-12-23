@@ -6,6 +6,7 @@ import { clipRanges, thumbAt, type Clip, type Project } from '../../editor/proje
 import { PAUSES, type Span } from '../../editor/silence';
 import { colors, fonts, fontSize, hitArea, radius, size, space } from '../../theme';
 import Button from '../Button';
+import Press from '../Press';
 
 const formatTime = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
@@ -53,8 +54,9 @@ export default function PauseList(props: Props) {
         >
           <Check on={on} />
         </Pressable>
-        <Pressable
-          style={({ pressed }) => [styles.spot, pressed && styles.pressed]}
+        <Press
+          card
+          style={styles.spot}
           onPress={() => onPlay(at)}
           accessibilityRole="button"
           accessibilityLabel={`${formatTime(at)} 앞에서 재생`}
@@ -62,7 +64,7 @@ export default function PauseList(props: Props) {
           <Text style={[styles.time, !on && styles.off]}>{formatTime(at)}</Text>
           <Text style={styles.length}>{length}</Text>
           <Play size={18} color={colors.text} fill={colors.text} />
-        </Pressable>
+        </Press>
       </View>
     );
   };
@@ -135,7 +137,6 @@ const CHIP_HEIGHT = 36;
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  pressed: { opacity: 0.6 },
   root: { flex: 1.7 },
   chips: { flexDirection: 'row', gap: space.md, paddingHorizontal: space.lg, paddingBottom: space.xs },
   chip: { height: CHIP_HEIGHT, justifyContent: 'center', paddingHorizontal: space.md, borderRadius: radius.full, backgroundColor: colors.high },

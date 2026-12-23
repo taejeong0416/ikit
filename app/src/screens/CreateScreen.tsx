@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { ChevronRight, Images, MessageCircle, Trash2, type LucideIcon } from 'lucide-react-native';
 
 import Button from '../components/Button';
 import { useDialog } from '../components/Dialog';
 import { Body, kit, Pic, Row, Screen, Section, Slot } from '../components/kit';
 import { MarkedText } from '../components/Marker';
+import Press from '../components/Press';
 import type { Deal } from '../data/example';
 import type { Shoot } from '../data/shoot';
 import { countWord } from '../data/suggestions';
@@ -35,8 +36,8 @@ type Props = {
 type TileProps = { cover: ReactNode; title: string; sub?: string; onPress: () => void; onDelete?: () => void };
 
 const Trash = ({ name, onPress }: { name: string; onPress: () => void }) => (
-  <Pressable
-    style={({ pressed }) => [hitArea, styles.trash, pressed && styles.dim]}
+  <Press
+    style={[hitArea, styles.trash]}
     onPress={onPress}
     accessibilityRole="button"
     accessibilityLabel={`${name} 지우기`}
@@ -44,16 +45,16 @@ const Trash = ({ name, onPress }: { name: string; onPress: () => void }) => (
     <View style={styles.trashCircle}>
       <Trash2 size={16} color={colors.onVideo} />
     </View>
-  </Pressable>
+  </Press>
 );
 
 const Tile = ({ cover, title, sub, onPress, onDelete }: TileProps) => (
   <View style={styles.tile}>
-    <Pressable style={({ pressed }) => pressed && styles.dim} onPress={onPress} accessibilityRole="button">
+    <Press card onPress={onPress} accessibilityRole="button">
       {cover}
       <Body style={kit.strong}>{title}</Body>
       {sub && <Body style={kit.sub}>{sub}</Body>}
-    </Pressable>
+    </Press>
     {onDelete && <Trash name={title} onPress={onDelete} />}
   </View>
 );
@@ -150,14 +151,14 @@ export default function CreateScreen(props: Props) {
 }
 
 const Option = ({ icon: Icon, title, sub, onPress }: { icon: LucideIcon; title: string; sub: string; onPress: () => void }) => (
-  <Pressable style={({ pressed }) => [styles.option, pressed && styles.dim]} onPress={onPress} accessibilityRole="button">
+  <Press card style={styles.option} onPress={onPress} accessibilityRole="button">
     <Icon size={24} color={colors.text} />
     <View style={styles.fill}>
       <Body style={kit.title}>{title}</Body>
       <Body style={kit.sub}>{sub}</Body>
     </View>
     <ChevronRight size={22} color={colors.text} />
-  </Pressable>
+  </Press>
 );
 
 export const NewReelScreen = ({ onPick, onPlan, onBack }: { onPick: () => void; onPlan: () => void; onBack: () => void }) => (
@@ -171,7 +172,6 @@ export const NewReelScreen = ({ onPick, onPlan, onBack }: { onPick: () => void; 
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  dim: { opacity: 0.6 },
   big: { height: 220, marginTop: space.sm, ...hand.card },
   now: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.md },
   due: { alignItems: 'flex-start', marginTop: 2 },

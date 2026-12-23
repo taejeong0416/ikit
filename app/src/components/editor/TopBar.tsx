@@ -2,13 +2,14 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ChevronLeft, Pencil, Redo2, Undo2, X, type LucideIcon } from 'lucide-react-native';
 
 import { colors, disabledOpacity, fonts, fontSize, hand, hitArea, size, space } from '../../theme';
+import Press from '../Press';
 
 type RoundProps = { icon: LucideIcon; label: string; disabled?: boolean; onPress: () => void };
 
 function Round({ icon: Icon, label, disabled = false, onPress }: RoundProps) {
   return (
-    <Pressable
-      style={({ pressed }) => [styles.round, (disabled || pressed) && styles.dim]}
+    <Press
+      style={[styles.round, disabled && styles.dim]}
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
@@ -16,7 +17,7 @@ function Round({ icon: Icon, label, disabled = false, onPress }: RoundProps) {
       accessibilityState={{ disabled }}
     >
       <Icon size={22} color={colors.text} />
-    </Pressable>
+    </Press>
   );
 }
 
@@ -61,15 +62,15 @@ export default function TopBar(props: Props) {
         <Round icon={Undo2} label="실행 취소" disabled={!canUndo} onPress={onUndo} />
         {canRedo && <Round icon={Redo2} label="다시 실행" onPress={onRedo} />}
       </View>
-      <Pressable
-        style={({ pressed }) => [styles.pill, (!canExport || pressed) && styles.dim]}
+      <Press
+        style={[styles.pill, !canExport && styles.dim]}
         onPress={onExport}
         disabled={!canExport}
         accessibilityRole="button"
         accessibilityState={{ disabled: !canExport }}
       >
         <Text style={styles.pillText}>내보내기</Text>
-      </Pressable>
+      </Press>
     </View>
   );
 }
@@ -106,13 +107,13 @@ export function ToolTopBar({ title, sub, canUndo, canRedo, onUndo, onRedo, onClo
         <Round icon={Redo2} label="다시 실행" disabled={!canRedo} onPress={onRedo} />
       </View>
       {onDone && (
-        <Pressable
-          style={({ pressed }) => [styles.pill, pressed && styles.dim]}
+        <Press
+          style={styles.pill}
           onPress={onDone}
           accessibilityRole="button"
         >
           <Text style={styles.pillText}>완료</Text>
-        </Pressable>
+        </Press>
       )}
     </View>
   );

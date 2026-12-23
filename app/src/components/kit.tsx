@@ -7,6 +7,8 @@ import type { Cover } from '../data/covers';
 import { toDisplayText } from '../text/wordJoiner';
 import { colors, fonts, fontSize, hand, hitArea, outline, size, space } from '../theme';
 import { MarkedText } from './Marker';
+import Press from './Press';
+import { Entrance, Rise, Rises } from './Rise';
 
 export const Back = ({ onPress }: { onPress: () => void }) => (
   <Pressable style={hitArea} onPress={onPress} accessibilityRole="button" accessibilityLabel="뒤로">
@@ -29,24 +31,30 @@ type ScreenProps = {
 export function Screen({ name, onBack, headline, above, footer, children }: ScreenProps) {
   const insets = useSafeAreaInsets();
   return (
-    <View style={styles.fill}>
+    <Entrance>
       {/* 안에서 연 창의 버튼이 키보드가 떠 있어도 한 번에 눌리게 한다 */}
       <ScrollView style={styles.fill} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        <View style={styles.top}>
-          {onBack ? (
-            <View style={styles.back}>
-              <Back onPress={onBack} />
-            </View>
-          ) : (
-            <Text style={styles.name}>{name}</Text>
-          )}
-        </View>
-        {above}
-        {headline && <MarkedText style={kit.headline}>{headline}</MarkedText>}
-        {children}
+        <Rises>
+          <View style={styles.top}>
+            {onBack ? (
+              <View style={styles.back}>
+                <Back onPress={onBack} />
+              </View>
+            ) : (
+              <Text style={styles.name}>{name}</Text>
+            )}
+          </View>
+          {above}
+          {headline && <MarkedText style={kit.headline}>{headline}</MarkedText>}
+          {children}
+        </Rises>
       </ScrollView>
-      {footer && <View style={[styles.footer, { paddingBottom: space.md + insets.bottom }]}>{footer}</View>}
-    </View>
+      {footer && (
+        <Rise order={Infinity} style={[styles.footer, { paddingBottom: space.md + insets.bottom }]}>
+          {footer}
+        </Rise>
+      )}
+    </Entrance>
   );
 }
 
@@ -77,8 +85,9 @@ type RowProps = { left?: ReactNode; title: string; sub: string; right?: string; 
 
 export function Row({ left, title, sub, right, onPress }: RowProps) {
   return (
-    <Pressable
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+    <Press
+      card
+      style={styles.row}
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
@@ -90,7 +99,7 @@ export function Row({ left, title, sub, right, onPress }: RowProps) {
       </View>
       {right && <Text style={kit.strong}>{right}</Text>}
       {onPress && <ChevronRight size={22} color={colors.text} />}
-    </Pressable>
+    </Press>
   );
 }
 
@@ -170,7 +179,6 @@ const styles = StyleSheet.create({
   picText: { paddingHorizontal: space.xs, color: colors.text, fontFamily: fonts.bold, fontSize: fontSize.title },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 68, paddingVertical: space.sm },
   rowTitle: { lineHeight: 22 },
-  pressed: { opacity: 0.6 },
   check: { flexDirection: 'row', gap: space.md, paddingVertical: space.sm },
   dimText: { color: colors.sub },
   flow: { flexDirection: 'row', gap: space.xs },

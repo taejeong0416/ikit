@@ -4,6 +4,7 @@ import { Plus, VolumeX } from 'lucide-react-native';
 
 import { clipLength, thumbAt, type Project } from '../../editor/project';
 import { colors, fonts, fontSize, radius, space } from '../../theme';
+import Press from '../Press';
 
 const CARD = { width: 54, height: 76 };
 const STEP = CARD.width + space.sm;
@@ -147,14 +148,15 @@ export default function CutStrip(props: Props) {
             </Pressable>
           );
         })}
-        <Pressable
-          style={({ pressed }) => [styles.card, styles.add, pressed && styles.pressed]}
+        <Press
+          card
+          style={[styles.card, styles.add]}
           onPress={onAdd}
           accessibilityRole="button"
           accessibilityLabel="끝에 장면 추가"
         >
           <Plus size={24} color={colors.text} />
-        </Pressable>
+        </Press>
       </ScrollView>
       {drag?.down && (
         <View

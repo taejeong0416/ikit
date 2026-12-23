@@ -6,6 +6,7 @@ import Assistant from '../components/Assistant';
 import Button from '../components/Button';
 import { Mine, Theirs, Waiting } from '../components/Chat';
 import { Back, Body, kit, Pic } from '../components/kit';
+import Press from '../components/Press';
 import { COVERS, TOPIC_COVERS } from '../data/covers';
 import {
   answerExample,
@@ -169,9 +170,10 @@ export default function AssistantScreen(props: Props) {
           </View>
         )}
         {topics?.map(({ title, note }) => (
-          <Pressable
+          <Press
+            card
             key={title}
-            style={({ pressed }) => [styles.topic, pressed && styles.dim]}
+            style={styles.topic}
             onPress={() => say(chooseTopic(title))}
             disabled={!active}
             accessibilityRole="button"
@@ -182,7 +184,7 @@ export default function AssistantScreen(props: Props) {
               <Body style={kit.sub}>{note}</Body>
             </View>
             {active && <ChevronRight size={22} color={colors.text} />}
-          </Pressable>
+          </Press>
         ))}
       </>
     );
