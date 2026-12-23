@@ -194,7 +194,7 @@ export default function AssistantScreen(props: Props) {
         <View style={styles.back}>
           <Back onPress={onBack} />
         </View>
-        <Assistant mood={thinking ? 'think' : (latest?.mood ?? 'smile')} small />
+        <Assistant mood={thinking ? 'think' : (latest?.mood ?? 'smile')} asking={latest?.say.endsWith('?')} small />
       </View>
       <ScrollView
         ref={logRef}
