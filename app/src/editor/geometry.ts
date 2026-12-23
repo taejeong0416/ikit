@@ -4,6 +4,17 @@ export type Point = { x: number; y: number };
 // 가운데 위치와 크기. 단위는 화면(캔버스) 좌표
 export type Box = Place & { id: string; width: number; height: number };
 
+// 9:16 영상이면 가로가 220dp다
+const FILM_HEIGHT = 391;
+const FILM_SHARE = 0.49;
+const FILM_WIDTH_SHARE = 0.72;
+
+// 완성 화면에서 영상을 보여 주는 크기. 낮은 화면에서는 글과 버튼 자리를 남긴다
+export function filmSize(aspect: number, window: { width: number; height: number }) {
+  const height = Math.min(FILM_HEIGHT, window.height * FILM_SHARE, (window.width * FILM_WIDTH_SHARE) / aspect);
+  return { width: Math.round(height * aspect), height: Math.round(height) };
+}
+
 // 작은 요소도 손가락으로 고를 수 있게 넓히는 거리
 const REACH = 40;
 const SNAP_DISTANCE = 0.015;

@@ -1,4 +1,4 @@
-import { applyPinch, hitBox, normalizeDegrees, pinchOf, SCALE_LIMIT, type Box } from '../geometry';
+import { applyPinch, filmSize, hitBox, normalizeDegrees, pinchOf, SCALE_LIMIT, type Box } from '../geometry';
 
 const box = (id: string, patch: Partial<Box> = {}): Box => ({
   id,
@@ -23,6 +23,19 @@ describe('hitBox', () => {
     const turned = [box('a', { rotation: 90 })];
     expect(hitBox(turned, { x: 500, y: 680 })).toBe('a');
     expect(hitBox(turned, { x: 680, y: 500 })).toBeNull();
+  });
+});
+
+describe('filmSize', () => {
+  test('보통 휴대폰에서 세로 영상은 220x391이다', () => {
+    expect(filmSize(9 / 16, { width: 360, height: 800 })).toEqual({ width: 220, height: 391 });
+  });
+
+  test('낮은 화면에서는 줄고, 넓은 영상은 화면 폭 안에 든다', () => {
+    expect(filmSize(9 / 16, { width: 360, height: 640 }).height).toBeLessThan(640 / 2);
+    const square = filmSize(1, { width: 360, height: 820 });
+    expect(square.width).toBe(square.height);
+    expect(square.width).toBeLessThan(360 * 0.75);
   });
 });
 

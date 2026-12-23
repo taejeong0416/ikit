@@ -124,6 +124,7 @@ import { useReelImages } from '../editor/useReelImages';
 import { importText, useVideoImport } from '../editor/useVideoImport';
 import { colors, space } from '../theme';
 import { buildComposition, toFilePath } from '../video/composition';
+import FinishScreen from './FinishScreen';
 
 // 플레이어가 1ms 아래를 버려도 블록의 시작 경계를 넘도록 더하는 시간
 const SEEK_MARGIN = 0.002;
@@ -186,6 +187,7 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   const [recordOpen, setRecordOpen] = useState(false);
   const [readingSound, setReadingSound] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [finishing, setFinishing] = useState(false);
   // 첫 화면에서 연 도구 화면
   const [tray, setTray] = useState<Tray>('home');
   // 더 보기를 열었으면 화면 옆에 보이는 도구의 수
@@ -1071,6 +1073,12 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
     // 완성본이 생긴 순간에만 부른다
   }, [exported]);
 
+  // 저장하는 동안 편집으로 돌아갔으면 완성 화면을 띄우지 않는다
+  const saved = exporter.saveState === 'saved';
+  useEffect(() => {
+    if (saved && exportOpen) setFinishing(true);
+  }, [saved]);
+
   const exportBusy = exporter.state.status === 'idle' || exporter.state.status === 'exporting';
   const leave = () => {
     pausePreview();
@@ -1078,7 +1086,8 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   };
   const closeOnBack = () => {
     if (importing || readingSound) return;
-    if (exportOpen) {
+    if (finishing) setFinishing(false);
+    else if (exportOpen) {
       if (!exportBusy) setExportOpen(false);
     } else if (renaming) setRenaming(false);
     else if (writing) closeWriting();
@@ -1226,6 +1235,12 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
       onAddVideo={addAtEnd}
     />
   );
+
+  const cover = exporter.cover ?? thumbUri(sceneAt(project, coverTime(project)));
+  const aspect = canvas.width / canvas.height;
+  if (finishing && exporter.state.status === 'done') {
+    return <FinishScreen path={exporter.state.path} cover={cover} aspect={aspect} onNext={leave} />;
+  }
 
   return (
     <SafeAreaView
@@ -1563,8 +1578,8 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
           state={exporter.state}
           saveState={exporter.saveState}
           coverState={exporter.coverState}
-          cover={exporter.cover ?? thumbUri(sceneAt(project, coverTime(project)))}
-          aspect={canvas.width / canvas.height}
+          cover={cover}
+          aspect={aspect}
           canSaveCover={exporter.cover !== null}
           note={deal && '게시할 때 캡션 첫 줄에\n#광고를 적어 주세요'}
           onSave={exporter.save}
