@@ -1,5 +1,5 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Linking, StyleSheet, View } from 'react-native';
+import { BackHandler, Linking, Platform, StyleSheet, View } from 'react-native';
 import { requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
 import { Blend, Captions, Music, Scissors, Sticker } from 'lucide-react-native';
 import Animated, { useSharedValue } from 'react-native-reanimated';
@@ -272,6 +272,11 @@ export default function EditorScreen({ initial, deal, onExported, onBack }: Prop
     saveReel(history.present);
     savedProject.current = history.present;
   }, [history.present]);
+
+  // 아이폰의 무음 스위치를 켜도 릴스 소리를 낸다
+  useEffect(() => {
+    if (Platform.OS === 'ios') setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+  }, []);
 
   // 도구를 X로 닫으면 돌아갈 릴스
   const entry = useRef<Entry<Project>>({ present: initial });
