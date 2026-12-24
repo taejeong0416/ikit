@@ -6,31 +6,32 @@ import { dealChecks, firstSuggestions, isUrgent, publishChecks, suggest } from '
 jest.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: {} }));
 
 const shoot = createShoot('r', '3분 오믈렛', [{ title: '가', seconds: 3, guide: '', line: '' }], 5);
+const now = { deals: DEALS, isDone: () => false, leftOf: () => null, shoots: [] };
 const ids = (done: string[], shoots = [] as (typeof shoot)[]) =>
-  suggest({ isDone: (id) => done.includes(id), leftOf: () => null, shoots }).map(({ id }) => id);
+  suggest({ ...now, isDone: (id) => done.includes(id), shoots, talkLeft: !done.includes('talk') }).map(({ id }) => id);
 
 test('제안은 세 개까지 나오고 끝낸 일이 빠지면 다음 일이 올라온다', () => {
   expect(ids([])).toEqual(['greenday', 'dailyfit', 'plan']);
   expect(ids(['dailyfit'])).toEqual(['greenday', 'plan', 'monoroom']);
-  expect(ids(['dailyfit', 'greenday', 'plan', 'p1'])).toEqual(['monoroom', 'praise']);
+  expect(ids(['dailyfit', 'greenday', 'plan'])).toEqual(['monoroom', 'talk']);
 });
 
 test('오늘과 내일까지인 제안만 급하다', () => {
-  const [first] = firstSuggestions([]);
+  const [first] = firstSuggestions({ ...now, deals: [] });
   const dueIn = (days: number) => isUrgent({ ...first, due: { in: days, text: '' } });
   expect([0, 1, 2].map(dueIn)).toEqual([true, true, false]);
   expect(isUrgent(first)).toBe(false);
-  const all = suggest({ isDone: () => false, leftOf: () => null, shoots: [] });
+  const all = suggest({ ...now, talkLeft: true });
   expect(all.filter(isUrgent).map(({ id }) => id)).toEqual(['greenday', 'dailyfit']);
 });
 
 test('모두 끝내면 제안이 없다', () => {
-  expect(ids(['dailyfit', 'greenday', 'monoroom', 'plan', 'p1', 'p2'])).toEqual([]);
+  expect(ids(['dailyfit', 'greenday', 'monoroom', 'plan', 'talk'])).toEqual([]);
 });
 
 test('찍던 릴스가 있으면 새 주제 대신 나온다', () => {
   expect(ids([], [shoot])).toEqual(['greenday', 'dailyfit', 'r']);
-  expect(firstSuggestions([shoot]).map(({ id }) => id)).toEqual(['r', 'pick', 'paste']);
+  expect(firstSuggestions({ ...now, deals: [], shoots: [shoot] }).map(({ id }) => id)).toEqual(['r', 'pick', 'paste']);
 });
 
 test('협찬 조건은 자막에 넣은 만큼 끝난 것으로 나온다', () => {
@@ -57,4 +58,18 @@ test('올리기 전에 캡션과 영상을 함께 확인한다', () => {
   expect(done('#광고 데일리핏 앱으로 해요', ['scene:앱 화면'])).toEqual([true, true, true, true]);
   expect(done('운동해요\n#광고')).toEqual([false, false, false, true]);
   expect(done('#광고 무 조건 돼요')).toEqual([false, true, false, false]);
+});
+
+test('직접 넣은 협찬은 예시를 꺼도 먼저 나온다', () => {
+  const [offer] = DEALS;
+  const open = { ...offer, id: 'own', replyIn: undefined, asks: ['수정 횟수'] };
+  const [first, second] = firstSuggestions({ ...now, deals: [open, offer] });
+  expect([first.id, second.id]).toEqual(['greenday', 'own']);
+  expect(second).toMatchObject({ due: undefined, why: '수정 횟수가 안 적혀 있어요.' });
+  expect(isUrgent(second)).toBe(false);
+});
+
+test('쓰면 안 되는 말이 없는 협찬에는 그 조건을 보이지 않는다', () => {
+  const guide = { phrases: ['촉촉'], banned: [], scenes: [] };
+  expect(dealChecks(guide, null)).toEqual([{ text: '"촉촉" 넣기', done: false }]);
 });

@@ -4,6 +4,7 @@ import { Check as CheckIcon, ChevronDown, ChevronRight, CircleHelp, Square, Squa
 
 import Button from '../components/Button';
 import { Bubble, CheckLine, Flow, kit, Pic, Screen, Section } from '../components/kit';
+import { NEXT_STEP } from '../data/deals';
 import { feeOf, type Deal } from '../data/example';
 import { countWord, type Check } from '../data/suggestions';
 import { colors, hand, size, space } from '../theme';
@@ -18,24 +19,31 @@ type Props = {
   finished: boolean;
   onReply: () => void;
   onEdit: () => void;
+  // 직접 넣은 협찬에만 있다
+  onNext?: () => void;
+  onDelete?: () => void;
   onBack: () => void;
 };
 
 const STEPS = ['답장', '만들기', '게시', '입금'];
 const STEP_OF = { 제안: 0, 방문: 1, 제작: 1, 게시: 3, 정산: 3 } as const;
 
-export default function DealScreen({ deal, sent, cover, checks, finished, onReply, onEdit, onBack }: Props) {
+export default function DealScreen(props: Props) {
+  const { deal, sent, cover, checks, finished, onReply, onEdit, onNext, onDelete, onBack } = props;
   const [reading, setReading] = useState(false);
   const left = checks.filter((check) => !check.done);
   const making = deal.stage === '제작';
   const asking = deal.stage === '제안' && sent === null;
+  const next = asking ? undefined : NEXT_STEP[deal.stage];
 
   const headline = asking
-    ? `*${countWord(deal.asks.length)} 가지*만 더\n물어보면 돼요`
-    : sent !== null
+    ? deal.asks.length > 0
+      ? `*${countWord(deal.asks.length)} 가지*만 더\n물어보면 돼요`
+      : '조건이 다\n적혀 있어요'
+    : deal.stage === '제안'
       ? '답장을 보냈어요'
       : !making
-        ? deal.due.replace(/^(\S+ \S+)/, '*$1*')
+        ? deal.due.replace(/^(\d+월 \d+일|오늘|내일)/, '*$1*')
         : finished
           ? '완성본을\n만들었어요'
           : !cover
@@ -104,6 +112,12 @@ export default function DealScreen({ deal, sent, cover, checks, finished, onRepl
           {text}
         </CheckLine>
       ))}
+      {onDelete && (
+        <View style={styles.own}>
+          {next && onNext && <Button label={next.label} kind="secondary" onPress={onNext} />}
+          <Button label="지우기" kind="secondary" onPress={onDelete} />
+        </View>
+      )}
     </Screen>
   );
 }
@@ -115,4 +129,5 @@ const styles = StyleSheet.create({
   flow: { marginTop: space.lg },
   sent: { gap: space.sm, marginTop: space.lg },
   list: { marginTop: space.md },
+  own: { flexDirection: 'row', gap: space.sm, marginTop: space.page },
 });

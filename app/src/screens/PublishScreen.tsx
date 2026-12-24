@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Share, StyleSheet, Text, View } from 'react-native';
 import { Check, CircleAlert } from 'lucide-react-native';
 
 import Button from '../components/Button';
 import { Body, CheckLine, Flow, kit, Pic, Screen, Section } from '../components/kit';
+import { useToast } from '../components/Toast';
 import type { Deal } from '../data/example';
 import { countWord, publishChecks } from '../data/suggestions';
+import { writeCaption } from '../data/writer';
 import type { Project } from '../editor/project';
 import { hand, space } from '../theme';
 import type { Writing } from './AssistantScreen';
@@ -19,32 +21,60 @@ type Props = {
 };
 
 export default function PublishScreen({ project, cover, deal, onWrite, onBack }: Props) {
-  const draft = deal?.caption ?? '';
-  const [caption, setCaption] = useState(draft);
+  const toast = useToast();
+  const [caption, setCaption] = useState('');
+  // 고치지 않은 AI의 캡션인지
+  const [byAi, setByAi] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const open = useRef(true);
+  const ask = async () => {
+    setAsking(true);
+    const asked = await writeCaption(project, deal, caption);
+    if (!open.current) return;
+    setAsking(false);
+    if ('error' in asked) {
+      toast(asked.error);
+      return;
+    }
+    setCaption(asked.answer);
+    setByAi(true);
+  };
+  useEffect(() => {
+    open.current = true;
+    ask();
+    return () => {
+      open.current = false;
+    };
+  }, []);
   const checks = deal?.reelGuide ? publishChecks(deal.reelGuide, project, caption) : [];
   const left = checks.filter(({ done }) => !done).length;
-  const write = () => onWrite({ title: '캡션', placeholder: '릴스에 붙일 글을 적어요', text: caption, onDone: setCaption });
+  const change = (text: string) => {
+    setCaption(text);
+    setByAi(false);
+  };
+  const write = () => onWrite({ title: '캡션', placeholder: '릴스에 붙일 글을 적어요', text: caption, onDone: change });
 
   return (
     <Screen
       onBack={onBack}
-      headline={left === 0 ? '이제 올려도 돼요' : `*${countWord(left)} 가지*만\n더 고쳐 주세요`}
+      headline={asking ? '캡션을 쓰고\n있어요' : left === 0 ? '이제 올려도 돼요' : `*${countWord(left)} 가지*만\n더 고쳐 주세요`}
       footer={
         caption === '' ? (
-          <Button label="캡션 적기" onPress={write} />
+          <Button label="직접 적기" disabled={asking} onPress={write} />
         ) : (
-          <Button label="캡션 공유하기" onPress={() => Share.share({ message: caption })} />
+          <Button label="캡션 공유하기" disabled={asking} onPress={() => Share.share({ message: caption })} />
         )
       }
     >
       <View style={styles.post}>
         <Pic cover={cover} style={styles.cover} />
         <View style={styles.fill}>
-          <Text style={kit.sub}>{caption !== '' && caption === draft ? 'AI가 쓴 캡션, 예시' : '캡션'}</Text>
-          <Body>{caption === '' ? '아직 적은 캡션이 없어요.' : caption}</Body>
-          {caption !== '' && (
+          <Text style={kit.sub}>{byAi ? 'AI가 쓴 캡션' : '캡션'}</Text>
+          <Body>{caption !== '' ? caption : asking ? '영상의 자막을 읽고 있어요.' : '아직 적은 캡션이 없어요.'}</Body>
+          {!asking && (
             <View style={styles.edit}>
-              <Button label="고치기" kind="secondary" small onPress={write} />
+              {caption !== '' && <Button label="고치기" kind="secondary" small onPress={write} />}
+              <Button label={caption === '' ? 'AI가 쓰기' : '다시 쓰기'} kind="secondary" small onPress={ask} />
             </View>
           )}
         </View>
@@ -72,6 +102,6 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   post: { flexDirection: 'row', gap: space.lg, marginTop: space.md, marginBottom: space.page },
   cover: { width: 104, height: 168, ...hand.button },
-  edit: { alignSelf: 'flex-start', marginTop: space.sm },
+  edit: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.sm },
   note: { marginTop: space.sm },
 });

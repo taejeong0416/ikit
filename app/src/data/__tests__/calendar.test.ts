@@ -1,4 +1,5 @@
 import { dayTitle, dealEvents, entriesOn, eventsOn, firstDay, fit, monthCells } from '../calendar';
+import { DEALS, type Deal } from '../example';
 import type { Plan } from '../plans';
 
 jest.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: {} }));
@@ -11,7 +12,7 @@ test('달의 첫 주는 요일만큼 비운다', () => {
 });
 
 const names = (date: Date, now: Date, ...done: string[]) =>
-  eventsOn(dealEvents((id) => done.includes(id), now), date).map(({ deal, kind }) => `${deal.short} ${kind}`);
+  eventsOn(dealEvents(DEALS, (id) => done.includes(id), now), date).map(({ deal, kind }) => `${deal.short} ${kind}`);
 
 test('날짜마다 그날의 협찬 일정이 나온다', () => {
   const now = new Date(2026, 11, 22, 21);
@@ -38,7 +39,7 @@ test('그날의 협찬과 직접 추가한 일정이 시간 순서로 모두 나
   const now = new Date(2026, 11, 22, 21);
   const plans = [plan('종일', '2026-12-23'), plan('저녁', '2026-12-23', '18:00'), plan('아침', '2026-12-23', '09:00'), plan('다음 날', '2026-12-24')];
   const on = (date: Date) =>
-    entriesOn(dealEvents(() => false, now), plans, date).map(({ event, plan: own }) => (own ? own.title : event.deal.short));
+    entriesOn(dealEvents(DEALS, () => false, now), plans, date).map(({ event, plan: own }) => (own ? own.title : event.deal.short));
   expect(on(new Date(2026, 11, 23))).toEqual(['아침', '모노룸', '저녁', '데일리핏', '종일']);
   expect(on(new Date(2026, 11, 24))).toEqual(['다음 날']);
   expect(on(new Date(2026, 11, 26))).toEqual([]);
@@ -59,4 +60,12 @@ test('칸에 넘치는 일정은 개수로 줄인다', () => {
 
 test('날짜에 요일을 붙여 적는다', () => {
   expect(dayTitle(new Date(2026, 11, 23))).toBe('12월 23일 수요일');
+});
+
+test('아직 하기로 하지 않은 협찬은 답장만 나온다', () => {
+  const now = new Date(2026, 11, 22);
+  const offer: Deal = { ...DEALS[0], replyIn: 0, postIn: 2, payIn: 5 };
+  const kinds = (deal: Deal) => dealEvents([deal], () => false, now).map(({ kind }) => kind);
+  expect(kinds(offer)).toEqual(['답장']);
+  expect(kinds({ ...offer, stage: '제작' })).toEqual(['게시', '입금']);
 });

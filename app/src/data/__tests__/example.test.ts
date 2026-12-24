@@ -10,13 +10,15 @@ test('릴스 가이드는 제작 단계 협찬에만 있다', () => {
 });
 
 test('받을 돈은 만들거나 올린 협찬의 원고료만 더한다', () => {
-  expect(sumOf(waitingPay())).toBe(180);
+  expect(sumOf(waitingPay(DEALS))).toBe(180);
 });
 
 test('이번 달 돈은 입금일이 이번 달인 것만 센다', () => {
-  expect(monthPay(new Date(2026, 11, 22))).toEqual({ came: 30, left: 120 });
-  expect(monthPay(new Date(2026, 11, 28))).toEqual({ came: 30, left: 0 });
-  expect(monthPay(new Date(2026, 11, 3))).toEqual({ came: 0, left: 120 });
+  expect(monthPay(DEALS, new Date(2026, 11, 22))).toEqual({ came: 30, left: 120 });
+  expect(monthPay(DEALS, new Date(2026, 11, 28))).toEqual({ came: 30, left: 0 });
+  expect(monthPay(DEALS, new Date(2026, 11, 3))).toEqual({ came: 0, left: 120 });
+  // 다음 해 같은 달은 세지 않는다
+  expect(monthPay([{ ...DEALS[0], stage: '게시', payIn: 365 }], new Date(2026, 11, 3))).toEqual({ came: 0, left: 0 });
 });
 
 test('단가를 비교하는 말을 쓰지 않는다', () => {

@@ -1,34 +1,23 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ArrowUp, ChevronRight } from 'lucide-react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ArrowUp, Check, ChevronRight, CircleHelp } from 'lucide-react-native';
 
 import Assistant from '../components/Assistant';
 import Button from '../components/Button';
 import { Mine, Theirs, Waiting } from '../components/Chat';
-import { Back, Body, kit, Pic } from '../components/kit';
+import { Back, Body, CheckLine, kit, Pic } from '../components/kit';
 import Press from '../components/Press';
-import { COVERS, TOPIC_COVERS } from '../data/covers';
-import {
-  answerExample,
-  chooseTopic,
-  editScript,
-  MISSED,
-  opening,
-  refOf,
-  respond,
-  SAY,
-  UNKNOWN,
-  type Reply,
-  type Script,
-  type Subject,
-} from '../data/dialogs';
-import { BEST } from '../data/example';
+import { useToast } from '../components/Toast';
+import { askAssistant, type Desk } from '../data/assistant';
+import { COVERS } from '../data/covers';
+import { toDeal, type Found } from '../data/deals';
+import { chooseTopic, editScript, opening, originalOf, refOf, type Line, type Reply, type Script, type Subject } from '../data/dialogs';
+import { BEST, feeOf } from '../data/example';
 import { totalSeconds } from '../data/shoot';
 import { useKeyboardInset } from '../editor/useKeyboardInset';
 import { colors, disabledOpacity, fonts, fontSize, hand, hitArea, outline, size, space } from '../theme';
 
 export type Writing = { title: string; placeholder: string; text: string; onDone: (text: string) => void };
-type Line = { me: string } | { reply: Reply };
 
 type Props = {
   subject: Subject;
@@ -36,59 +25,74 @@ type Props = {
   said?: string;
   // 입력창을 눌러 열었으면 빈 대화에서 바로 쓰게 한다
   typing?: boolean;
-  example: boolean;
+  desk: Desk;
   onWrite: (writing: Writing) => void;
-  onSendReply: (dealId: string, text: string) => void;
+  // 협찬에서 연 대화가 아니면 dealId가 null이다
+  onSendReply: (dealId: string | null, text: string) => void;
   onShoot: (script: Script) => void;
-  onExample: () => void;
+  // original은 붙여 넣은 글
+  onAddDeal: (deal: Found, original: string) => void;
   onBack: () => void;
 };
 
-const THINK_MS = 1100;
+// 붙여 넣은 제안이 길면 말풍선에는 앞부분만 보여 준다
+const SHOWN_CHARS = 240;
+const shorten = (text: string) => (text.length > SHOWN_CHARS ? `${text.slice(0, SHOWN_CHARS)}…` : text);
 
 export default function AssistantScreen(props: Props) {
-  const { subject, said, typing = false, example, onWrite, onSendReply, onShoot, onExample, onBack } = props;
+  const { subject, said, typing = false, desk, onWrite, onSendReply, onShoot, onAddDeal, onBack } = props;
+  const toast = useToast();
   const [lines, setLines] = useState<Line[]>(() => {
     if (typing) return [];
-    const answer = said && respond(subject, said, null);
-    return answer ? [{ me: said }, { reply: answer }] : [{ reply: opening(subject) }];
+    return [said ? { me: said } : opening(subject)];
   });
   const [opened] = useState(lines.length);
   const [thinking, setThinking] = useState(false);
+  // 열면서 부탁한 말의 답을 받지 못한 이유
+  const [failed, setFailed] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [focused, setFocused] = useState(false);
   const keyboard = useKeyboardInset();
   const logRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
+  const open = useRef(true);
 
   const lastAt = lines.length - 1;
   const last = lines.at(-1);
   const latest = last && 'reply' in last ? last.reply : null;
-  const ref = refOf(subject);
+  const ref = refOf(subject, desk.deals, desk.posts);
+  const own = subject.kind !== 'deal' || desk.deals.find(({ id }) => id === subject.id)?.own;
+
+  // before는 이번 말을 하기 전의 대화
+  const ask = async (text: string, before: Line[], auto = false) => {
+    setLines([...before, { me: text, auto }]);
+    setFailed(null);
+    setThinking(true);
+    const asked = await askAssistant(desk, subject, before, text);
+    if (!open.current) return;
+    setThinking(false);
+    if ('answer' in asked) {
+      const { draft: letter, topics, script, rows, deal } = asked.answer;
+      // 카드와 그 안의 버튼이 키보드에 가리지 않게 한다
+      if (letter ?? topics ?? script ?? rows ?? deal) Keyboard.dismiss();
+      setLines([...before, { me: text, auto }, { reply: asked.answer }]);
+    } else if (auto) setFailed(asked.error);
+    else {
+      setLines(before);
+      setDraft((now) => now || text);
+      toast(asked.error);
+    }
+  };
+  useEffect(() => {
+    open.current = true;
+    const first = lines[0];
+    if (first && 'me' in first) ask(first.me, [], first.auto);
+    return () => {
+      open.current = false;
+    };
+  }, []);
 
   const say = (text: string) => {
-    if (thinking) return;
-    if (text === SAY.example) {
-      onExample();
-      return;
-    }
-    // 답하지 못한 말 다음에도 앞의 대본을 이어서 고친다
-    const script = lines.findLast((line) => 'reply' in line && line.reply.script);
-    const answer =
-      respond(subject, text, script && 'reply' in script ? script.reply.script! : null) ??
-      (example ? (answerExample(text) ?? MISSED) : null);
-    setLines((old) => [...old, { me: text }]);
-    setThinking(true);
-    timer.current = setTimeout(() => {
-      setThinking(false);
-      setLines((old) => [...old, { reply: answer ?? { ...UNKNOWN, next: opening(subject).next } }]);
-    }, THINK_MS);
+    if (!thinking) ask(text, lines);
   };
   const change = (part: Partial<Reply>) =>
     setLines((old) => old.map((line, i) => (i === lastAt && 'reply' in line ? { reply: { ...line.reply, ...part } } : line)));
@@ -100,14 +104,41 @@ export default function AssistantScreen(props: Props) {
     say(text);
   };
 
-  const card = (reply: Reply, active: boolean) => {
-    const { draft: letter, script, topics, rows } = reply;
+  const dealCard = (found: Found, original: string) => {
+    const deal = toDeal(found);
+    return (
+      <View style={[kit.card, styles.card]}>
+        <Body style={kit.title}>{deal.brand}</Body>
+        <Body style={kit.sub}>{`${feeOf(deal)}, ${deal.work}`}</Body>
+        <Body style={kit.strong}>{deal.due}</Body>
+        {deal.facts.map((text) => (
+          <CheckLine key={text} icon={Check}>
+            {text}
+          </CheckLine>
+        ))}
+        {deal.asks.length > 0 && <Text style={[kit.strong, styles.asks]}>안 적혀 있어요</Text>}
+        {deal.asks.map((text) => (
+          <CheckLine key={text} icon={CircleHelp}>
+            {text}
+          </CheckLine>
+        ))}
+        <View style={styles.add}>
+          <Button label="협찬에 넣기" onPress={() => onAddDeal(found, original)} />
+        </View>
+      </View>
+    );
+  };
+
+  const card = (reply: Reply, at: number) => {
+    const active = at === lastAt;
+    const { draft: letter, script, topics, rows, deal } = reply;
     return (
       <>
+        {deal && dealCard(deal, originalOf(lines, at))}
         {rows && (
           <View style={[kit.card, styles.card, styles.rows]}>
             {rows.map(({ name, note, value }) => (
-              <View key={name} style={styles.item}>
+              <View key={`${name}${note}`} style={styles.item}>
                 <View style={styles.fill}>
                   <Body style={kit.strong}>{name}</Body>
                   <Body style={kit.sub}>{note}</Body>
@@ -121,7 +152,7 @@ export default function AssistantScreen(props: Props) {
           <View style={[kit.card, styles.card]}>
             <Text style={kit.sub}>AI가 쓴 답장</Text>
             <Body>{letter}</Body>
-            {active && subject.kind === 'deal' && (
+            {active && (
               <View style={styles.two}>
                 <Button
                   label="고치기"
@@ -131,7 +162,7 @@ export default function AssistantScreen(props: Props) {
                   }
                 />
                 <View style={styles.fill}>
-                  <Button label="답장 보내기" onPress={() => onSendReply(subject.id, letter)} />
+                  <Button label={own ? '답장 공유하기' : '답장 보내기'} onPress={() => onSendReply(subject.kind === 'deal' ? subject.id : null, letter)} />
                 </View>
               </View>
             )}
@@ -169,7 +200,7 @@ export default function AssistantScreen(props: Props) {
             )}
           </View>
         )}
-        {topics?.map(({ title, note }) => (
+        {topics?.map(({ title, note, like }) => (
           <Press
             card
             key={title}
@@ -178,7 +209,7 @@ export default function AssistantScreen(props: Props) {
             disabled={!active}
             accessibilityRole="button"
           >
-            <Pic cover={TOPIC_COVERS[title]} style={styles.pic} />
+            {like && COVERS[like] && <Pic cover={COVERS[like]} style={styles.pic} />}
             <View style={styles.fill}>
               <Body style={kit.title}>{title}</Body>
               <Body style={kit.sub}>{note}</Body>
@@ -217,14 +248,21 @@ export default function AssistantScreen(props: Props) {
         )}
         {lines.map((line, i) =>
           'me' in line ? (
-            <Mine key={i} text={line.me} fresh={i >= opened} />
+            !line.auto && <Mine key={i} text={shorten(line.me)} fresh={i >= opened} />
           ) : (
             <Theirs key={i} text={line.reply.say} mood={line.reply.mood} fresh={i >= opened}>
-              {card(line.reply, i === lastAt)}
+              {card(line.reply, i)}
             </Theirs>
           ),
         )}
         {thinking && <Waiting />}
+        {failed && (
+          <Theirs text={failed} mood="worry" fresh>
+            <View style={styles.retry}>
+              <Button label="다시 시도" kind="secondary" onPress={() => last && 'me' in last && ask(last.me, lines.slice(0, -1), true)} />
+            </View>
+          </Theirs>
+        )}
         {latest && latest.next.length > 0 && (
           <View style={styles.next}>
             {latest.next.map((text) => (
@@ -242,9 +280,10 @@ export default function AssistantScreen(props: Props) {
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           autoFocus={typing}
+          multiline
           submitBehavior="submit"
           returnKeyType="send"
-          maxLength={300}
+          maxLength={3000}
           placeholder="메시지"
           placeholderTextColor={colors.sub}
           accessibilityLabel="비서에게 말하기"
@@ -273,6 +312,9 @@ const styles = StyleSheet.create({
   rows: { gap: space.md },
   item: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   two: { flexDirection: 'row', gap: space.sm, marginTop: space.md },
+  asks: { marginTop: space.sm },
+  add: { marginTop: space.md },
+  retry: { alignSelf: 'flex-start' },
   scene: { flexDirection: 'row', paddingVertical: space.xs },
   seconds: { width: 44, color: colors.sub },
   topic: { flexDirection: 'row', alignItems: 'center', gap: space.md },
@@ -293,6 +335,8 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     minHeight: size.hit,
+    // 다섯 줄까지 늘어나고 그 뒤로는 안에서 스크롤한다
+    maxHeight: 132,
     paddingHorizontal: space.sm,
     color: colors.text,
     fontFamily: fonts.regular,

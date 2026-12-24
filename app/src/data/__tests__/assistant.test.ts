@@ -1,0 +1,76 @@
+import { assistantInput, parseReply, type Desk } from '../assistant';
+import type { Line } from '../dialogs';
+import { DEALS, POSTS } from '../example';
+
+jest.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: {} }));
+
+const now = new Date(2026, 11, 24, 9);
+const plan = (date: string) => ({ id: date, title: '미용실', date, kind: null, time: null, dealId: null });
+const desk: Desk = {
+  deals: DEALS,
+  isDone: (id) => id === 'greenday',
+  posts: POSTS,
+  plans: [plan('2026-12-23'), plan('2026-12-24')],
+  shoots: [],
+  reels: [],
+};
+
+test('협찬에서 연 대화에는 받은 글과 날짜를 함께 보낸다', () => {
+  const input = assistantInput(desk, { kind: 'deal', id: 'monoroom' }, [], '답장 써 줘', now);
+  expect(input.today).toBe('2026-12-24, 12월 24일 목요일');
+  expect(input.about).toMatchObject({ deal: { brand: '모노룸 니트', replyOn: '2026-12-25', original: expect.stringContaining('80만 원'), done: false } });
+  expect(input.deals[0]).toMatchObject({ brand: '그린데이 선케어', done: true });
+  expect(input.plans).toHaveLength(1);
+});
+
+test('릴스에서 연 대화에는 평소 값과 견줄 성과를 보낸다', () => {
+  const { about } = assistantInput(desk, { kind: 'plan', reelId: 'bare' }, [], '왜?', now);
+  expect(about).toMatchObject({ post: { name: '아침 세안 릴스', kept: 39, usual: { kept: 58 } } });
+  expect(assistantInput({ ...desk, posts: [] }, { kind: 'plan' }, [], '주제', now).about).toBeNull();
+});
+
+test('앞선 대화와 이어서 고칠 글을 보낸다', () => {
+  const lines: Line[] = [
+    { me: '가'.repeat(500) },
+    { reply: { mood: 'write', say: '썼어요', draft: '초안', next: [] } },
+    { me: '고마워' },
+    { reply: { mood: 'happy', say: '네', next: [] } },
+  ];
+  const { history, last } = assistantInput(desk, { kind: 'free' }, lines, '더 짧게', now);
+  expect(history.map(({ me, reply }) => [me.length, reply])).toEqual([[300, '썼어요'], [3, '네']]);
+  expect(last).toMatchObject({ draft: '초안' });
+});
+
+test('자료를 다 담아도 서버가 받는 크기를 넘지 않는다', () => {
+  const lines: Line[] = Array.from({ length: 12 }, () => [
+    { me: '가'.repeat(3000) },
+    { reply: { mood: 'smile' as const, say: '나'.repeat(200), next: [] } },
+  ]).flat();
+  const input = assistantInput(desk, { kind: 'deal', id: 'greenday' }, lines, '다'.repeat(3000), now);
+  expect(Buffer.byteLength(JSON.stringify(input))).toBeLessThan(48 * 1024);
+});
+
+test('답의 틀린 칸은 버리고 말이 없으면 받지 않는다', () => {
+  expect(parseReply(null)).toBeNull();
+  expect(parseReply({ mood: 'smile', next: [] })).toBeNull();
+  expect(
+    parseReply({
+      mood: '화남',
+      say: '골랐어요',
+      topics: [{ title: '틴트', note: '짧게', like: 'tint' }, { note: '이름 없음' }],
+      script: { topic: '틴트', scenes: [{ line: '발라요', seconds: 900 }, { title: '빈 장면' }] },
+      deal: { brand: '소소리' },
+      rows: [],
+      next: ['가', '나', '다', '라'],
+    }),
+  ).toEqual({
+    mood: 'smile',
+    say: '골랐어요',
+    draft: undefined,
+    topics: [{ title: '틴트', note: '짧게', like: 'tint' }],
+    script: { topic: '틴트', scenes: [{ title: '발라요', seconds: 60, guide: '원하는 대로', line: '발라요' }] },
+    rows: undefined,
+    deal: undefined,
+    next: ['가', '나', '다'],
+  });
+});

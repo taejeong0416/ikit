@@ -1,5 +1,5 @@
 import { formatDay } from '../editor/timeline';
-import { dateFrom, DEALS, type Deal } from './example';
+import { dateFrom, type Deal } from './example';
 import { dayKey, type Plan } from './plans';
 
 export type EventKind = '답장' | '게시' | '방문' | '입금';
@@ -17,14 +17,14 @@ export function monthCells(year: number, month: number): (number | null)[] {
   return [...Array<null>(blanks).fill(null), ...Array.from({ length: days }, (_, i) => i + 1)];
 }
 
-// 끝낸 답장과 게시는 달력에서 뺀다
-export function dealEvents(isDone: (dealId: string) => boolean, now = new Date()): DealEvent[] {
-  return DEALS.flatMap((deal) => {
+// 끝낸 답장과 게시, 아직 하기로 하지 않은 협찬의 게시와 입금은 달력에서 뺀다
+export function dealEvents(deals: Deal[], isDone: (dealId: string) => boolean, now = new Date()): DealEvent[] {
+  return deals.flatMap((deal) => {
     const days: [EventKind, number | undefined][] = [
-      ['답장', isDone(deal.id) ? undefined : deal.replyIn],
-      ['게시', isDone(deal.id) ? undefined : deal.postIn],
-      ['방문', deal.visitIn],
-      ['입금', deal.payIn],
+      ['답장', deal.stage === '제안' && !isDone(deal.id) ? deal.replyIn : undefined],
+      ['게시', (deal.stage === '방문' || deal.stage === '제작') && !isDone(deal.id) ? deal.postIn : undefined],
+      ['방문', deal.stage === '방문' ? deal.visitIn : undefined],
+      ['입금', deal.stage === '제안' ? undefined : deal.payIn],
     ];
     return days.flatMap(([kind, offset]) => (offset === undefined ? [] : [{ deal, kind, date: dateFrom(offset, now) }]));
   });

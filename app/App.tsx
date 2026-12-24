@@ -1,20 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, LogBox, StyleSheet, View } from 'react-native';
+import { BackHandler, LogBox, Share, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 
 import AskBar from './src/components/AskBar';
-import { DialogProvider } from './src/components/Dialog';
+import { DialogProvider, useDialog } from './src/components/Dialog';
 import ImportOverlay from './src/components/ImportOverlay';
 import TabBar from './src/components/TabBar';
 import type { Tab } from './src/components/TabIcon';
 import { ToastProvider, useToast } from './src/components/Toast';
 import TextSheet from './src/components/editor/TextSheet';
 import { COVERS } from './src/data/covers';
-import { SAY, type Script, type Subject } from './src/data/dialogs';
-import { BEST, dealOf, DEALS, type Deal } from './src/data/example';
+import { listSaved, moveOn, saveDeals, toDeal, type Found, type SavedDeal } from './src/data/deals';
+import { WHY, type Script, type Subject } from './src/data/dialogs';
+import { BEST, DEALS, POSTS, type Deal } from './src/data/example';
 import { addExampleReels } from './src/data/exampleReels';
+import { listPlans } from './src/data/plans';
 import {
   addMedia,
   closeShoot,
@@ -59,10 +61,12 @@ const readWorks = () => ({ reels: listReels(), shoots: listShoots() });
 
 function Main({ onImporting }: { onImporting: (text: string | null) => void }) {
   const toast = useToast();
+  const dialog = useDialog();
   const [tab, setTab] = useState<Tab>('home');
   const [pages, setPages] = useState<Page[]>([]);
   const [example, setExample] = useExample();
   const replies = useReplies();
+  const [saved, setSaved] = useState(listSaved);
   // 달력에서 고른 날짜. 협찬 목록을 볼 때는 null이다
   const [day, setDay] = useState<Date | null>(null);
   // 완성본을 만들었거나 새로 시작해서 더 제안하지 않을 일
@@ -104,19 +108,32 @@ function Main({ onImporting }: { onImporting: (text: string | null) => void }) {
     return () => subscription.remove();
   });
 
-  const isDone = (id: string) => replies.isSent(id) || finished.includes(id);
+  // 직접 넣은 협찬을 앞에 둔다
+  const own = saved.map((one) => toDeal(one));
+  const deals = example ? [...own, ...DEALS] : own;
+  // 예시를 꺼도 예시 협찬으로 만든 릴스는 남으므로 모두에서 찾는다
+  const dealOf = (id: string | null) => [...own, ...DEALS].find((deal) => deal.id === id) ?? null;
+  const changeSaved = (next: SavedDeal[]) => {
+    saveDeals(next);
+    setSaved(next);
+  };
+  const changeDeal = (id: string, change: (deal: SavedDeal) => SavedDeal) =>
+    changeSaved(saved.map((one) => (one.id === id ? change(one) : one)));
+
+  const sentOf = (id: string) => saved.find((one) => one.id === id)?.sent ?? (replies.isSent(id) ? replies.textOf(id) : null);
+  const isDone = (id: string) => finished.includes(id) || (sentOf(id) !== null && dealOf(id)?.stage === '제안');
   const reelOf = (dealId: string) => reels.find((item) => item.dealId === dealId);
   const coverOf = (dealId: string) => reelOf(dealId)?.cover;
   // 릴스를 고칠 때만 파일을 다시 읽는다
   const checks = useMemo(
     () =>
       Object.fromEntries(
-        DEALS.flatMap(({ id, reelGuide }) => {
+        [...saved.map((one) => toDeal(one)), ...DEALS].flatMap(({ id, reelGuide }) => {
           const made = reels.find((item) => item.dealId === id);
           return reelGuide ? [[id, dealChecks(reelGuide, made ? loadReel(made.id) : null)]] : [];
         }),
       ),
-    [reels],
+    [reels, saved],
   );
   const leftOf = (dealId: string) => (reelOf(dealId) ? (checks[dealId] ?? []).filter(({ done }) => !done).length : null);
   const mediaCover = (shoot: Shoot, media: Media) => reelFile(shoot.id, media.thumbs[0]).uri;
@@ -174,8 +191,49 @@ function Main({ onImporting }: { onImporting: (text: string | null) => void }) {
 
   const reply = (id: string) => push({ kind: 'chat', subject: { kind: 'deal', id } });
   const paste = () => push({ kind: 'chat', subject: { kind: 'paste' } });
-  const plan = () =>
-    push({ kind: 'chat', ...(example ? { subject: { kind: 'plan' } } : { subject: { kind: 'free' }, said: SAY.topics }) });
+  const plan = () => push({ kind: 'chat', subject: { kind: 'plan' } });
+  const addDeal = (found: Found, original: string) => {
+    const id = newId('d');
+    changeSaved([{ ...found, id, original, sent: null }, ...saved]);
+    toast('협찬과 달력에 넣었어요.');
+    go('deals', { kind: 'deal', id });
+  };
+  const deleteDeal = ({ id, brand }: Deal) =>
+    dialog({
+      title: '협찬을 지울까요?',
+      body: `${brand} 협찬이 목록과 달력에서 사라져요.`,
+      action: {
+        label: '지우기',
+        onPress: () => {
+          changeSaved(saved.filter((one) => one.id !== id));
+          back();
+        },
+      },
+    });
+  const sendReply = async (dealId: string | null, text: string) => {
+    if (dealId && !dealOf(dealId)?.own) {
+      replies.edit(dealId, text);
+      replies.send(dealId);
+      toast('답장을 보냈어요.');
+      setPages([]);
+      return;
+    }
+    await Share.share({ message: text });
+    if (!dealId) return;
+    // 안드로이드는 실제로 보냈는지 알려 주지 않는다
+    dialog({
+      title: '답장을 보냈나요?',
+      body: '보냈으면 답을 기다리는 협찬으로 옮겨 둘게요.',
+      close: '아직이요',
+      action: {
+        label: '보냈어요',
+        onPress: () => {
+          changeDeal(dealId, (one) => ({ ...one, sent: text }));
+          setPages([]);
+        },
+      },
+    });
+  };
   const connect = () => toast('인스타그램 연결은 아직 준비하고 있어요.');
   const showExample = () => {
     setExample(true);
@@ -197,6 +255,7 @@ function Main({ onImporting }: { onImporting: (text: string | null) => void }) {
       <EditorScreen
         key={reel.id}
         initial={reel}
+        deal={dealOf(reel.dealId)}
         onExported={() => {
           exported.current = true;
           if (reel.dealId) setFinished((ids) => [...ids, reel.dealId!]);
@@ -221,18 +280,22 @@ function Main({ onImporting }: { onImporting: (text: string | null) => void }) {
   // 아래에 입력창과 탭을 두지 않는 화면
   const full = () => {
     if (page?.kind === 'deal') {
-      const deal = dealOf(page.id)!;
+      const deal = dealOf(page.id);
       return (
-        <DealScreen
-          deal={deal}
-          sent={replies.isSent(deal.id) ? replies.textOf(deal.id, deal.draft) : null}
-          cover={coverOf(deal.id)}
-          checks={checks[deal.id] ?? []}
-          finished={finished.includes(deal.id)}
-          onReply={() => reply(deal.id)}
-          onEdit={() => editDeal(deal.id)}
-          onBack={back}
-        />
+        deal && (
+          <DealScreen
+            deal={deal}
+            sent={sentOf(deal.id)}
+            cover={coverOf(deal.id)}
+            checks={checks[deal.id] ?? []}
+            finished={finished.includes(deal.id)}
+            onReply={() => reply(deal.id)}
+            onEdit={() => editDeal(deal.id)}
+            onNext={deal.own ? () => changeDeal(deal.id, moveOn) : undefined}
+            onDelete={deal.own ? () => deleteDeal(deal) : undefined}
+            onBack={back}
+          />
+        )
       );
     }
     if (page?.kind === 'shoot') {
@@ -255,6 +318,7 @@ function Main({ onImporting }: { onImporting: (text: string | null) => void }) {
         <ReelStatsScreen
           id={page.id}
           onPlan={() => push({ kind: 'chat', subject: { kind: 'plan', reelId: page.id } })}
+          onAsk={() => push({ kind: 'chat', subject: { kind: 'plan', reelId: page.id }, said: WHY })}
           onBack={back}
         />
       );
@@ -282,21 +346,16 @@ function Main({ onImporting }: { onImporting: (text: string | null) => void }) {
         <AssistantScreen
           key={pages.length}
           {...page}
-          example={example}
+          desk={{ deals, isDone, posts: example ? POSTS : [], plans: listPlans(), shoots, reels }}
           onWrite={setWriting}
-          onSendReply={(dealId, text) => {
-            replies.edit(dealId, text);
-            replies.send(dealId);
-            toast('답장을 보냈어요.');
-            setPages([]);
-          }}
+          onSendReply={sendReply}
           onShoot={startShoot}
-          onExample={showExample}
+          onAddDeal={addDeal}
           onBack={back}
         />
       );
     }
-    if (page?.kind === 'income') return <IncomeScreen onOpenDeal={(id) => push({ kind: 'deal', id })} onBack={back} />;
+    if (page?.kind === 'income') return <IncomeScreen deals={deals} onOpenDeal={(id) => push({ kind: 'deal', id })} onBack={back} />;
     if (page?.kind === 'new') return <NewReelScreen onPick={() => newReel()} onPlan={plan} onBack={back} />;
     if (page?.kind === 'talk') {
       return (
@@ -306,7 +365,7 @@ function Main({ onImporting }: { onImporting: (text: string | null) => void }) {
             setWriting({
               title: '답장',
               placeholder: '보낼 답장을 입력해요',
-              text: replies.textOf(message.id, message.reply),
+              text: replies.textOf(message.id),
               onDone: (text) => replies.edit(message.id, text),
             })
           }
@@ -317,7 +376,9 @@ function Main({ onImporting }: { onImporting: (text: string | null) => void }) {
     if (tab === 'home') {
       return (
         <HomeScreen
-          suggestions={example ? suggest({ isDone, leftOf, shoots }) : firstSuggestions(shoots)}
+          suggestions={
+            example ? suggest({ deals, isDone, leftOf, shoots, talkLeft: replies.left }) : firstSuggestions({ deals, isDone, leftOf, shoots })
+          }
           example={example}
           coverOf={({ open: to }) => {
             if (to.kind === 'edit') return coverOf(to.dealId);
@@ -339,7 +400,7 @@ function Main({ onImporting }: { onImporting: (text: string | null) => void }) {
           reels={ordered}
           urgent={ordered.length > 0 && urgent(ordered[0].dealId) !== undefined}
           shoots={shoots}
-          waiting={example ? DEALS.filter(({ id, stage }) => stage === '제작' && !reelOf(id)) : []}
+          waiting={deals.filter(({ id, stage }) => stage === '제작' && !reelOf(id))}
           subOf={subOf}
           shootCover={shootCover}
           onNew={() => push({ kind: 'new' })}
@@ -358,7 +419,7 @@ function Main({ onImporting }: { onImporting: (text: string | null) => void }) {
     if (tab === 'deals') {
       return (
         <DealsScreen
-          example={example}
+          deals={deals}
           isDone={isDone}
           coverOf={coverOf}
           leftOf={leftOf}

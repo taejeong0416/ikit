@@ -1,0 +1,132 @@
+import type { ReelSummary } from '../editor/store';
+import { dayTitle } from './calendar';
+import { parseFound, textOr, textsOf } from './deals';
+import { postOf, type Line, type Mood, type Reply, type Subject } from './dialogs';
+import { dateFrom, type Deal } from './example';
+import { groupOf, usualOf, type Metric, type Posted } from './insights';
+import { dayKey, type Plan } from './plans';
+import { askRelay } from './relay';
+import type { Shoot } from './shoot';
+
+// 비서가 보고 답하는 자료
+export type Desk = {
+  deals: Deal[];
+  isDone: (dealId: string) => boolean;
+  posts: Posted[];
+  plans: Plan[];
+  shoots: Shoot[];
+  reels: ReelSummary[];
+};
+
+const HISTORY_TURNS = 6;
+// 앞에서 붙여 넣은 긴 글은 앞부분만 다시 보낸다
+const HISTORY_CHARS = 300;
+const METRICS: Metric[] = ['views', 'kept', 'watch', 'saves', 'shares'];
+const MOODS: Mood[] = ['smile', 'write', 'think', 'idea', 'happy', 'worry'];
+
+function dealInfo(deal: Deal, done: boolean, now: Date) {
+  const on = (offset?: number) => (offset === undefined ? undefined : dayKey(dateFrom(offset, now)));
+  const { brand, stage, amount, work, source, replyAt, asks, facts, reelGuide } = deal;
+  return {
+    brand,
+    stage,
+    amount,
+    work,
+    source,
+    replyOn: on(deal.replyIn),
+    replyAt,
+    postOn: on(deal.postIn),
+    visitOn: on(deal.visitIn),
+    payOn: on(deal.payIn),
+    asks,
+    facts,
+    ...reelGuide,
+    // 답장을 보냈거나 완성본을 만들었는지
+    done,
+  };
+}
+
+const postInfo = (post: Posted, posts: Posted[], now: Date) => ({
+  id: post.id,
+  name: post.name,
+  postedOn: dayKey(dateFrom(-post.ago, now)),
+  ...Object.fromEntries(METRICS.map((metric) => [metric, post[metric]])),
+  usual: Object.fromEntries(METRICS.map((metric) => [metric, usualOf(metric, groupOf(post, posts))])),
+});
+
+function historyOf(lines: Line[]) {
+  const turns: { me: string; reply: string }[] = [];
+  lines.forEach((line, i) => {
+    const before = lines[i - 1];
+    if ('reply' in line && before && 'me' in before) turns.push({ me: before.me.slice(0, HISTORY_CHARS), reply: line.reply.say });
+  });
+  return turns.slice(-HISTORY_TURNS);
+}
+
+// 이어서 고칠 답장, 대본, 협찬
+function lastOf(lines: Line[]) {
+  const line = lines.findLast((one) => 'reply' in one && (one.reply.draft ?? one.reply.script ?? one.reply.deal));
+  if (!line || !('reply' in line)) return null;
+  const { draft, script, deal } = line.reply;
+  return { draft, script, deal };
+}
+
+export function assistantInput(desk: Desk, subject: Subject, lines: Line[], request: string, now = new Date()) {
+  const { deals, isDone, posts, plans, shoots, reels } = desk;
+  const deal = subject.kind === 'deal' ? deals.find(({ id }) => id === subject.id) : undefined;
+  const post = postOf(subject, posts);
+  return {
+    request,
+    today: `${dayKey(now)}, ${dayTitle(now)}`,
+    about: deal
+      ? { deal: { ...dealInfo(deal, isDone(deal.id), now), original: deal.original } }
+      : post && { post: postInfo(post, posts, now) },
+    deals: deals.map((one) => dealInfo(one, isDone(one.id), now)),
+    // 지난 일정은 보내지 않는다
+    plans: plans.filter(({ date }) => date >= dayKey(now)).map(({ title, date, time, kind }) => ({ title, date, time, kind })),
+    posts: posts.map((one) => postInfo(one, posts, now)),
+    works: [
+      ...shoots.map(({ name, scenes, media }) => ({ name, step: '촬영', lines: scenes.map(({ line }) => line), clips: media.length })),
+      ...reels.slice(0, 10).map(({ name }) => ({ name, step: '편집' })),
+    ],
+    last: lastOf(lines),
+    history: historyOf(lines),
+  };
+}
+
+const objects = (value: unknown) =>
+  Array.isArray(value) ? (value.filter((one) => typeof one === 'object' && one !== null) as Record<string, unknown>[]) : [];
+
+export function parseReply(value: unknown): Reply | null {
+  const answer = value as Record<string, unknown> | null;
+  const say = textOr(answer?.say);
+  if (!answer || !say) return null;
+  const script = answer.script as Record<string, unknown> | undefined;
+  const topics = objects(answer.topics).flatMap((one) => {
+    const title = textOr(one.title);
+    return title ? [{ title, note: textOr(one.note) ?? '', like: textOr(one.like) ?? undefined }] : [];
+  });
+  const rows = objects(answer.rows).flatMap((one) => {
+    const name = textOr(one.name);
+    return name ? [{ name, note: textOr(one.note) ?? '', value: textOr(one.value) ?? undefined }] : [];
+  });
+  const scenes = objects(script?.scenes).flatMap((one) => {
+    const line = textOr(one.line);
+    if (!line) return [];
+    const seconds = typeof one.seconds === 'number' && one.seconds >= 1 ? Math.min(60, Math.round(one.seconds)) : 3;
+    return [{ title: textOr(one.title) ?? line, seconds, guide: textOr(one.guide) ?? '원하는 대로', line }];
+  });
+  return {
+    mood: MOODS.find((mood) => mood === answer.mood) ?? 'smile',
+    say,
+    draft: textOr(answer.draft) ?? undefined,
+    topics: topics.length > 0 ? topics : undefined,
+    script: scenes.length > 0 ? { topic: textOr(script?.topic) ?? scenes[0].title, scenes } : undefined,
+    rows: rows.length > 0 ? rows : undefined,
+    deal: parseFound(answer.deal) ?? undefined,
+    next: textsOf(answer.next).slice(0, 3),
+  };
+}
+
+export const askAssistant = (desk: Desk, subject: Subject, lines: Line[], request: string) =>
+  askRelay('assistant', assistantInput(desk, subject, lines, request), parseReply);

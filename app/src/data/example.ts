@@ -31,12 +31,11 @@ export type Deal = {
   // 원문에서 확인한 것
   facts: string[];
   original?: string;
-  // AI가 쓴 답장. 뒤의 둘은 비서에게 말하면 바꿔 준다
-  draft?: string;
-  priceDraft?: string;
-  refuseDraft?: string;
   reelGuide?: Guide;
-  caption?: string;
+  // 돈을 주는지 글에 적혀 있지 않은 협찬
+  feeUnknown?: boolean;
+  // 예시가 아니라 직접 넣은 협찬
+  own?: boolean;
 };
 
 export const DEALS: Deal[] = [
@@ -54,11 +53,6 @@ export const DEALS: Deal[] = [
     asks: ['영상을 광고에 쓰는 기간', '꼭 넣을 문구나 장면'],
     facts: ['원고료 50만 원', '릴스 1편, 스토리 1개', `${dayFrom(11)}까지 게시`],
     original: `안녕하세요, 그린데이 선케어 마케팅팀입니다. 겨울 선케어 캠페인으로 릴스 1편과 스토리 1개를 제안드려요. 원고료는 50만 원이고 ${dayFrom(11)}까지 게시 부탁드립니다. 오늘 18시까지 가능 여부를 알려 주세요.`,
-    draft:
-      '제안 감사합니다. 영상을 광고에 쓰실 기간과 꼭 넣어야 할 문구나 장면을 알려 주시면 확인하고 답드리겠습니다.',
-    priceDraft:
-      '제안 감사합니다. 영상을 광고에 쓰실 기간과 꼭 넣어야 할 문구나 장면을 알려 주세요. 원고료도 함께 조율할 수 있을지 여쭙고 싶습니다.',
-    refuseDraft: '제안 감사합니다. 이번에는 일정이 맞지 않아 함께하기 어려울 것 같아요. 다음에 좋은 기회로 뵙겠습니다.',
   },
   {
     id: 'monoroom',
@@ -74,10 +68,6 @@ export const DEALS: Deal[] = [
     asks: ['꼭 넣을 문구나 장면'],
     facts: ['원고료 80만 원', '릴스 2편', `${dayFrom(18)}까지 게시`, '광고에 3개월 동안 사용'],
     original: `안녕하세요, 모노룸 니트입니다. ${dayFrom(18)}까지 릴스 2편을 80만 원에 진행할 수 있을까요? 영상은 저희 광고에도 3개월 동안 쓰려고 합니다. 내일 12시까지 답을 부탁드려요.`,
-    draft: '제안해 주신 조건을 확인했습니다. 영상에 꼭 넣어야 할 문구나 장면이 있으면 알려 주세요. 보고 바로 답드리겠습니다.',
-    priceDraft:
-      '제안해 주신 조건을 확인했습니다. 광고에 3개월 동안 쓰시는 만큼 원고료를 조율할 수 있을까요? 꼭 넣어야 할 문구나 장면도 알려 주시면 함께 보겠습니다.',
-    refuseDraft: '제안 감사합니다. 이번 달에는 릴스 2편을 맡기 어려워 정중히 사양할게요. 다음에 또 연락 주세요.',
   },
   {
     id: 'harudam',
@@ -110,7 +100,6 @@ export const DEALS: Deal[] = [
       banned: ['무조건', '100%'],
       scenes: ['앱 화면을 3초 이상 보여 주기'],
     },
-    caption: '#광고 코트 하나로 일주일, 오늘은 니트와 입었어요. 코디 기록은 데일리핏 앱으로 해요.',
   },
   {
     id: 'ondonail',
@@ -154,42 +143,40 @@ export const DEALS: Deal[] = [
 ];
 
 export const dealOf = (id: string | null) => DEALS.find((deal) => deal.id === id) ?? null;
-export const feeOf = ({ amount }: Deal) => (amount === null ? '제품 제공' : `${amount}만 원`);
+export const feeOf = ({ amount, feeUnknown }: Pick<Deal, 'amount' | 'feeUnknown'>) =>
+  amount !== null ? `${amount}만 원` : feeUnknown ? '금액 모름' : '제품 제공';
 
 // 만들거나 올린 협찬의 원고료(만 원)
-export const waitingPay = () =>
-  DEALS.filter((deal) => (deal.stage === '제작' || deal.stage === '게시') && deal.amount !== null);
-export const paid = () => DEALS.filter((deal) => deal.stage === '정산');
+export const waitingPay = (deals: Deal[]) =>
+  deals.filter((deal) => (deal.stage === '제작' || deal.stage === '게시') && deal.amount !== null);
+export const paid = (deals: Deal[]) => deals.filter((deal) => deal.stage === '정산');
 export const sumOf = (deals: Deal[]) => deals.reduce((sum, { amount }) => sum + (amount ?? 0), 0);
 
 // 이번 달에 들어온 돈과 들어올 돈
-export function monthPay(now = new Date()) {
-  const thisMonth = ({ payIn }: Deal) => payIn !== undefined && dateFrom(payIn, now).getMonth() === now.getMonth();
-  return { came: sumOf(paid().filter(thisMonth)), left: sumOf(waitingPay().filter(thisMonth)) };
+export function monthPay(deals: Deal[], now = new Date()) {
+  const thisMonth = ({ payIn }: Deal) => {
+    if (payIn === undefined) return false;
+    const day = dateFrom(payIn, now);
+    return day.getMonth() === now.getMonth() && day.getFullYear() === now.getFullYear();
+  };
+  return { came: sumOf(paid(deals).filter(thisMonth)), left: sumOf(waitingPay(deals).filter(thisMonth)) };
 }
 
-export type Message = {
-  id: string;
-  kind: '질문' | '칭찬' | '불만' | '스팸';
-  name: string;
-  when: string;
-  text: string;
-  reply?: string;
-  // 초안을 쓰지 않았거나 묶음에서 뺀 이유
-  note?: string;
-};
+export type Message = { id: string; name: string; when: string; text: string };
 
 export const MESSAGES: Message[] = [
-  { id: 'q1', kind: '질문', name: 'hye_ootd', when: '5분 전', text: '니트 사이즈가 어떻게 돼요?', reply: '프리 사이즈고 어깨너비는 52cm예요. 저는 평소에 55를 입어요.' },
-  { id: 'q2', kind: '질문', name: 'one_look', when: '40분 전', text: '틴트는 어디 제품이에요?', note: '제품 이름을 알 수 없어 초안을 쓰지 않았어요' },
-  { id: 'q3', kind: '질문', name: 'sol.log', when: '2시간 전', text: '영상은 휴대폰으로 찍으세요?', reply: '네, 전부 휴대폰으로 찍고 삼각대만 같이 써요.' },
-  { id: 'p1', kind: '칭찬', name: 'su_daily', when: '2분 전', text: '쿠션 꿀팁 너무 좋아요 바로 따라 했어요', reply: '따라 해 주셨다니 기뻐요! 다음엔 틴트 편도 올릴게요' },
-  { id: 'p2', kind: '칭찬', name: 'minji.mood', when: '18분 전', text: '영상 분위기 너무 좋아요', reply: '고마워요, 오늘도 편안한 밤 보내세요' },
-  { id: 'p3', kind: '칭찬', name: 'jun_fit', when: '1시간 전', text: '코트랑 잘 어울려요. 바지 어디 제품인지 궁금해요', note: '질문이 섞여 있어 묶음에서 뺐어요' },
-  { id: 'c1', kind: '불만', name: 'nari_92', when: '3시간 전', text: '링크가 안 열려요', reply: '불편하셨죠. 링크를 고쳤으니 다시 눌러 봐 주세요.' },
-  { id: 's1', kind: '스팸', name: 'bonus_event', when: '1시간 전', text: '당첨되셨습니다 프로필 링크 확인하세요', note: '답장하지 않고 모아 두기만 했어요' },
-  { id: 's2', kind: '스팸', name: 'follow_up1', when: '4시간 전', text: '팔로워 늘려 드려요', note: '답장하지 않고 모아 두기만 했어요' },
+  { id: 'q1', name: 'hye_ootd', when: '5분 전', text: '니트 사이즈가 어떻게 돼요?' },
+  { id: 'q2', name: 'one_look', when: '40분 전', text: '틴트는 어디 제품이에요?' },
+  { id: 'q3', name: 'sol.log', when: '2시간 전', text: '영상은 휴대폰으로 찍으세요?' },
+  { id: 'p1', name: 'su_daily', when: '2분 전', text: '쿠션 꿀팁 너무 좋아요 바로 따라 했어요' },
+  { id: 'p2', name: 'minji.mood', when: '18분 전', text: '영상 분위기 너무 좋아요' },
+  { id: 'p3', name: 'jun_fit', when: '1시간 전', text: '코트랑 잘 어울려요. 바지 어디 제품인지 궁금해요' },
+  { id: 'c1', name: 'nari_92', when: '3시간 전', text: '링크가 안 열려요' },
+  { id: 's1', name: 'bonus_event', when: '1시간 전', text: '당첨되셨습니다 프로필 링크 확인하세요' },
+  { id: 's2', name: 'follow_up1', when: '4시간 전', text: '팔로워 늘려 드려요' },
 ];
+// 답장에 써도 되는 예시 크리에이터의 사실
+export const ABOUT_ME = ['니트는 프리 사이즈이고 어깨너비는 52cm다', '평소에 55를 입는다', '영상은 모두 휴대폰으로 찍고 삼각대를 쓴다'];
 
 // 저장이 평소보다 많았던 예시 릴스
 export const BEST = { id: 'tint', name: '틴트 릴스', note: '저장이 평소의 2.1배' };

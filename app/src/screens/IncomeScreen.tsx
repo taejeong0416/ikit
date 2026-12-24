@@ -1,16 +1,19 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { kit, Row, Screen, Section } from '../components/kit';
-import { dayFrom, feeOf, monthPay, paid, sumOf, waitingPay } from '../data/example';
+import { dayFrom, feeOf, monthPay, paid, sumOf, waitingPay, type Deal } from '../data/example';
 import { colors, hand, space } from '../theme';
 
 const TAX = 0.033;
 
-export default function IncomeScreen({ onOpenDeal, onBack }: { onOpenDeal: (dealId: string) => void; onBack: () => void }) {
-  const { came, left } = monthPay();
+type Props = { deals: Deal[]; onOpenDeal: (dealId: string) => void; onBack: () => void };
+
+export default function IncomeScreen({ deals, onOpenDeal, onBack }: Props) {
+  const { came, left } = monthPay(deals);
+  const [waiting, done] = [waitingPay(deals), paid(deals)];
   const total = came + left;
   const month = `${new Date().getMonth() + 1}월`;
-  const shown = total > 0 ? total : sumOf(waitingPay());
+  const shown = total > 0 ? total : sumOf(waiting);
   const afterTax = Math.round(shown * 10000 * (1 - TAX)).toLocaleString('ko-KR');
   return (
     <Screen
@@ -33,8 +36,8 @@ export default function IncomeScreen({ onOpenDeal, onBack }: { onOpenDeal: (deal
       )}
       <Text style={[kit.sub, styles.tax]}>{`세금 3.3%를 떼면 ${afterTax}원이에요`}</Text>
 
-      <Section>들어올 돈</Section>
-      {waitingPay().map((deal) => (
+      {waiting.length > 0 && <Section>들어올 돈</Section>}
+      {waiting.map((deal) => (
         <Row
           key={deal.id}
           title={deal.brand}
@@ -43,9 +46,9 @@ export default function IncomeScreen({ onOpenDeal, onBack }: { onOpenDeal: (deal
           onPress={() => onOpenDeal(deal.id)}
         />
       ))}
-      <Section>들어온 돈</Section>
-      {paid().map((deal) => (
-        <Row key={deal.id} title={deal.brand} sub={dayFrom(deal.payIn!)} right={feeOf(deal)} onPress={() => onOpenDeal(deal.id)} />
+      {done.length > 0 && <Section>들어온 돈</Section>}
+      {done.map((deal) => (
+        <Row key={deal.id} title={deal.brand} sub={deal.payIn === undefined ? '입금됐어요' : dayFrom(deal.payIn)} right={feeOf(deal)} onPress={() => onOpenDeal(deal.id)} />
       ))}
     </Screen>
   );

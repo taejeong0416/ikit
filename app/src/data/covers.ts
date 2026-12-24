@@ -16,13 +16,3 @@ export const COVERS: Record<string, number> = {
   blusher: require('../../assets/example/blusher.jpg'),
   closet: require('../../assets/example/closet.jpg'),
 };
-
-// 비서가 권하는 주제의 사진
-export const TOPIC_COVERS: Record<string, number> = {
-  '3분 데일리 메이크업': COVERS.cushion,
-  '팔레트 발색 비교': COVERS.palette,
-  '블러셔 하나만 쓰기': COVERS.blusher,
-  '니트 하나로 두 번 입기': COVERS.knit,
-  '청바지 밑단 줄이기': COVERS.waist,
-  '화장대 정리': COVERS.mascara,
-};

@@ -31,7 +31,7 @@ import TrimBar from '../components/editor/TrimBar';
 import { useDialog } from '../components/Dialog';
 import ImportOverlay from '../components/ImportOverlay';
 import { useToast } from '../components/Toast';
-import { dealOf } from '../data/example';
+import type { Deal } from '../data/example';
 import { confirmScenes, missingOf, scenesLeft } from '../data/guide';
 import { placeLines, type Line } from '../editor/autoCaption';
 import { captionCenter, captionFrame } from '../editor/caption';
@@ -165,12 +165,13 @@ const isIn = (project: Project, { type, id }: Target) => {
 
 type Props = {
   initial: Project;
+  deal: Deal | null;
   // 완성본을 만들었을 때 부른다
   onExported: () => void;
   onBack: () => void;
 };
 
-export default function EditorScreen({ initial, onExported, onBack }: Props) {
+export default function EditorScreen({ initial, deal, onExported, onBack }: Props) {
   const [history, setHistory] = useState<History<Project>>(() => createHistory(initial));
   const [selection, setSelection] = useState<Selection>(null);
   const [time, setTime] = useState(0);
@@ -228,7 +229,6 @@ export default function EditorScreen({ initial, onExported, onBack }: Props) {
   const total = totalDuration(project);
   const toast = useToast();
   const dialog = useDialog();
-  const deal = dealOf(project.dealId);
   const { fontMgr, failed: fontFailed } = useCaptionFont(attempt);
   const exporter = useReelExport();
   const { progress: importing, pick } = useVideoImport();

@@ -11,9 +11,9 @@ import { colors, space } from '../theme';
 
 const withUnit = (metric: Metric, value: number) => `${Math.round(value)}${metric === 'kept' ? '%' : metric === 'watch' ? '초' : ''}`;
 
-type Props = { id: string; onPlan: () => void; onBack: () => void };
+type Props = { id: string; onPlan: () => void; onAsk: () => void; onBack: () => void };
 
-export default function ReelStatsScreen({ id, onPlan, onBack }: Props) {
+export default function ReelStatsScreen({ id, onPlan, onAsk, onBack }: Props) {
   const post = POSTS.find((one) => one.id === id)!;
   const tag = tagOf(post, POSTS);
   const rank = tag && `${withGa(tag.metric)} ${groupName(post, POSTS)} 10개 중 *${rankOf(post, tag.metric, POSTS)}위*`;
@@ -31,6 +31,9 @@ export default function ReelStatsScreen({ id, onPlan, onBack }: Props) {
         </View>
       </View>
       <Body>{readPost(post, POSTS).text}</Body>
+      <View style={styles.ask}>
+        <Button label="왜 그런지 물어보기" kind="secondary" small onPress={onAsk} />
+      </View>
       <View style={styles.list}>
         {compare(post, POSTS).map(({ metric, value, usual, farthest }) => {
           // 큰 쪽이 막대의 85%까지 찬다
@@ -63,6 +66,7 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: space.lg, marginVertical: space.md },
   pic: { width: 90, height: 120 },
   rank: { flex: 1, gap: space.xs },
+  ask: { alignSelf: 'flex-start', marginTop: space.md },
   list: { gap: space.md, marginVertical: space.page },
   line: { flexDirection: 'row', justifyContent: 'space-between' },
   track: { height: 8, marginVertical: space.xs + 2, borderRadius: space.xs, backgroundColor: colors.raised },

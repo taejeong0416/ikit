@@ -1,7 +1,8 @@
+import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import Button from '../components/Button';
-import { Bubble, kit, Screen, Section } from '../components/kit';
+import { Body, Bubble, kit, Screen, Section } from '../components/kit';
 import { useToast } from '../components/Toast';
 import { MESSAGES, type Message } from '../data/example';
 import type { Replies } from '../data/useReplies';
@@ -11,11 +12,34 @@ type Props = { replies: Replies; onWrite: (message: Message) => void; onBack: ()
 
 export default function TalkScreen({ replies, onWrite, onBack }: Props) {
   const toast = useToast();
-  const left = MESSAGES.filter((m) => m.kind !== '스팸' && !replies.isSent(m.id));
-  const praise = left.filter((m) => m.kind === '칭찬' && m.reply);
+  const { written, error, write } = replies;
+  useEffect(() => {
+    if (!written) write();
+  }, [write, written]);
+
+  if (!written) {
+    return (
+      <Screen
+        onBack={onBack}
+        headline={error ? '답장을 쓰지\n못했어요' : '댓글을 읽고\n답장을 쓰고 있어요'}
+        footer={error && <Button label="다시 시도" onPress={write} />}
+      >
+        {error && <Body style={styles.note}>{error}</Body>}
+        {MESSAGES.map((m) => (
+          <View key={m.id} style={styles.talk}>
+            <Text style={kit.sub}>{`${m.name}, ${m.when}`}</Text>
+            <Bubble>{m.text}</Bubble>
+          </View>
+        ))}
+      </Screen>
+    );
+  }
+
+  const left = MESSAGES.filter((m) => written[m.id].kind !== '스팸' && !replies.isSent(m.id));
+  const praise = left.filter((m) => written[m.id].kind === '칭찬' && replies.textOf(m.id) !== '');
   const others = left.filter((m) => !praise.includes(m));
-  const ready = left.filter((m) => m.reply).length;
-  const spam = MESSAGES.filter((m) => m.kind === '스팸').length;
+  const ready = left.filter((m) => replies.textOf(m.id) !== '').length;
+  const spam = MESSAGES.filter((m) => written[m.id].kind === '스팸').length;
 
   const send = (...messages: Message[]) => {
     replies.send(...messages.map((m) => m.id));
@@ -23,14 +47,14 @@ export default function TalkScreen({ replies, onWrite, onBack }: Props) {
   };
 
   const talk = (m: Message) => {
-    const reply = replies.textOf(m.id, m.reply);
+    const reply = replies.textOf(m.id);
     return (
       <View style={styles.talk}>
         <Text style={kit.sub}>{`${m.name}, ${m.when}`}</Text>
         <Bubble>{m.text}</Bubble>
         {reply !== '' && (
           <>
-            <Text style={[kit.sub, kit.right]}>{!replies.isEdited(m.id) ? 'AI가 쓴 답장' : m.reply ? '내가 고친 답장' : '내가 쓴 답장'}</Text>
+            <Text style={[kit.sub, kit.right]}>{!replies.isEdited(m.id) ? 'AI가 쓴 답장' : written[m.id].reply ? '내가 고친 답장' : '내가 쓴 답장'}</Text>
             <Bubble mine>{reply}</Bubble>
           </>
         )}
@@ -59,20 +83,21 @@ export default function TalkScreen({ replies, onWrite, onBack }: Props) {
 
       {others.length > 0 && <Section>하나씩 확인해요</Section>}
       {others.map((m) => {
-        const written = replies.textOf(m.id, m.reply) !== '';
+        const answered = replies.textOf(m.id) !== '';
+        const { note } = written[m.id];
         return (
           <View key={m.id} style={styles.item}>
             {talk(m)}
-            {m.note && !written && <Text style={[kit.sub, styles.note]}>{m.note}</Text>}
-            <View style={[styles.actions, !written && styles.start]}>
+            {!answered && <Body style={[kit.sub, styles.note]}>{note}</Body>}
+            <View style={[styles.actions, !answered && styles.start]}>
               <Button
-                label={written ? '고치기' : '직접 답하기'}
+                label={answered ? '고치기' : '직접 답하기'}
                 small
                 kind="secondary"
-                accessibilityLabel={`${m.name} 답장 ${written ? '고치기' : '직접 쓰기'}`}
+                accessibilityLabel={`${m.name} 답장 ${answered ? '고치기' : '직접 쓰기'}`}
                 onPress={() => onWrite(m)}
               />
-              {written && (
+              {answered && (
                 <Button
                   label="보내기"
                   small
@@ -85,7 +110,7 @@ export default function TalkScreen({ replies, onWrite, onBack }: Props) {
         );
       })}
 
-      <Text style={[kit.sub, styles.spam]}>{`스팸 ${spam}개는 답장하지 않고 따로 모아 뒀어요.`}</Text>
+      {spam > 0 && <Text style={[kit.sub, styles.spam]}>{`스팸 ${spam}개는 답장하지 않고 따로 모아 뒀어요.`}</Text>}
     </Screen>
   );
 }
