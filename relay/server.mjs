@@ -4,14 +4,15 @@ import http from 'node:http';
 import os from 'node:os';
 import { pathToFileURL } from 'node:url';
 
-import { SCHEMA, SYSTEM } from './prompt.mjs';
+import { TASKS } from './prompt.mjs';
 
 const MAX_BODY = 64 * 1024;
 const MAX_RUNNING = 2;
 
-export function askClaude(input, { bin = process.env.CLAUDE_BIN || 'claude', model = process.env.CLAUDE_MODEL || 'claude-sonnet-5-6', timeoutMs = 50000 } = {}) {
+export function askClaude(input, task = 'chat', { bin = process.env.CLAUDE_BIN || 'claude', model = process.env.CLAUDE_MODEL || 'claude-sonnet-5-6', timeoutMs = 50000 } = {}) {
+  const { schema, system } = TASKS[task];
   const args = [
-    '-p', '--model', model, '--output-format', 'json', '--json-schema', JSON.stringify(SCHEMA), '--system-prompt', SYSTEM,
+    '-p', '--model', model, '--output-format', 'json', '--json-schema', JSON.stringify(schema), '--system-prompt', system,
     '--tools', '', '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence',
   ];
   return new Promise((resolve, reject) => {
@@ -48,7 +49,8 @@ export function createRelay({ key, ask = askClaude }) {
     };
     if (req.method === 'GET' && req.url === '/health') return send(200, { ok: true });
     if (!timingSafeEqual(digest(req.headers.authorization ?? ''), expected)) return send(401, { error: 'key' });
-    if (req.method !== 'POST' || req.url !== '/chat') return send(404, { error: 'path' });
+    const task = (req.url ?? '').slice(1);
+    if (req.method !== 'POST' || !Object.hasOwn(TASKS, task)) return send(404, { error: 'path' });
     if (running >= MAX_RUNNING) return send(429, { error: 'busy' });
     running += 1;
     try {
@@ -65,11 +67,11 @@ export function createRelay({ key, ask = askClaude }) {
       } catch {
         return send(400, { error: 'json' });
       }
-      if (typeof input?.request !== 'string') return send(400, { error: 'request' });
-      send(200, await ask(input));
+      if (TASKS[task].needs.some((name) => input?.[name] === undefined)) return send(400, { error: 'request' });
+      send(200, await ask(input, task));
     } catch (e) {
       // 자막과 요청은 기록에 남기지 않는다
-      console.error(new Date().toISOString(), e.message);
+      console.error(new Date().toISOString(), task, e.message);
       if (!res.headersSent) send(502, { error: 'claude' });
     } finally {
       running -= 1;

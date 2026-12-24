@@ -9,8 +9,8 @@ const answer = { reply: '컷 1을 지웠어요.', edits: [{ do: 'delete_cut', cu
 async function withRelay(ask, run) {
   const server = createRelay({ key, ask });
   await new Promise((done) => server.listen(0, done));
-  const url = `http://127.0.0.1:${server.address().port}/chat`;
-  const post = (body, auth = `Bearer ${key}`) => fetch(url, { method: 'POST', headers: { authorization: auth }, body });
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const post = (body, auth = `Bearer ${key}`, task = 'chat') => fetch(`${url}/${task}`, { method: 'POST', headers: { authorization: auth }, body });
   try {
     await run(post);
   } finally {
@@ -57,5 +57,20 @@ test('동시에 두 개까지만 받고, 실패하면 502를 준다', async () =
     release();
     assert.deepEqual((await Promise.all(first)).map((r) => r.status), [200, 200]);
     assert.equal((await post('{"request":"fail"}')).status, 502);
+  });
+});
+
+test('주소에 맞는 요청으로 넘기고, 필요한 입력이 없으면 막는다', async () => {
+  const auth = `Bearer ${key}`;
+  const seen = [];
+  await withRelay(async (_input, task) => (seen.push(task), answer), async (post) => {
+    assert.equal((await post('{"request":"안녕","today":"2026-12-24"}', auth, 'assistant')).status, 200);
+    assert.equal((await post('{"name":"릴스","captions":[]}', auth, 'caption')).status, 200);
+    assert.equal((await post('{"comments":[]}', auth, 'replies')).status, 200);
+    assert.deepEqual(seen, ['assistant', 'caption', 'replies']);
+    assert.equal((await post('{"request":"안녕"}', auth, 'assistant')).status, 400);
+    assert.equal((await post('null', auth, 'replies')).status, 400);
+    assert.equal((await post('{"request":"x"}', auth, 'toString')).status, 404);
+    assert.equal((await post('{"comments":[]}', 'Bearer wrong', 'replies')).status, 401);
   });
 });
