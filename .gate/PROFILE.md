@@ -22,7 +22,7 @@ wiki/09-모바일-편집기.md의 구축 단계를 따르고, 지금은 0단계 
 
 ## 산출물
 
-코드 말고는 위키 문서 wiki/09-모바일-편집기.md와 wiki/결정-기록.md가 함께 바뀐다. DB 마이그레이션과 서버 인프라는 아직 없다. 지금은 밖으로 배포하지 않는다.
+코드 말고는 위키 문서 wiki/09-모바일-편집기.md와 wiki/결정-기록.md가 함께 바뀐다. DB 마이그레이션은 아직 없고, 서버는 Claude에 요청을 넘기는 중계 서버(relay/)만 있다. 앱 스토어에는 출시하지 않고, 아이폰용 시제품만 TestFlight로 나눠 준다.
 
 ## 코드 위치
 
@@ -30,7 +30,7 @@ app/ 아래에는 React Native(Expo), TypeScript, react-native-skia 코드가 �
 
 ## 실행 환경
 
-이 PC에서 안드로이드로 빌드하고 USB로 연결한 기기에서 확인한다. Android SDK는 E:\Android\Sdk에 있다. iOS는 나중에 같은 코드로 만든다.
+이 PC에서 안드로이드로 빌드하고 USB로 연결한 기기에서 확인한다. Android SDK는 E:\Android\Sdk에 있다. iOS는 같은 코드를 EAS 클라우드에서 빌드하고 TestFlight로 설치해 확인한다.
 
 ## 단계
 
