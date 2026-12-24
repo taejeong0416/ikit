@@ -1,6 +1,6 @@
 import { addCaption, createProject, trimClip } from '../../editor/project';
 import { addOverlay, TEXT_DEFAULTS } from '../../editor/overlays';
-import { checkGuide, confirmScenes, isSceneDone, missingOf, scenesLeft } from '../guide';
+import { checkGuide, confirmScenes, isSceneDone, missingOf, scenesLeft, skipMissing, skipScenes, unskip } from '../guide';
 
 const guide = { phrases: ['데일리핏 앱', '7일 무료'], banned: ['무조건'], scenes: [] };
 const base = createProject('r', [{ id: 'a', kind: 'video', file: 'a.mp4', duration: 6, thumbs: ['a.jpg'], thumbEvery: 1 }], null);
@@ -41,4 +41,15 @@ test('넣었다고 답한 장면은 다시 묻지 않는다', () => {
   const answered = confirmScenes(scenes, base);
   expect(isSceneDone(answered, '앱 화면')).toBe(true);
   expect(scenesLeft(scenes, answered)).toEqual([]);
+});
+
+test('넘긴 조건은 다시 묻지 않고, 되돌리면 다시 묻는다', () => {
+  const scenes = { ...guide, scenes: ['앱 화면'] };
+  const project = addCaption(base, 0, '무조건 빠져요').project;
+  const passed = skipScenes(scenes, skipMissing(scenes, project));
+  expect(missingOf(scenes, passed)).toEqual([]);
+  expect(scenesLeft(scenes, passed)).toEqual([]);
+  expect(isSceneDone(passed, '앱 화면')).toBe(false);
+  expect(unskip(passed).checked).toEqual([]);
+  expect(missingOf(scenes, unskip(passed))).toHaveLength(3);
 });

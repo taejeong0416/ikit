@@ -1,6 +1,6 @@
 import type { Project } from '../editor/project';
 import { BEST, feeOf, type Deal } from './example';
-import { checkGuide, isSceneDone, type Guide } from './guide';
+import { AD_KEY, bannedKey, checkGuide, isSceneDone, isSkipped, phraseKey, sceneKey, type Guide } from './guide';
 import type { Shoot } from './shoot';
 
 export type Suggestion = {
@@ -17,20 +17,32 @@ export type Suggestion = {
     | { kind: 'plan' | 'talk' | 'pick' | 'paste' | 'connect' };
 };
 
-export type Check = { text: string; done: boolean };
+// keys는 넘길 때 릴스에 적는 이름이다
+export type Check = { text: string; done: boolean; skipped: boolean; keys: string[] };
+export const isLeft = ({ done, skipped }: Check) => !done && !skipped;
+
+const checkOf = (project: Project | null, text: string, done: boolean, keys: string[]): Check => ({
+  text,
+  done,
+  skipped: !done && project !== null && keys.every((key) => isSkipped(project, key)),
+  keys,
+});
 
 // 협찬 영상에 지킬 것. 편집을 시작하지 않았으면 project가 null이다
 export function dealChecks(guide: Guide, project: Project | null): Check[] {
   const made = project && checkGuide(guide, project);
+  const used = made?.banned.filter(({ found }) => found) ?? [];
   return [
-    ...guide.scenes.map((text) => ({ text, done: project !== null && isSceneDone(project, text) })),
-    ...guide.phrases.map((text, i) => ({ text: `"${text}" 넣기`, done: made !== null && made.phrases[i].found })),
+    ...guide.scenes.map((text) => checkOf(project, text, project !== null && isSceneDone(project, text), [sceneKey(text)])),
+    ...guide.phrases.map((text, i) => checkOf(project, `"${text}" 넣기`, made !== null && made.phrases[i].found, [phraseKey(text)])),
     ...(guide.banned.length > 0
       ? [
-          {
-            text: `${guide.banned.map((text) => `"${text}"`).join(', ')} 쓰지 않기`,
-            done: made === null || made.banned.every(({ found }) => !found),
-          },
+          checkOf(
+            project,
+            `${guide.banned.map((text) => `"${text}"`).join(', ')} 쓰지 않기`,
+            used.length === 0,
+            used.map(({ text }) => bannedKey(text)),
+          ),
         ]
       : []),
   ];
@@ -41,20 +53,19 @@ export function publishChecks(guide: Guide, project: Project, caption: string): 
   const { phrases, banned } = checkGuide(guide, project);
   const has = (text: string) => caption.replace(/\s/g, '').includes(text.replace(/\s/g, ''));
   const ad = caption.split('\n')[0].includes('#광고');
-  const used = banned.filter(({ text, found }) => found || has(text)).map(({ text }) => `"${text}"`);
+  const used = banned.filter(({ text, found }) => found || has(text)).map(({ text }) => text);
   return [
-    ...guide.scenes.map((text) => ({ text, done: isSceneDone(project, text) })),
-    { text: ad ? '첫 줄에 #광고가 있어요' : '첫 줄에 #광고를 적어 주세요', done: ad },
-    ...phrases.map(({ text, found }) =>
-      found || has(text)
-        ? { text: `"${text}" 문구가 들어갔어요`, done: true }
-        : { text: `"${text}" 문구가 빠졌어요`, done: false },
-    ),
+    ...guide.scenes.map((text) => checkOf(project, text, isSceneDone(project, text), [sceneKey(text)])),
+    checkOf(project, ad ? '첫 줄에 #광고가 있어요' : '첫 줄에 #광고를 적어 주세요', ad, [AD_KEY]),
+    ...phrases.map(({ text, found }) => {
+      const done = found || has(text);
+      return checkOf(project, `"${text}" 문구가 ${done ? '들어갔어요' : '빠졌어요'}`, done, [phraseKey(text)]);
+    }),
     ...(banned.length === 0
       ? []
       : used.length === 0
-        ? [{ text: '쓰면 안 되는 말이 없어요', done: true }]
-        : [{ text: `쓰면 안 되는 말이 있어요: ${used.join(', ')}`, done: false }]),
+        ? [checkOf(project, '쓰면 안 되는 말이 없어요', true, [])]
+        : [checkOf(project, `쓰면 안 되는 말이 있어요: ${used.map((text) => `"${text}"`).join(', ')}`, false, used.map(bannedKey))]),
   ];
 }
 

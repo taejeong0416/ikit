@@ -32,7 +32,7 @@ import { useDialog } from '../components/Dialog';
 import ImportOverlay from '../components/ImportOverlay';
 import { useToast } from '../components/Toast';
 import type { Deal } from '../data/example';
-import { confirmScenes, missingOf, scenesLeft } from '../data/guide';
+import { confirmScenes, missingOf, scenesLeft, skipMissing, skipScenes } from '../data/guide';
 import { placeLines, type Line } from '../editor/autoCaption';
 import { captionCenter, captionFrame } from '../editor/caption';
 import { askChat } from '../editor/chatClient';
@@ -1041,28 +1041,33 @@ export default function EditorScreen({ initial, deal, onExported, onBack }: Prop
     const guide = deal?.reelGuide;
     const scenes = guide ? scenesLeft(guide, project) : [];
     if (!guide || scenes.length === 0) return startExport();
+    // 답한 것은 실행 취소에 남기지 않는다
+    const answer = (change: typeof confirmScenes) => () => {
+      setHistory((now) => ({ ...now, present: change(guide, now.present) }));
+      startExport();
+    };
     dialog({
       title: '이 장면을 넣었나요?',
       body: scenes.join('\n'),
-      other: { label: '그대로 내보내기', onPress: startExport },
-      action: {
-        label: '넣었어요',
-        onPress: () => {
-          // 답한 것은 실행 취소에 남기지 않는다
-          setHistory((now) => ({ ...now, present: confirmScenes(guide, now.present) }));
-          startExport();
-        },
-      },
+      other: { label: '그대로 내보내기', onPress: answer(skipScenes) },
+      action: { label: '넣었어요', onPress: answer(confirmScenes) },
     });
   };
   const checkExport = () => {
     pausePreview();
-    const missing = deal?.reelGuide ? missingOf(deal.reelGuide, project) : [];
-    if (missing.length === 0) return askScenes();
+    const guide = deal?.reelGuide;
+    const missing = guide ? missingOf(guide, project) : [];
+    if (!guide || missing.length === 0) return askScenes();
     dialog({
       title: '협찬 조건을 확인해 주세요',
       body: missing.join('\n'),
-      other: { label: '그대로 내보내기', onPress: askScenes },
+      other: {
+        label: '그대로 내보내기',
+        onPress: () => {
+          setHistory((now) => ({ ...now, present: skipMissing(guide, now.present) }));
+          askScenes();
+        },
+      },
       action: { label: '자막 고치기', onPress: () => openTray('captions') },
     });
   };

@@ -1,7 +1,8 @@
 import { addCaption, createProject } from '../../editor/project';
 import { DEALS } from '../example';
 import { createShoot } from '../shoot';
-import { dealChecks, firstSuggestions, isUrgent, publishChecks, suggest } from '../suggestions';
+import { skip } from '../guide';
+import { dealChecks, firstSuggestions, isLeft, isUrgent, publishChecks, suggest } from '../suggestions';
 
 jest.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: {} }));
 
@@ -71,5 +72,18 @@ test('직접 넣은 협찬은 예시를 꺼도 먼저 나온다', () => {
 
 test('쓰면 안 되는 말이 없는 협찬에는 그 조건을 보이지 않는다', () => {
   const guide = { phrases: ['촉촉'], banned: [], scenes: [] };
-  expect(dealChecks(guide, null)).toEqual([{ text: '"촉촉" 넣기', done: false }]);
+  expect(dealChecks(guide, null).map(({ text, done }) => [text, done])).toEqual([['"촉촉" 넣기', false]]);
+});
+
+test('넘긴 조건은 남은 조건으로 세지 않는다', () => {
+  const guide = { phrases: ['데일리핏 앱'], banned: ['무조건'], scenes: ['앱 화면'] };
+  const base = createProject('r', [{ id: 'a', kind: 'video', file: 'a.mp4', duration: 3, thumbs: [], thumbEvery: 1 }], null);
+  const project = addCaption(base, 1, '무조건 돼요').project;
+  const left = publishChecks(guide, project, '운동해요').filter(isLeft);
+  expect(left).toHaveLength(4);
+  const passed = skip(project, left.flatMap(({ keys }) => keys));
+  const checks = publishChecks(guide, passed, '운동해요');
+  expect(checks.filter(isLeft)).toEqual([]);
+  expect(checks.every(({ done, skipped }) => !done && skipped)).toBe(true);
+  expect(dealChecks(guide, passed).filter(isLeft)).toEqual([]);
 });

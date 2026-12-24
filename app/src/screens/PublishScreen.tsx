@@ -6,7 +6,8 @@ import Button from '../components/Button';
 import { Body, CheckLine, Flow, kit, Pic, Screen, Section } from '../components/kit';
 import { useToast } from '../components/Toast';
 import type { Deal } from '../data/example';
-import { countWord, publishChecks } from '../data/suggestions';
+import { skip, unskip } from '../data/guide';
+import { countWord, isLeft, publishChecks } from '../data/suggestions';
 import { writeCaption } from '../data/writer';
 import type { Project } from '../editor/project';
 import { hand, space } from '../theme';
@@ -16,11 +17,12 @@ type Props = {
   project: Project;
   cover: string | undefined;
   deal: Deal | null;
+  onSave: (project: Project) => void;
   onWrite: (writing: Writing) => void;
   onBack: () => void;
 };
 
-export default function PublishScreen({ project, cover, deal, onWrite, onBack }: Props) {
+export default function PublishScreen({ project, cover, deal, onSave, onWrite, onBack }: Props) {
   const toast = useToast();
   const [caption, setCaption] = useState('');
   // 고치지 않은 AI의 캡션인지
@@ -47,7 +49,7 @@ export default function PublishScreen({ project, cover, deal, onWrite, onBack }:
     };
   }, []);
   const checks = deal?.reelGuide ? publishChecks(deal.reelGuide, project, caption) : [];
-  const left = checks.filter(({ done }) => !done).length;
+  const left = checks.filter(isLeft);
   const change = (text: string) => {
     setCaption(text);
     setByAi(false);
@@ -57,7 +59,7 @@ export default function PublishScreen({ project, cover, deal, onWrite, onBack }:
   return (
     <Screen
       onBack={onBack}
-      headline={asking ? '캡션을 쓰고\n있어요' : left === 0 ? '이제 올려도 돼요' : `*${countWord(left)} 가지*만\n더 고쳐 주세요`}
+      headline={asking ? '캡션을 쓰고\n있어요' : left.length === 0 ? '이제 올려도 돼요' : `*${countWord(left.length)} 가지*만\n더 고쳐 주세요`}
       footer={
         caption === '' ? (
           <Button label="직접 적기" disabled={asking} onPress={write} />
@@ -83,11 +85,26 @@ export default function PublishScreen({ project, cover, deal, onWrite, onBack }:
       {checks.length > 0 && (
         <>
           <Section>{`${deal!.short} 조건을 확인했어요`}</Section>
-          {checks.map(({ text, done }) => (
-            <CheckLine key={text} icon={done ? Check : CircleAlert} strong={!done}>
-              {text}
+          {checks.map((check) => (
+            <CheckLine key={check.text} icon={check.done ? Check : CircleAlert} strong={isLeft(check)} dim={check.skipped}>
+              {check.text}
             </CheckLine>
           ))}
+          {!asking && left.length > 0 && (
+            <View style={styles.skip}>
+              <Button
+                label="무시하고 넘어가기"
+                kind="secondary"
+                small
+                onPress={() => onSave(skip(project, left.flatMap(({ keys }) => keys)))}
+              />
+            </View>
+          )}
+          {left.length === 0 && checks.some(({ skipped }) => skipped) && (
+            <View style={styles.skip}>
+              <Button label="다시 확인하기" kind="secondary" small onPress={() => onSave(unskip(project))} />
+            </View>
+          )}
           <Text style={[kit.sub, styles.note]}>참고용 확인이고, 법률 자문이 아니에요.</Text>
         </>
       )}
@@ -103,5 +120,6 @@ const styles = StyleSheet.create({
   post: { flexDirection: 'row', gap: space.lg, marginTop: space.md, marginBottom: space.page },
   cover: { width: 104, height: 168, ...hand.button },
   edit: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.sm },
+  skip: { flexDirection: 'row', marginTop: space.sm },
   note: { marginTop: space.sm },
 });

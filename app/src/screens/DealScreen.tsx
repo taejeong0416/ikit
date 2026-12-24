@@ -6,7 +6,7 @@ import Button from '../components/Button';
 import { Bubble, CheckLine, Flow, kit, Pic, Screen, Section } from '../components/kit';
 import { NEXT_STEP } from '../data/deals';
 import { feeOf, type Deal } from '../data/example';
-import { countWord, type Check } from '../data/suggestions';
+import { countWord, isLeft, type Check } from '../data/suggestions';
 import { colors, hand, size, space } from '../theme';
 
 type Props = {
@@ -31,7 +31,7 @@ const STEP_OF = { 제안: 0, 방문: 1, 제작: 1, 게시: 3, 정산: 3 } as con
 export default function DealScreen(props: Props) {
   const { deal, sent, cover, checks, finished, onReply, onEdit, onNext, onDelete, onBack } = props;
   const [reading, setReading] = useState(false);
-  const left = checks.filter((check) => !check.done);
+  const left = checks.filter(isLeft);
   const making = deal.stage === '제작';
   const asking = deal.stage === '제안' && sent === null;
   const next = asking ? undefined : NEXT_STEP[deal.stage];
@@ -100,9 +100,9 @@ export default function DealScreen(props: Props) {
             {text}
           </CheckLine>
         ))}
-        {checks.map(({ text, done }) => (
-          <CheckLine key={text} icon={done ? SquareCheck : Square} strong={!done} dim={done}>
-            {text}
+        {checks.map((check) => (
+          <CheckLine key={check.text} icon={check.done ? SquareCheck : Square} strong={isLeft(check)} dim={!isLeft(check)}>
+            {check.text}
           </CheckLine>
         ))}
       </View>

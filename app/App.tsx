@@ -29,7 +29,7 @@ import {
   saveShoot,
   type Shoot,
 } from './src/data/shoot';
-import { dealChecks, firstSuggestions, suggest, type Suggestion } from './src/data/suggestions';
+import { dealChecks, firstSuggestions, isLeft, suggest, type Suggestion } from './src/data/suggestions';
 import { useExample } from './src/data/useExample';
 import { useReplies } from './src/data/useReplies';
 import { createProject, freeName, newId, type Media, type Project } from './src/editor/project';
@@ -136,7 +136,7 @@ function Main({ onImporting }: { onImporting: (text: string | null) => void }) {
       ),
     [reels, saved],
   );
-  const leftOf = (dealId: string) => (reelOf(dealId) ? (checks[dealId] ?? []).filter(({ done }) => !done).length : null);
+  const leftOf = (dealId: string) => (reelOf(dealId) ? (checks[dealId] ?? []).filter(isLeft).length : null);
   const mediaCover = (shoot: Shoot, media: Media) => reelFile(shoot.id, media.thumbs[0]).uri;
   const shootCover = (shoot: Shoot) => (shoot.media.length > 0 ? mediaCover(shoot, shoot.media[0]) : undefined);
 
@@ -332,6 +332,10 @@ function Main({ onImporting }: { onImporting: (text: string | null) => void }) {
             project={project}
             cover={reels.find(({ id }) => id === page.id)?.cover}
             deal={dealOf(project.dealId)}
+            onSave={(next) => {
+              saveReel(next);
+              refresh();
+            }}
             onWrite={setWriting}
             onBack={back}
           />
