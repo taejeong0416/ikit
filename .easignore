@@ -1,0 +1,20 @@
+# 이 파일이 있으면 EAS는 .gitignore를 읽지 않으므로 올리지 않을 것을 모두 적는다
+/*
+!/app
+
+node_modules/
+.expo/
+.env*
+/app/android
+/app/ios
+/app/modules/*/android/build
+/app/dist
+
+*.jks
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+*.orig.*
+*.tsbuildinfo
