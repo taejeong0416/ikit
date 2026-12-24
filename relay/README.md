@@ -1,12 +1,19 @@
-# 채팅 중계 서버
+# Claude 중계 서버
 
-편집기의 채팅을 Claude Code에 넘기고, 답을 편집 명령으로 돌려준다. 본인 휴대폰에서 시험하는 용도이며 본인의 Claude 구독을 쓴다. 다른 사람이 쓰게 할 때는 API 키로 바꾼다.
+앱의 AI 요청을 Claude Code에 넘기고, 정해 둔 형식의 답을 돌려준다. 본인 휴대폰에서 시험하는 용도이며 본인의 Claude 구독을 쓴다. 다른 사람이 쓰게 할 때는 API 키로 바꾼다.
 
 ## 동작
 
-- `POST /chat`은 `Authorization: Bearer <RELAY_KEY>`가 맞는 요청만 받는다. 본문은 64KB까지, 동시 요청은 두 개까지 받는다.
-- `GET /health`는 서버가 떠 있는지 알려 준다.
-- Claude Code는 도구 없이 실행하고, 답은 prompt.mjs의 형식으로만 받는다.
+| 주소 | 하는 일 |
+|---|---|
+| `POST /chat` | 편집기 채팅을 편집 명령으로 바꾼다 |
+| `POST /assistant` | 비서의 답과 답장, 대본, 주제, 협찬 카드를 쓴다 |
+| `POST /caption` | 릴스의 캡션을 쓴다 |
+| `POST /replies` | 댓글을 나누고 답장을 쓴다 |
+| `GET /health` | 서버가 떠 있는지 알려 준다 |
+
+- `POST` 요청은 `Authorization: Bearer <RELAY_KEY>`가 맞아야 받는다. 본문은 64KB까지, 동시 요청은 두 개까지 받는다.
+- Claude Code는 도구 없이 실행하고, 답은 prompt.mjs에 요청마다 정한 형식으로만 받는다.
 
 ## 환경 변수
 
@@ -41,3 +48,4 @@ ikit.168.138.36.235.sslip.io {
 - 서버 검사: `node --test relay/server.test.mjs`
 - 이 PC의 구독으로 실제 요청 시험: `node relay/try.mjs`
 - 서버의 구독으로 실제 요청 시험: `/opt/ikit`에서 `docker compose exec relay node try.mjs`
+- 한 가지만 시험할 때는 끝에 `chat`, `assistant`, `caption`, `replies` 가운데 하나를 붙인다
