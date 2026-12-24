@@ -8,6 +8,7 @@ import type { Deal } from '../data/example';
 import { dayKey, dayOf, PLAN_KINDS, timeKey, type Plan } from '../data/plans';
 import { colors, disabledOpacity, fonts, fontSize, hand, hitArea, size, space } from '../theme';
 import Button from './Button';
+import { DialogView } from './Dialog';
 import { kit, Section } from './kit';
 import MonthView from './MonthView';
 
@@ -59,6 +60,7 @@ export default function PlanSheet({ plan, deals, onSave, onDelete, onClose }: Pr
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const [draft, setDraft] = useState(plan);
   const [open, setOpen] = useState<'date' | 'time' | null>(null);
+  const [asking, setAsking] = useState(false);
   const [month, setMonth] = useState(() => dayOf(plan.date));
   const { title, date, time, kind, dealId } = draft;
   const set = (part: Partial<Plan>) => setDraft((old) => ({ ...old, ...part }));
@@ -66,6 +68,10 @@ export default function PlanSheet({ plan, deals, onSave, onDelete, onClose }: Pr
     Keyboard.dismiss();
     setMonth(dayOf(date));
     setOpen(open === part ? null : part);
+  };
+  const ask = () => {
+    Keyboard.dismiss();
+    setAsking(true);
   };
   const [hour, minute] = time ? time.split(':').map(Number) : [null, null];
   const blank = title.trim() === '';
@@ -75,7 +81,7 @@ export default function PlanSheet({ plan, deals, onSave, onDelete, onClose }: Pr
       animationType="slide"
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={onClose}
+      onRequestClose={asking ? () => setAsking(false) : onClose}
       onShow={() => {
         if (!onDelete) inputRef.current?.focus();
       }}
@@ -177,11 +183,23 @@ export default function PlanSheet({ plan, deals, onSave, onDelete, onClose }: Pr
           )}
           {onDelete && (
             <View style={styles.delete}>
-              <Button kind="secondary" label="일정 지우기" onPress={onDelete} />
+              <Button kind="secondary" label="일정 지우기" onPress={ask} />
             </View>
           )}
         </ScrollView>
       </View>
+      {asking && onDelete && (
+        <View style={StyleSheet.absoluteFill}>
+          <DialogView
+            dialog={{
+              title: '일정을 지울까요?',
+              body: `${plan.title} 일정이 사라져요.`,
+              action: { label: '지우기', onPress: onDelete },
+            }}
+            onClose={() => setAsking(false)}
+          />
+        </View>
+      )}
     </Modal>
   );
 }

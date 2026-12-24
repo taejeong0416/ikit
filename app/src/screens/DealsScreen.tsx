@@ -3,7 +3,6 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-na
 import { CalendarDays, CalendarPlus, ChevronRight, ClipboardPaste, LayoutGrid, ListChecks } from 'lucide-react-native';
 
 import Button from '../components/Button';
-import { useDialog } from '../components/Dialog';
 import { Body, kit, Pic, Row, Screen, Section, Slot } from '../components/kit';
 import { MarkedText } from '../components/Marker';
 import MonthView, { kindColor, type DayLabel } from '../components/MonthView';
@@ -46,7 +45,6 @@ const labelOf = ({ event, plan }: Entry): DayLabel =>
 function Calendar({ deals, isDone, onOpenDeal, day, onDay }: Props & { day: Date }) {
   const now = new Date();
   const { height } = useWindowDimensions();
-  const dialog = useDialog();
   const [plans, setPlans] = useState(listPlans);
   const [editing, setEditing] = useState<Plan | null>(null);
   const events = dealEvents(deals, isDone, now);
@@ -57,12 +55,6 @@ function Calendar({ deals, isDone, onOpenDeal, day, onDay }: Props & { day: Date
     setEditing(null);
   };
   const add = () => setEditing({ id: newId('s'), title: '', date: dayKey(day), kind: null, time: null, dealId: null });
-  const remove = ({ id, title }: Plan) =>
-    dialog({
-      title: '일정을 지울까요?',
-      body: `${title} 일정이 사라져요.`,
-      action: { label: '지우기', onPress: () => change(dropPlan(plans, id)) },
-    });
   const subOf = ({ time, kind, dealId }: Plan) =>
     [time, kind, deals.find((deal) => deal.id === dealId)?.brand].filter(Boolean).join(', ') || '직접 추가한 일정';
 
@@ -113,7 +105,7 @@ function Calendar({ deals, isDone, onOpenDeal, day, onDay }: Props & { day: Date
             change(putPlan(plans, plan));
             onDay(dayOf(plan.date));
           }}
-          onDelete={plans.includes(editing) ? () => remove(editing) : undefined}
+          onDelete={plans.includes(editing) ? () => change(dropPlan(plans, editing.id)) : undefined}
           onClose={() => setEditing(null)}
         />
       )}
