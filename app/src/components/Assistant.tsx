@@ -20,12 +20,12 @@ const PICTURES: Record<Mood, number> = {
 const LABEL = '비서 캐릭터';
 const FACE = { width: 40, height: 34 };
 const SMALL = { width: 80, height: 68 };
-const LARGE = { width: 112, height: 95 };
+export const LARGE = { width: 112, height: 95 };
 
 const effect = Skia.RuntimeEffect.Make(SKSL)!;
 const SAMPLING = { filter: FilterMode.Linear, mipmap: MipmapMode.Linear };
 // Canvas에 첫 그림이 나올 때까지 멈춘 그림을 함께 보여 주는 시간(초)
-const LEAD = 0.5;
+const LEAD = 0.8;
 
 type BodyProps = { mood: Mood; asking: boolean; box: typeof SMALL | typeof LARGE };
 

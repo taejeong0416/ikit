@@ -7,6 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import AskBar from './src/components/AskBar';
 import { DialogProvider, useDialog } from './src/components/Dialog';
 import ImportOverlay from './src/components/ImportOverlay';
+import Splash from './src/components/Splash';
 import TabBar from './src/components/TabBar';
 import type { Tab } from './src/components/TabIcon';
 import { ToastProvider, useToast } from './src/components/Toast';
@@ -480,6 +481,9 @@ export default function App() {
     [fonts.hand]: require('@expo-google-fonts/nanum-pen-script/400Regular/NanumPenScript_400Regular.ttf'),
   });
   const [importing, setImporting] = useState<string | null>(null);
+  // 스플래시가 끝나 갈 때 홈을 그리고, 홈이 나오면 스플래시를 치운다
+  const [entered, setEntered] = useState(false);
+  const [splash, setSplash] = useState(true);
 
   if (!fontsLoaded && !fontError) {
     return <View style={styles.root} />;
@@ -491,10 +495,11 @@ export default function App() {
       <SafeAreaView style={styles.root} edges={['top']}>
         <ToastProvider>
           <DialogProvider>
-            <Main onImporting={setImporting} />
+            {entered && <Main onImporting={setImporting} />}
           </DialogProvider>
         </ToastProvider>
         {importing && <ImportOverlay text={importing} />}
+        {splash && <Splash entered={entered} onEnter={() => setEntered(true)} onDone={() => setSplash(false)} />}
       </SafeAreaView>
     </SafeAreaProvider>
   );
