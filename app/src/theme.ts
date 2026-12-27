@@ -31,7 +31,7 @@ export const space = { xs: 4, sm: 8, md: 12, lg: 16, page: 20, xl: 24 } as const
 
 export const radius = { sm: 12, md: 20, lg: 24, full: 999 } as const;
 
-export const size = { hit: 48, topBar: 60, playbar: 48, toolRow: 84, cta: 52, tabBar: 56, tabIcon: 26 } as const;
+export const size = { hit: 48, topBar: 60, playbar: 48, toolRow: 84, cta: 52, tabBar: 56, tabIcon: 26, chat: 56 } as const;
 
 export const disabledOpacity = 0.4;
 
@@ -55,4 +55,6 @@ export const hand = {
   button: corners(20, 15, 21, 14),
   small: corners(14, 10, 15, 9),
 } as const;
+// 화면 위에 떠 있는 것의 그림자. elevation과 달리 뒤에 그리는 시트를 덮지 않는다
+export const float = { boxShadow: '0 1px 3px rgba(0, 0, 0, 0.14), 0 6px 20px rgba(0, 0, 0, 0.2)' } as const;
 export const outline = { borderWidth: 1.5, borderColor: colors.text } as const;

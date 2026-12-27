@@ -18,7 +18,7 @@ const PICTURES: Record<Mood, number> = {
   sleep: require('../../assets/assistant/sleep.png'),
 };
 const LABEL = '비서 캐릭터';
-const FACE = { width: 40, height: 34 };
+export const FACE = { width: 40, height: 34 };
 const SMALL = { width: 80, height: 68 };
 export const LARGE = { width: 112, height: 95 };
 
@@ -90,10 +90,10 @@ function Body({ mood, asking, box }: BodyProps) {
   return <Image source={PICTURES[mood]} style={box} resizeMode="contain" fadeDuration={0} accessible accessibilityLabel={LABEL} />;
 }
 
-type Props = { mood: Mood; small?: boolean; face?: boolean; asking?: boolean };
+type Props = { mood: Mood; small?: boolean; face?: boolean; box?: typeof FACE; asking?: boolean };
 
-// face는 말풍선 옆에 붙이는 움직이지 않는 얼굴이다. asking이면 몸을 기울이고 답을 기다린다
-export default function Assistant({ mood, small = false, face = false, asking = false }: Props) {
-  if (face) return <Image source={PICTURES[mood]} style={FACE} resizeMode="contain" fadeDuration={0} accessible={false} />;
+// face는 말풍선 옆이나 버튼에 넣는 움직이지 않는 얼굴이고 box는 그 크기다. asking이면 몸을 기울이고 답을 기다린다
+export default function Assistant({ mood, small = false, face = false, box = FACE, asking = false }: Props) {
+  if (face) return <Image source={PICTURES[mood]} style={box} resizeMode="contain" fadeDuration={0} accessible={false} />;
   return <Body mood={mood} asking={asking} box={small ? SMALL : LARGE} />;
 }

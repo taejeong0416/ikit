@@ -21,12 +21,19 @@ export const Mine = ({ text, target, fresh = false }: { text: string; target?: s
   </Row>
 );
 
-type TheirsProps = { text: string; mood?: Mood; fresh?: boolean; children?: ReactNode };
+type TheirsProps = { text: string; mood?: Mood; fresh?: boolean; away?: boolean; children?: ReactNode };
+
+// away면 캐릭터가 다른 자리에 있어 얼굴 자리를 비워 둔다
+const Face = ({ mood, away }: { mood: Mood; away: boolean }) => (
+  <View style={away && styles.away}>
+    <Assistant mood={mood} face />
+  </View>
+);
 
 // 말풍선 아래의 카드와 버튼은 children으로 넣는다
-export const Theirs = ({ text, mood = 'smile', fresh = false, children }: TheirsProps) => (
+export const Theirs = ({ text, mood = 'smile', fresh = false, away = false, children }: TheirsProps) => (
   <Row fresh={fresh} style={styles.row}>
-    <Assistant mood={mood} face />
+    <Face mood={mood} away={away} />
     <View style={styles.column}>
       <View style={styles.theirs}>
         <Body>{text}</Body>
@@ -48,9 +55,9 @@ function Dot({ at }: { at: number }) {
   return <Animated.View style={[styles.dot, moving]} />;
 }
 
-export const Waiting = () => (
+export const Waiting = ({ away = false }: { away?: boolean }) => (
   <Row fresh style={styles.row}>
-    <Assistant mood="think" face />
+    <Face mood="think" away={away} />
     <View style={[styles.theirs, styles.dots]} accessible accessibilityLabel="답을 쓰고 있어요">
       {[0, 1, 2].map((at) => (
         <Dot key={at} at={at} />
@@ -72,6 +79,7 @@ const styles = StyleSheet.create({
   mineText: { color: colors.bg },
   target: { color: colors.line, fontFamily: fonts.regular, fontSize: fontSize.small },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
+  away: { opacity: 0 },
   column: { flex: 1, gap: space.sm },
   theirs: {
     alignSelf: 'flex-start',

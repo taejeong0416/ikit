@@ -65,6 +65,11 @@ describe('trackEntry', () => {
     const cut = walk(['처음', 'cut', 'cut', pick('clip')], ['나눔', 'cut', 'cut', pick('clip')]);
     expect(trackEntry(cut, '나눔', 'captions', 'captions', pick('caption')).tool).toBe('나눔');
   });
+  test('도구를 연 채 채팅으로 바꾸면 그 값부터 다시 지킨다', () => {
+    const chat = walk(['처음', 'cut', 'cut', pick('clip')], ['채팅', 'home', 'cut', pick('clip')]);
+    expect(chat.tool).toBeUndefined();
+    expect(trackEntry(chat, '나눔', 'cut', 'cut', pick('clip')).tool).toBe('채팅');
+  });
   test('컷 화면에서 스티커를 고르면 스티커를 고르기 전의 값을 따로 둔다', () => {
     const cut = walk(['처음', 'cut', 'cut', pick('clip')], ['나눔', 'cut', 'cut', pick('clip')]);
     const sticker = trackEntry(cut, '나눔', 'deco', 'cut', pick('overlay'));

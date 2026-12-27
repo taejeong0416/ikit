@@ -31,5 +31,5 @@ export default function Rail({ tools, onMore }: { tools: Tool[]; onMore: (shown:
 }
 
 const styles = StyleSheet.create({
-  root: { width: ITEM_WIDTH, justifyContent: 'space-between', gap: GAP, overflow: 'hidden' },
+  root: { flex: 1, width: ITEM_WIDTH, justifyContent: 'space-between', gap: GAP, overflow: 'hidden' },
 });

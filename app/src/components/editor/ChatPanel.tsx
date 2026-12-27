@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import { ArrowUp, X } from 'lucide-react-native';
+import type { SharedValue } from 'react-native-reanimated';
 
+import { FOOT, HEAD } from '../../editor/chatWindow';
 import { colors, disabledOpacity, fonts, fontSize, hand, hitArea, outline, size, space } from '../../theme';
 import { Mine, Theirs, Waiting } from '../Chat';
 import Press from '../Press';
@@ -22,17 +24,16 @@ type Props = {
   hints: string[];
   busy: boolean;
   draft: string;
-  // 끌어온 컷을 놓으면 입력 칸에 들어가는 자리에 왔는지
-  dropping: boolean;
+  // 캐릭터가 버튼과 말풍선 사이를 옮겨 가는 중인지
+  away: boolean;
+  // 창 위쪽에서 마지막 말풍선 옆 얼굴까지
+  seat: SharedValue<number>;
   onDraft: (text: string) => void;
   onSend: (text: string) => void;
   onChoose: (key: number, text: string) => void;
   onClearTarget: () => void;
   // 대화와 입력 칸을 모두 보이는 데 필요한 높이
   onNeed: (height: number) => void;
-  onGrab: () => void;
-  onDrag: (dy: number) => void;
-  onGrow: (focus: 'talk' | 'video') => void;
 };
 
 type ChipsProps = { items: { text: string; chosen?: boolean }[]; onPress: (text: string) => void };
@@ -59,23 +60,36 @@ const Chips = ({ items, onPress }: ChipsProps) => (
   </ScrollView>
 );
 
-export default function ChatPanel(props: Props) {
-  const { lines, target, hints, busy, draft, dropping, onDraft, onSend, onChoose, onClearTarget, onNeed } = props;
+export default function ChatPanel({
+  lines,
+  target,
+  hints,
+  busy,
+  draft,
+  away,
+  seat,
+  onDraft,
+  onSend,
+  onChoose,
+  onClearTarget,
+  onNeed,
+}: Props) {
   const logRef = useRef<ComponentRef<typeof ScrollView>>(null);
   // 채팅을 열 때 이미 있던 말
   const [old] = useState(() => new Set(lines.map(({ key }) => key)));
-  const latest = useRef(props);
-  useEffect(() => {
-    latest.current = props;
-  });
-  const pan = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderGrant: () => latest.current.onGrab(),
-      onPanResponderMove: (_, { dy }) => latest.current.onDrag(dy),
-    }),
-  ).current;
+  // 마지막 말풍선의 자리
+  const lastAi = busy ? 'busy' : (lines.findLast(({ from }) => from === 'ai')?.key ?? 'hello');
+  const tops = useRef(new Map<number | string, number>());
+  const view = useRef({ top: 0, content: 0, frame: 0 });
+  const report = () => {
+    const { top, content, frame } = view.current;
+    seat.set(HEAD + top + (tops.current.get(lastAi) ?? 0) - Math.max(0, content - frame));
+  };
+  useEffect(report);
+  const place = (key: number | string) => (e: LayoutChangeEvent) => {
+    tops.current.set(key, e.nativeEvent.layout.y);
+    report();
+  };
   // 자리의 높이가 정해진 다음에 맨 아래로 민다
   const toEnd = () => requestAnimationFrame(() => logRef.current?.scrollToEnd({ animated: false }));
   const canSend = !busy && draft.trim() !== '';
@@ -85,50 +99,56 @@ export default function ChatPanel(props: Props) {
 
   return (
     <View style={styles.root}>
-      <View
-        {...pan.panHandlers}
-        style={styles.handle}
-        hitSlop={{ top: space.md, bottom: space.md }}
-        accessible
-        accessibilityRole="adjustable"
-        accessibilityLabel="채팅 크기"
-        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-        onAccessibilityAction={(e) => props.onGrow(e.nativeEvent.actionName === 'increment' ? 'talk' : 'video')}
-      >
-        <View style={styles.bar} />
-      </View>
       <ScrollView
         ref={logRef}
         style={styles.fill}
         contentContainerStyle={styles.log}
         keyboardShouldPersistTaps="handled"
         onContentSizeChange={(_, height) => {
-          onNeed(height + HANDLE_HEIGHT + size.cta);
+          view.current.content = height;
+          report();
           toEnd();
         }}
-        onLayout={toEnd}
-        onScrollBeginDrag={() => props.onGrow('talk')}
+        onLayout={(e) => {
+          view.current.frame = e.nativeEvent.layout.height;
+          report();
+          toEnd();
+        }}
         accessibilityLiveRegion="polite"
       >
-        {lines.map((line) =>
-          line.from === 'me' ? (
-            <Mine key={line.key} text={line.text} target={line.target} fresh={!old.has(line.key)} />
-          ) : (
-            <View key={line.key}>
-              <Theirs text={line.text} fresh={!old.has(line.key)} />
-              {line.choices && <Chips items={line.choices} onPress={(text) => onChoose(line.key, text)} />}
+        <View
+          style={styles.lines}
+          onLayout={(e) => {
+            const { y, height } = e.nativeEvent.layout;
+            view.current.top = y;
+            report();
+            onNeed(HEAD + height + FOOT);
+          }}
+        >
+          {lines.map((line) =>
+            line.from === 'me' ? (
+              <Mine key={line.key} text={line.text} target={line.target} fresh={!old.has(line.key)} />
+            ) : (
+              <View key={line.key} onLayout={place(line.key)}>
+                <Theirs text={line.text} fresh={!old.has(line.key)} away={away && line.key === lastAi} />
+                {line.choices && <Chips items={line.choices} onPress={(text) => onChoose(line.key, text)} />}
+              </View>
+            ),
+          )}
+          {busy && (
+            <View onLayout={place('busy')}>
+              <Waiting away={away} />
             </View>
-          ),
-        )}
-        {busy && <Waiting />}
-        {lines.length === 0 && (
-          <View>
-            <Theirs text={target ? `${target}, 어떻게 바꿀까요?` : '무엇을 바꿀까요?'} />
-            <Chips items={hints.map((text) => ({ text }))} onPress={(text) => !busy && onSend(text)} />
-          </View>
-        )}
+          )}
+          {lines.length === 0 && !busy && (
+            <View onLayout={place('hello')}>
+              <Theirs text={target ? `${target}, 어떻게 바꿀까요?` : '무엇을 바꿀까요?'} away={away} />
+              <Chips items={hints.map((text) => ({ text }))} onPress={(text) => !busy && onSend(text)} />
+            </View>
+          )}
+        </View>
       </ScrollView>
-      <View style={[styles.ask, dropping && styles.dropping]}>
+      <View style={styles.ask}>
         {target && (
           <Pressable
             style={styles.target}
@@ -167,14 +187,11 @@ export default function ChatPanel(props: Props) {
   );
 }
 
-const HANDLE_HEIGHT = 20;
-
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  handle: { height: HANDLE_HEIGHT, alignItems: 'center', justifyContent: 'center' },
-  bar: { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.line },
   fill: { flex: 1 },
-  log: { flexGrow: 1, justifyContent: 'flex-end', gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.sm },
+  log: { flexGrow: 1, justifyContent: 'flex-end' },
+  lines: { gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.sm },
   // 후보는 화면 끝까지 밀린다
   chips: { marginTop: space.sm, marginHorizontal: -space.lg },
   chipRow: { gap: space.sm, paddingHorizontal: space.lg },
@@ -187,12 +204,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: size.cta,
+    marginTop: space.sm,
     marginHorizontal: space.lg,
+    marginBottom: space.lg,
     paddingHorizontal: space.xs,
     ...outline,
     ...hand.button,
   },
-  dropping: { backgroundColor: colors.high },
   target: { minHeight: size.hit, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.sm },
   targetText: { color: colors.text, fontFamily: fonts.bold, fontSize: fontSize.body },
   input: {

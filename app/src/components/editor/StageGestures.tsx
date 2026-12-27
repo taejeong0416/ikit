@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { PanResponder, StyleSheet, View, type GestureResponderEvent } from 'react-native';
+import type { SharedValue } from 'react-native-reanimated';
 
 import { applyPinch, pinchOf, type Box, type Point } from '../../editor/geometry';
 import type { Place } from '../../editor/overlays';
@@ -13,6 +14,8 @@ type Props = {
   height: number;
   // 화면 좌표의 너비
   canvasWidth: number;
+  // 채팅 창 위로 올라가며 줄어든 비율
+  scale: SharedValue<number>;
   selected: Box | null;
   // 옮기는 것이 놓인 자리. 가운데에 맞으면 안내선을 보인다
   centered: { x: boolean; y: boolean } | null;
@@ -30,8 +33,8 @@ type Props = {
 const TAP_DISTANCE = 8;
 const SWIPE_DISTANCE = 40;
 
-const pointsOf = (e: GestureResponderEvent): Point[] =>
-  e.nativeEvent.touches.slice(0, 2).map(({ pageX, pageY }) => ({ x: pageX, y: pageY }));
+const pointsOf = (e: GestureResponderEvent, scale: number): Point[] =>
+  e.nativeEvent.touches.slice(0, 2).map(({ pageX, pageY }) => ({ x: pageX / scale, y: pageY / scale }));
 
 export default function StageGestures(props: Props) {
   const { width, height, canvasWidth, selected, centered, children } = props;
@@ -64,7 +67,7 @@ export default function StageGestures(props: Props) {
         grip.current = null;
       },
       onPanResponderMove: (e, { dx, dy }) => {
-        const points = pointsOf(e);
+        const points = pointsOf(e, latest.current.scale.get());
         if (!moved.current) {
           if (points.length < 2 && Math.hypot(dx, dy) < TAP_DISTANCE) return;
           moved.current = true;

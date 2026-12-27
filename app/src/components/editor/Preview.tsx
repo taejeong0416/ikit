@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { Image as NativeImage, Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Canvas, Image } from 'react-native-skia';
 import {
   useVideoCompositionPlayer,
@@ -96,6 +96,9 @@ type Props = {
   // 양옆에 조금 보이는 앞뒤 컷
   before?: Neighbor | null;
   after?: Neighbor | null;
+  // 채팅 창이 가리는 높이와 그때 옆으로 옮길 거리
+  covered: SharedValue<number>;
+  shift: SharedValue<number>;
   onTap: (point: Point) => void;
   onGrab: (point: Point) => Grip | null;
   onMove: (place: Place) => void;
@@ -120,6 +123,8 @@ export default function Preview({
   centered,
   before,
   after,
+  covered,
+  shift,
   onTap,
   onGrab,
   onMove,
@@ -138,7 +143,17 @@ export default function Preview({
 
   // 미는 손가락을 조금 따라간다
   const slide = useSharedValue(0);
-  const sliding = useAnimatedStyle(() => ({ transform: [{ translateX: slide.value }] }));
+  // 영상을 다시 그리지 않고 남은 자리에 맞게 줄이기만 한다
+  const scale = useDerivedValue(() =>
+    height > 0 ? Math.min(1, Math.max(0, area.height - covered.value - 2 * space.xs) / height) : 1,
+  );
+  const placed = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: slide.value + shift.value },
+      { translateY: -covered.value / 2 },
+      { scale: scale.value },
+    ],
+  }));
 
   const side = { width: width * SIDE_SCALE, height: height * SIDE_SCALE };
   const edge = (area.width + width) / 2 + SIDE_GAP;
@@ -158,7 +173,7 @@ export default function Preview({
         if (w > 0 && h > 0) setArea({ width: w, height: h });
       }}
     >
-      <Animated.View style={[styles.row, sliding]}>
+      <Animated.View style={[styles.row, placed]}>
         {width > 0 && neighbor(before, '앞 컷으로 가기', { right: edge })}
         {width > 0 && neighbor(after, '뒤 컷으로 가기', { left: edge })}
         {width > 0 && (
@@ -167,6 +182,7 @@ export default function Preview({
               width={width}
               height={height}
               canvasWidth={canvas.width}
+              scale={scale}
               selected={selected}
               centered={centered}
               onTap={onTap}
@@ -215,7 +231,7 @@ const SIDE_SCALE = 0.88;
 const SIDE_GAP = 10;
 
 const styles = StyleSheet.create({
-  area: { flex: 1, overflow: 'hidden' },
+  area: { flex: 1 },
   row: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   side: { position: 'absolute', borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.raised },
   frame: { ...hand.card, overflow: 'hidden', backgroundColor: colors.surface },
