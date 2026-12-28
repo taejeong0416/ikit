@@ -5,16 +5,20 @@ const FOLDERS = ['reels', 'models'];
 const FILES = ['deals', 'plans', 'memory'].flatMap((name) => [`${name}.json`, `${name}-next.json`]);
 const MARKERS = ['example.txt', 'example-made.txt'];
 
-function bytesOf(name: string) {
-  const folder = new Directory(Paths.document, name);
+function bytesOf(...path: string[]) {
+  const folder = new Directory(Paths.document, ...path);
   return folder.exists ? (folder.size ?? 0) : 0;
 }
 
 export const usedBytes = () => ({ works: bytesOf('reels'), model: bytesOf('models') });
 
+// 릴스나 촬영 하나가 차지한 크기
+export const workBytes = (id: string) => bytesOf('reels', id);
+
 export function sizeText(bytes: number) {
   if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)}GB`;
-  return bytes === 0 ? '0MB' : `${Math.max(1, Math.round(bytes / 1e6))}MB`;
+  if (bytes >= 1e6 || bytes === 0) return `${Math.round(bytes / 1e6)}MB`;
+  return `${Math.ceil(bytes / 1e3)}KB`;
 }
 
 export function eraseModel() {

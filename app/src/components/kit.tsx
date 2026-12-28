@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ChevronLeft, ChevronRight, Plus, type LucideIcon } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, Plus, Trash2, type LucideIcon } from 'lucide-react-native';
 
 import type { Cover } from '../data/covers';
 import { toDisplayText } from '../text/wordJoiner';
@@ -17,10 +17,12 @@ export const Back = ({ onPress }: { onPress: () => void }) => (
 );
 
 type ScreenProps = {
-  // 탭 이름. 뒤로 가는 화면에는 없다
+  // 맨 윗줄에 적는 이름
   name?: string;
   onBack?: () => void;
   headline?: string;
+  // 맨 윗줄 오른쪽의 버튼
+  action?: ReactNode;
   // 이름과 제목 사이에 놓는 것
   above?: ReactNode;
   // 맨 아래에 붙는 버튼
@@ -28,7 +30,7 @@ type ScreenProps = {
   children: ReactNode;
 };
 
-export function Screen({ name, onBack, headline, above, footer, children }: ScreenProps) {
+export function Screen({ name, onBack, headline, action, above, footer, children }: ScreenProps) {
   const insets = useSafeAreaInsets();
   return (
     <Entrance>
@@ -36,13 +38,13 @@ export function Screen({ name, onBack, headline, above, footer, children }: Scre
       <ScrollView style={styles.fill} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <Rises>
           <View style={styles.top}>
-            {onBack ? (
+            {onBack && (
               <View style={styles.back}>
                 <Back onPress={onBack} />
               </View>
-            ) : (
-              <Text style={styles.name}>{name}</Text>
             )}
+            <Text style={[styles.name, styles.fill]}>{name}</Text>
+            {action}
           </View>
           {above}
           {headline && <MarkedText style={kit.headline}>{headline}</MarkedText>}
@@ -58,10 +60,14 @@ export function Screen({ name, onBack, headline, above, footer, children }: Scre
   );
 }
 
-export const Section = ({ children }: { children: ReactNode }) => (
-  <Text style={styles.section} accessibilityRole="header">
-    {children}
-  </Text>
+// action은 제목 오른쪽의 버튼이다
+export const Section = ({ action, children }: { action?: ReactNode; children: ReactNode }) => (
+  <View style={styles.section}>
+    <Text style={[styles.sectionText, styles.fill]} accessibilityRole="header">
+      {children}
+    </Text>
+    {action}
+  </View>
 );
 
 type PicProps = { cover?: Cover; mark?: string; icon?: LucideIcon; style?: StyleProp<ViewStyle> };
@@ -81,13 +87,21 @@ export const Pic = ({ cover, mark, icon: Icon, style }: PicProps) => (
   </View>
 );
 
-type RowProps = { left?: ReactNode; title: string; sub?: string; right?: string; onPress?: () => void };
+type RowProps = {
+  left?: ReactNode;
+  title: string;
+  sub?: string;
+  right?: string;
+  // 화살표 대신 오른쪽 끝에 두는 버튼
+  end?: ReactNode;
+  onPress?: () => void;
+};
 
-export function Row({ left, title, sub, right, onPress }: RowProps) {
+export function Row({ left, title, sub, right, end, onPress }: RowProps) {
   return (
     <Press
       card
-      style={styles.row}
+      style={[styles.row, !sub && styles.short]}
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
@@ -98,10 +112,24 @@ export function Row({ left, title, sub, right, onPress }: RowProps) {
         {sub && <Body style={kit.sub}>{sub}</Body>}
       </View>
       {right && <Text style={kit.strong}>{right}</Text>}
-      {onPress && <ChevronRight size={22} color={colors.text} />}
+      {end ?? (onPress && <ChevronRight size={20} color={colors.sub} />)}
     </Press>
   );
 }
+
+// 목록 줄 오른쪽 끝의 지우기
+export const TrashButton = ({ name, onPress }: { name: string; onPress: () => void }) => (
+  <Pressable style={[hitArea, styles.trash]} onPress={onPress} accessibilityRole="button" accessibilityLabel={`${name} 지우기`}>
+    <Trash2 size={20} color={colors.sub} />
+  </Pressable>
+);
+
+// 목록 줄 왼쪽의 아이콘
+export const RowIcon = ({ icon: Icon }: { icon: LucideIcon }) => (
+  <View style={styles.rowIcon}>
+    <Icon size={24} color={colors.text} />
+  </View>
+);
 
 export const CheckLine = ({ icon: Icon, strong = false, dim = false, children }: { icon: LucideIcon; strong?: boolean; dim?: boolean; children: string }) => (
   <View style={styles.check}>
@@ -165,20 +193,17 @@ const styles = StyleSheet.create({
   back: { marginLeft: -space.md },
   name: { color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.large },
   footer: { paddingHorizontal: space.lg, paddingTop: space.md },
-  section: {
-    marginTop: space.page,
-    marginBottom: space.sm,
-    color: colors.text,
-    fontFamily: fonts.bold,
-    fontSize: fontSize.large,
-    lineHeight: 24,
-  },
+  section: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.xl, marginBottom: space.xs },
+  sectionText: { color: colors.text, fontFamily: fonts.bold, fontSize: fontSize.large, lineHeight: 24 },
   pic: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', ...hand.button, backgroundColor: colors.raised },
   // 앱에 든 사진은 크기를 적지 않으면 원래 크기로 그려진다
   cover: { position: 'absolute', width: '100%', height: '100%' },
   picText: { paddingHorizontal: space.xs, color: colors.text, fontFamily: fonts.bold, fontSize: fontSize.title },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 68, paddingVertical: space.sm },
-  rowTitle: { lineHeight: 22 },
+  short: { minHeight: 56 },
+  rowTitle: { fontFamily: fonts.semibold, lineHeight: 22 },
+  rowIcon: { width: 32, alignItems: 'center' },
+  trash: { marginRight: -space.md },
   check: { flexDirection: 'row', gap: space.md, paddingVertical: space.sm },
   dimText: { color: colors.sub },
   flow: { flexDirection: 'row', gap: space.xs },

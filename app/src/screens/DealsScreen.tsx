@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { CalendarDays, CalendarPlus, ChevronRight, ClipboardPaste, LayoutGrid, ListChecks } from 'lucide-react-native';
+import { CalendarDays, ChevronRight, ClipboardList, ClipboardPaste, LayoutList, Link, Mail, MessageCircle, PenLine, Plus } from 'lucide-react-native';
 
 import Button from '../components/Button';
-import { Body, kit, Pic, Row, Screen, Section, Slot } from '../components/kit';
+import { kit, Pic, Row, RowIcon, Screen, Section, Slot } from '../components/kit';
 import { MarkedText } from '../components/Marker';
 import MonthView, { kindColor, type DayLabel } from '../components/MonthView';
 import PlanSheet from '../components/PlanSheet';
@@ -13,8 +13,9 @@ import { dateFrom, dayFrom, feeOf, sumOf, waitingPay, type Deal } from '../data/
 import { dayKey, dayOf, dropPlan, listPlans, putPlan, savePlans, type Plan } from '../data/plans';
 import { countWord } from '../data/suggestions';
 import { newId } from '../editor/project';
-import { colors, fonts, fontSize, hand, size, space } from '../theme';
+import { colors, fonts, fontSize, hand, hitArea, size, space } from '../theme';
 
+type AddProps = { onPaste: () => void; onType: () => void; onConnect: () => void };
 type Props = {
   deals: Deal[];
   isDone: (dealId: string) => boolean;
@@ -24,18 +25,42 @@ type Props = {
   // 달력에서 고른 날짜. 목록을 볼 때는 null이다
   day: Date | null;
   onDay: (day: Date | null) => void;
+  // 인스타그램을 연결했는지
+  connected: boolean;
   onOpenDeal: (dealId: string) => void;
-  onEditDeal: (dealId: string) => void;
   onOpenIncome: () => void;
-  onPaste: () => void;
+  onAdd: () => void;
+  add: AddProps;
 };
 
 // 이번 주 안의 날은 요일로, 지났거나 먼 날은 날짜로 적는다
 const dayWord = (offset: number) =>
   offset === 0 ? '오늘' : offset === 1 ? '내일' : offset > 1 && offset < 7 ? `${WEEKDAYS[dateFrom(offset).getDay()]}요일` : dayFrom(offset);
 
-// 두 개씩 나눈 줄
-const pairsOf = (deals: Deal[]) => deals.flatMap((_, i) => (i % 2 === 0 ? [deals.slice(i, i + 2)] : []));
+// 제안이 들어온 곳
+const iconOf = (source: string) =>
+  /DM/i.test(source) ? MessageCircle : /메일|mail|outlook/i.test(source) ? Mail : /링크/.test(source) ? Link : /폼/.test(source) ? ClipboardList : PenLine;
+
+const Connect = ({ onPress }: { onPress: () => void }) => (
+  <Row left={<RowIcon icon={MessageCircle} />} title="인스타그램 연결하기" sub="DM으로 온 협찬 제안을 찾아 줄게요" onPress={onPress} />
+);
+
+// 협찬을 넣는 방법
+const AddWays = ({ onPaste, onType }: Omit<AddProps, 'onConnect'>) => (
+  <>
+    <Row left={<RowIcon icon={ClipboardPaste} />} title="받은 글 붙여 넣기" sub="DM, 메일, 체험단 글에서 조건과 마감을 찾아요" onPress={onPaste} />
+    <Row left={<RowIcon icon={PenLine} />} title="직접 적기" sub="브랜드 이름만 있어도 넣을 수 있어요" onPress={onType} />
+  </>
+);
+
+export const AddDealScreen = ({ onBack, connected, ...ways }: AddProps & { connected: boolean; onBack: () => void }) => (
+  <Screen onBack={onBack} headline={'협찬을 어떻게\n넣을까요?'}>
+    <View style={styles.ways}>
+      <AddWays {...ways} />
+      {!connected && <Connect onPress={ways.onConnect} />}
+    </View>
+  </Screen>
+);
 
 const labelOf = ({ event, plan }: Entry): DayLabel =>
   plan
@@ -115,12 +140,14 @@ function Calendar({ deals, isDone, onOpenDeal, day, onDay }: Props & { day: Date
 
 // 덩어리마다 나타나게 Screen 안에 바로 편다
 function dealList(props: Props) {
-  const { deals, isDone, coverOf, leftOf, onOpenDeal, onEditDeal, onOpenIncome, onPaste } = props;
+  const { deals, isDone, coverOf, leftOf, connected, onOpenDeal, onOpenIncome, add } = props;
   const offers = deals.filter((deal) => deal.stage === '제안');
   // 답할 날이 가까운 것부터
   const waiting = offers.filter((deal) => !isDone(deal.id)).sort((a, b) => (a.replyIn ?? Infinity) - (b.replyIn ?? Infinity));
   const pay = waitingPay(deals);
   const making = deals.filter((deal) => deal.stage === '제작');
+  const untilOf = ({ replyIn, replyAt }: Deal) =>
+    replyIn === undefined ? '기한 모름' : `${dayWord(replyIn)}${replyAt ? ` ${replyAt}` : ''}까지`;
   const makingSub = (deal: Deal) => {
     const when = deal.postIn === undefined ? '게시일 모름' : `${dayWord(deal.postIn)} 게시`;
     const left = leftOf(deal.id);
@@ -143,60 +170,34 @@ function dealList(props: Props) {
           <ChevronRight size={22} color={colors.text} />
         </Press>
       )}
-      <View style={styles.paste}>
-        <Button label="협찬 붙여 넣기" kind="secondary" onPress={onPaste} />
-      </View>
 
-      {waiting.length > 0 && (
-        <>
-          <Section>{`답할 제안 ${waiting.length}`}</Section>
-          {pairsOf(waiting).map((pair, row) => (
-            <View key={pair[0].id} style={[styles.pair, row > 0 && styles.nextPair]}>
-              {pair.map((deal) => (
-                <Press
-                  card
-                  key={deal.id}
-                  style={[kit.card, styles.offer]}
-                  onPress={() => onOpenDeal(deal.id)}
-                  accessibilityRole="button"
-                >
-                  <Text style={[kit.sub, styles.until]}>{deal.replyIn === undefined ? '기한 모름' : `${dayWord(deal.replyIn)}까지`}</Text>
-                  <Text style={kit.text}>{deal.short}</Text>
-                  <Text style={styles.fee}>{feeOf(deal)}</Text>
-                  <Text style={kit.sub}>{deal.asks.length > 0 ? `물어볼 것 ${deal.asks.length}개` : '조건이 다 있어요'}</Text>
-                </Press>
-              ))}
-              {row > 0 && pair.length === 1 && <View style={[kit.card, styles.offer, styles.blank]} />}
-            </View>
-          ))}
-        </>
-      )}
+      {(waiting.length > 0 || !connected) && <Section>{waiting.length > 0 ? `답할 제안 ${waiting.length}` : '답할 제안'}</Section>}
+      {waiting.map((deal) => (
+        <Row
+          key={deal.id}
+          left={<RowIcon icon={iconOf(deal.source)} />}
+          title={deal.brand}
+          sub={`${[untilOf(deal), deal.asks.length > 0 && `물어볼 것 ${deal.asks.length}개`].filter(Boolean).join(', ')}\n${deal.source}`}
+          right={feeOf(deal)}
+          onPress={() => onOpenDeal(deal.id)}
+        />
+      ))}
+      {!connected && <Connect onPress={add.onConnect} />}
 
       {making.length > 0 && <Section>{`만드는 중 ${making.length}`}</Section>}
-      {pairsOf(making).map((pair, row) => (
-        <View key={pair[0].id} style={[styles.pair, row > 0 && styles.nextPair]}>
-          {pair.map((deal) => {
-            const cover = coverOf(deal.id);
-            // 직접 넣은 협찬은 단계를 옮기거나 지울 수 있게 협찬 화면부터 연다
-            const opens = cover !== undefined || deal.own;
-            return (
-              <Press
-                card
-                key={deal.id}
-                style={styles.fill}
-                onPress={() => (opens ? onOpenDeal(deal.id) : onEditDeal(deal.id))}
-                onLongPress={() => onOpenDeal(deal.id)}
-                accessibilityRole="button"
-              >
-                {cover ? <Pic cover={cover} style={styles.cover} /> : <Slot label="영상 넣기" style={styles.cover} />}
-                <Body>{deal.amount === null ? deal.brand : `${deal.short} ${feeOf(deal)}`}</Body>
-                <Body style={kit.sub}>{makingSub(deal)}</Body>
-              </Press>
-            );
-          })}
-          {row > 0 && pair.length === 1 && <View style={styles.fill} />}
-        </View>
-      ))}
+      {making.map((deal) => {
+        const cover = coverOf(deal.id);
+        return (
+          <Row
+            key={deal.id}
+            left={cover ? <Pic cover={cover} style={styles.cover} /> : <Slot style={styles.cover} />}
+            title={deal.brand}
+            sub={makingSub(deal)}
+            right={feeOf(deal)}
+            onPress={() => onOpenDeal(deal.id)}
+          />
+        );
+      })}
 
       {groups.map(
         ([title, group]) =>
@@ -219,41 +220,27 @@ function dealList(props: Props) {
   );
 }
 
-function empty(onPaste: () => void) {
-  const icon = (Icon: typeof ListChecks) => (
-    <View style={styles.icon}>
-      <Icon size={24} color={colors.text} />
-    </View>
-  );
-  return (
-    <>
-      <View style={styles.box}>
-        <ClipboardPaste size={24} color={colors.text} />
-        <Button label="제안 붙여 넣기" onPress={onPaste} />
-        <Text style={kit.sub}>DM, 메일, 체험단 링크 모두 돼요</Text>
-      </View>
-      <Row left={icon(ListChecks)} title="빠진 조건 찾기" sub="답장 전에 물어볼 것을 알려 줄게요" onPress={onPaste} />
-      <Row left={icon(CalendarPlus)} title="하고 있는 협찬 넣기" sub="마감과 입금일을 달력에 적어 줄게요" onPress={onPaste} />
-    </>
-  );
-}
-
 export default function DealsScreen(props: Props) {
-  const { deals, isDone, day, onDay, onPaste } = props;
+  const { deals, isDone, day, onDay, onAdd, add } = props;
   const toReply = deals.filter((deal) => deal.stage === '제안' && !isDone(deal.id)).length;
   const headline = () => {
     if (day) return undefined;
-    if (deals.length === 0) return '받은 제안을\n붙여 넣어 주세요';
+    if (deals.length === 0) return '받은 제안을\n모아 둘까요?';
     if (toReply > 0) return `답장할 제안이\n${countWord(toReply)} 개 있어요`;
     return deals.some(({ stage }) => stage === '제안') ? '답장을 모두\n보냈어요' : '답장할 제안이\n없어요';
   };
   return (
     <Screen
       name="협찬"
+      action={
+        <Pressable style={[hitArea, styles.plus]} onPress={onAdd} accessibilityRole="button" accessibilityLabel="협찬 추가">
+          <Plus size={26} color={colors.text} />
+        </Pressable>
+      }
       headline={headline()}
       above={
         <View style={styles.tabs} accessibilityRole="tablist">
-          {([['목록', LayoutGrid, false], ['달력', CalendarDays, true]] as const).map(([name, Icon, value]) => {
+          {([['목록', LayoutList, false], ['달력', CalendarDays, true]] as const).map(([name, Icon, value]) => {
             const on = (day !== null) === value;
             return (
               <Pressable
@@ -272,37 +259,28 @@ export default function DealsScreen(props: Props) {
         </View>
       }
     >
-      {day ? <Calendar {...props} day={day} /> : deals.length > 0 ? dealList(props) : empty(onPaste)}
+      {day ? <Calendar {...props} day={day} /> : deals.length > 0 ? dealList(props) : (
+        <View style={styles.ways}>
+          <Connect onPress={add.onConnect} />
+          <AddWays {...add} />
+        </View>
+      )}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  tabs: { flexDirection: 'row', minHeight: size.hit, padding: space.xs, marginBottom: space.sm, ...hand.button, backgroundColor: colors.raised },
+  tabs: { flexDirection: 'row', minHeight: size.hit, padding: space.xs, marginBottom: space.lg, ...hand.button, backgroundColor: colors.raised },
   tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm, ...hand.small },
   tabOn: { backgroundColor: colors.text },
   pay: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: size.hit },
   payText: { color: colors.text, fontFamily: fonts.heading, fontSize: fontSize.title, lineHeight: 28 },
-  paste: { marginTop: space.md },
-  pair: { flexDirection: 'row', gap: space.md },
-  nextPair: { marginTop: space.md },
-  offer: { flex: 1, padding: space.lg },
-  blank: { opacity: 0 },
-  until: { marginBottom: space.md, color: colors.text, fontFamily: fonts.semibold },
-  fee: { color: colors.text, fontFamily: fonts.bold, fontSize: fontSize.title, lineHeight: 28 },
-  cover: { height: 104, marginBottom: space.sm },
+  ways: { marginTop: space.md },
+  plus: { marginRight: -space.md },
+  cover: { width: 52, height: 68 },
   keys: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.lg, marginVertical: space.xs },
   key: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 10, height: 10, borderRadius: 3 },
   dayHead: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.md, marginBottom: space.sm },
-  box: {
-    alignItems: 'center',
-    gap: space.lg,
-    marginVertical: space.md,
-    paddingVertical: space.xl,
-    ...hand.card,
-    backgroundColor: colors.surface,
-  },
-  icon: { width: 44, alignItems: 'center' },
 });

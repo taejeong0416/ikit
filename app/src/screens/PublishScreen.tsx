@@ -68,18 +68,21 @@ export default function PublishScreen({ project, cover, deal, onSave, onWrite, o
         )
       }
     >
+      <Section
+        action={
+          !asking && (
+            <View style={styles.edit}>
+              <Button label={caption === '' ? 'AI가 쓰기' : '다시 쓰기'} kind="text" small onPress={ask} />
+              {caption !== '' && <Button label="고치기" kind="text" small onPress={write} />}
+            </View>
+          )
+        }
+      >
+        {byAi ? 'AI가 쓴 캡션' : '캡션'}
+      </Section>
       <View style={styles.post}>
         <Pic cover={cover} style={styles.cover} />
-        <View style={styles.fill}>
-          <Text style={kit.sub}>{byAi ? 'AI가 쓴 캡션' : '캡션'}</Text>
-          <Body>{caption !== '' ? caption : asking ? '영상의 자막을 읽고 있어요.' : '아직 적은 캡션이 없어요.'}</Body>
-          {!asking && (
-            <View style={styles.edit}>
-              {caption !== '' && <Button label="고치기" kind="secondary" small onPress={write} />}
-              <Button label={caption === '' ? 'AI가 쓰기' : '다시 쓰기'} kind="secondary" small onPress={ask} />
-            </View>
-          )}
-        </View>
+        <Body style={styles.fill}>{caption !== '' ? caption : asking ? '영상의 자막을 읽고 있어요.' : '아직 적은 캡션이 없어요.'}</Body>
       </View>
       <Flow steps={['기획', '촬영', '편집', '올리기']} now={3} />
       {checks.length > 0 && (
@@ -117,9 +120,10 @@ export default function PublishScreen({ project, cover, deal, onSave, onWrite, o
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  post: { flexDirection: 'row', gap: space.lg, marginTop: space.md, marginBottom: space.page },
-  cover: { width: 104, height: 168, ...hand.button },
-  edit: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.sm },
+  post: { flexDirection: 'row', gap: space.lg, marginTop: space.xs, marginBottom: space.xl },
+  cover: { width: 84, height: 140, ...hand.button },
+  // 글자의 오른쪽 끝을 본문과 맞춘다
+  edit: { flexDirection: 'row', marginRight: -space.md },
   skip: { flexDirection: 'row', marginTop: space.sm },
   note: { marginTop: space.sm },
 });

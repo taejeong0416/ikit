@@ -1,12 +1,12 @@
-import { eraseAll, eraseModel, sizeText, usedBytes } from '../storage';
+import { eraseAll, eraseModel, sizeText, usedBytes, workBytes } from '../storage';
 
 const mockDisk = new Map<string, number>();
 
 jest.mock('expo-file-system', () => {
   class Entry {
     name: string;
-    constructor(_dir: string, name: string) {
-      this.name = name;
+    constructor(_dir: string, ...path: string[]) {
+      this.name = path.join('/');
     }
     get exists() {
       return mockDisk.has(this.name);
@@ -40,5 +40,10 @@ test('자막 모델만 지우면 릴스는 남는다', () => {
 });
 
 test('크기를 읽기 쉽게 적는다', () => {
-  expect([0, 3000, 264_464_607, 1.26e9].map(sizeText)).toEqual(['0MB', '1MB', '264MB', '1.3GB']);
+  expect([0, 3000, 999_000, 264_464_607, 1.26e9].map(sizeText)).toEqual(['0MB', '3KB', '999KB', '264MB', '1.3GB']);
+});
+
+test('릴스마다 차지한 크기를 잰다', () => {
+  mockDisk.set('reels/r1', 2e6);
+  expect([workBytes('r1'), workBytes('없는 릴스')]).toEqual([2e6, 0]);
 });

@@ -7,17 +7,19 @@ import { StatusBar } from 'expo-status-bar';
 import AskBar from './src/components/AskBar';
 import { DialogProvider, useDialog } from './src/components/Dialog';
 import ImportOverlay from './src/components/ImportOverlay';
+import DealSheet from './src/components/DealSheet';
 import Splash from './src/components/Splash';
 import TabBar from './src/components/TabBar';
 import type { Tab } from './src/components/TabIcon';
 import { ToastProvider, useToast } from './src/components/Toast';
 import TextSheet from './src/components/editor/TextSheet';
 import { COVERS } from './src/data/covers';
-import { listSaved, moveOn, saveDeals, toDeal, type Found, type SavedDeal } from './src/data/deals';
+import { listSaved, moveOn, newDeal, saveDeals, toDeal, type Found, type SavedDeal } from './src/data/deals';
 import { WHY, type Script, type Subject } from './src/data/dialogs';
 import { BEST, DEALS, POSTS, type Deal } from './src/data/example';
 import { addExampleReels } from './src/data/exampleReels';
 import { PRIVACY, TERMS } from './src/data/legal';
+import { loadMemory } from './src/data/memory';
 import { listPlans } from './src/data/plans';
 import {
   addMedia,
@@ -39,12 +41,12 @@ import { importText, useVideoImport } from './src/editor/useVideoImport';
 import AssistantScreen, { type Writing } from './src/screens/AssistantScreen';
 import CreateScreen, { NewReelScreen } from './src/screens/CreateScreen';
 import DealScreen from './src/screens/DealScreen';
-import DealsScreen from './src/screens/DealsScreen';
+import DealsScreen, { AddDealScreen } from './src/screens/DealsScreen';
 import EditorScreen from './src/screens/EditorScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import IncomeScreen from './src/screens/IncomeScreen';
 import LegalScreen from './src/screens/LegalScreen';
-import MyScreen, { MemoryScreen, StorageScreen } from './src/screens/MyScreen';
+import MyScreen, { MemoryScreen, PayScreen, StorageScreen } from './src/screens/MyScreen';
 import PublishScreen from './src/screens/PublishScreen';
 import ShootScreen from './src/screens/ShootScreen';
 import ReelStatsScreen from './src/screens/ReelStatsScreen';
@@ -59,8 +61,8 @@ LogBox.ignoreAllLogs();
 type Page =
   | { kind: 'chat'; subject: Subject; said?: string; typing?: boolean }
   | { kind: 'deal' | 'shoot' | 'publish' | 'reel'; id: string }
-  | { kind: 'income' | 'talk' | 'new' }
-  | { kind: 'my' | 'memory' | 'storage' | 'terms' | 'privacy' };
+  | { kind: 'income' | 'talk' | 'new' | 'addDeal' }
+  | { kind: 'my' | 'memory' | 'pay' | 'storage' | 'terms' | 'privacy' };
 
 const readWorks = () => ({ reels: listReels(), shoots: listShoots() });
 
@@ -80,6 +82,8 @@ function Main({ onImporting, onErased }: MainProps) {
   // 완성본을 만들었거나 새로 시작해서 더 제안하지 않을 일
   const [finished, setFinished] = useState<string[]>([]);
   const [writing, setWriting] = useState<Writing | null>(null);
+  // 직접 적거나 고치는 협찬
+  const [typed, setTyped] = useState<SavedDeal | null>(null);
   const [reel, setReel] = useState<Project | null>(null);
   const exported = useRef(false);
   const [{ reels, shoots }, setWorks] = useState(readWorks);
@@ -170,6 +174,10 @@ function Main({ onImporting, onErased }: MainProps) {
     else newReel(dealOf(id));
   };
 
+  const deleteWork = (id: string) => {
+    deleteReel(id);
+    refresh();
+  };
   const startShoot = ({ topic, scenes }: Script) => {
     const shoot = createShoot(newId('r'), freeName(topic, [...reels, ...shoots].map(({ name }) => name)), scenes);
     saveShoot(shoot);
@@ -206,18 +214,17 @@ function Main({ onImporting, onErased }: MainProps) {
     toast('협찬과 달력에 넣었어요.');
     go('deals', { kind: 'deal', id });
   };
-  const deleteDeal = ({ id, brand }: Deal) =>
-    dialog({
-      title: '협찬을 지울까요?',
-      body: `${brand} 협찬이 목록과 달력에서 사라져요.`,
-      action: {
-        label: '지우기',
-        onPress: () => {
-          changeSaved(saved.filter((one) => one.id !== id));
-          back();
-        },
-      },
-    });
+  const isSaved = (deal: SavedDeal) => saved.some(({ id }) => id === deal.id);
+  const saveTyped = (deal: SavedDeal) => {
+    setTyped(null);
+    if (isSaved(deal)) {
+      changeDeal(deal.id, () => deal);
+      return;
+    }
+    changeSaved([deal, ...saved]);
+    toast('협찬과 달력에 넣었어요.');
+    go('deals', { kind: 'deal', id: deal.id });
+  };
   const sendReply = async (dealId: string | null, text: string) => {
     if (dealId && !dealOf(dealId)?.own) {
       replies.edit(dealId, text);
@@ -243,6 +250,7 @@ function Main({ onImporting, onErased }: MainProps) {
     });
   };
   const connect = () => toast('인스타그램 연결은 아직 준비하고 있어요.');
+  const addWays = { onPaste: paste, onType: () => setTyped(newDeal(newId('d'))), onConnect: connect };
   const showExample = () => {
     setExample(true);
     setPages([]);
@@ -300,7 +308,7 @@ function Main({ onImporting, onErased }: MainProps) {
             onReply={() => reply(deal.id)}
             onEdit={() => editDeal(deal.id)}
             onNext={deal.own ? () => changeDeal(deal.id, moveOn) : undefined}
-            onDelete={deal.own ? () => deleteDeal(deal) : undefined}
+            onChange={deal.own ? () => setTyped(saved.find(({ id }) => id === deal.id)!) : undefined}
             onBack={back}
           />
         )
@@ -361,7 +369,17 @@ function Main({ onImporting, onErased }: MainProps) {
       );
     }
     if (page?.kind === 'memory') return <MemoryScreen onWrite={setWriting} onBack={back} />;
-    if (page?.kind === 'storage') return <StorageScreen works={reels.length + shoots.length} onErased={onErased} onBack={back} />;
+    if (page?.kind === 'pay') return <PayScreen onBack={back} />;
+    if (page?.kind === 'storage') {
+      return (
+        <StorageScreen
+          works={[...reels, ...shoots.map((shoot) => ({ id: shoot.id, name: shoot.name, cover: shootCover(shoot) }))]}
+          onDelete={deleteWork}
+          onErased={onErased}
+          onBack={back}
+        />
+      );
+    }
     if (page?.kind === 'terms') return <LegalScreen legal={TERMS} onBack={back} />;
     if (page?.kind === 'privacy') return <LegalScreen legal={PRIVACY} onBack={back} />;
     return null;
@@ -382,7 +400,18 @@ function Main({ onImporting, onErased }: MainProps) {
         />
       );
     }
-    if (page?.kind === 'income') return <IncomeScreen deals={deals} onOpenDeal={(id) => push({ kind: 'deal', id })} onBack={back} />;
+    if (page?.kind === 'income') {
+      return (
+        <IncomeScreen
+          deals={deals}
+          pay={loadMemory().pay}
+          onPay={() => push({ kind: 'pay' })}
+          onOpenDeal={(id) => push({ kind: 'deal', id })}
+          onBack={back}
+        />
+      );
+    }
+    if (page?.kind === 'addDeal') return <AddDealScreen {...addWays} connected={example} onBack={back} />;
     if (page?.kind === 'new') return <NewReelScreen onPick={() => newReel()} onPlan={plan} onBack={back} />;
     if (page?.kind === 'talk') {
       return (
@@ -437,10 +466,7 @@ function Main({ onImporting, onErased }: MainProps) {
           onOpen={(id) => openEditor(loadReel(id))}
           onOpenShoot={(id) => push({ kind: 'shoot', id })}
           onEditDeal={editDeal}
-          onDelete={(id) => {
-            deleteReel(id);
-            refresh();
-          }}
+          onDelete={deleteWork}
         />
       );
     }
@@ -454,9 +480,10 @@ function Main({ onImporting, onErased }: MainProps) {
           day={day}
           onDay={setDay}
           onOpenDeal={(id) => push({ kind: 'deal', id })}
-          onEditDeal={editDeal}
           onOpenIncome={() => push({ kind: 'income' })}
-          onPaste={paste}
+          connected={example}
+          onAdd={() => push({ kind: 'addDeal' })}
+          add={addWays}
         />
       );
     }
@@ -481,6 +508,22 @@ function Main({ onImporting, onErased }: MainProps) {
           )}
           <TabBar tab={tab} onChange={(next) => go(next)} />
         </>
+      )}
+      {typed && (
+        <DealSheet
+          deal={typed}
+          onSave={saveTyped}
+          onDelete={
+            isSaved(typed)
+              ? () => {
+                  changeSaved(saved.filter(({ id }) => id !== typed.id));
+                  setTyped(null);
+                  back();
+                }
+              : undefined
+          }
+          onClose={() => setTyped(null)}
+        />
       )}
       {writing && (
         <TextSheet

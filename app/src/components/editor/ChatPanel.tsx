@@ -6,7 +6,7 @@ import type { SharedValue } from 'react-native-reanimated';
 import { FOOT, HEAD } from '../../editor/chatWindow';
 import { colors, disabledOpacity, fonts, fontSize, hand, hitArea, outline, size, space } from '../../theme';
 import { Mine, Theirs, Waiting } from '../Chat';
-import Press from '../Press';
+import Hints from '../Hints';
 
 export type ChatLine = {
   key: number;
@@ -35,30 +35,6 @@ type Props = {
   // 대화와 입력 칸을 모두 보이는 데 필요한 높이
   onNeed: (height: number) => void;
 };
-
-type ChipsProps = { items: { text: string; chosen?: boolean }[]; onPress: (text: string) => void };
-
-const Chips = ({ items, onPress }: ChipsProps) => (
-  <ScrollView
-    horizontal
-    showsHorizontalScrollIndicator={false}
-    keyboardShouldPersistTaps="handled"
-    style={styles.chips}
-    contentContainerStyle={styles.chipRow}
-  >
-    {items.map(({ text, chosen = false }) => (
-      <Press
-        key={text}
-        style={[styles.chip, chosen && styles.chosen]}
-        onPress={() => onPress(text)}
-        accessibilityRole="button"
-        accessibilityState={{ selected: chosen }}
-      >
-        <Text style={[styles.chipText, chosen && styles.chosenText]}>{text}</Text>
-      </Press>
-    ))}
-  </ScrollView>
-);
 
 export default function ChatPanel({
   lines,
@@ -131,7 +107,11 @@ export default function ChatPanel({
             ) : (
               <View key={line.key} onLayout={place(line.key)}>
                 <Theirs text={line.text} fresh={!old.has(line.key)} away={away && line.key === lastAi} />
-                {line.choices && <Chips items={line.choices} onPress={(text) => onChoose(line.key, text)} />}
+                {line.choices && (
+                  <View style={styles.hints}>
+                    <Hints items={line.choices} onPress={(text) => onChoose(line.key, text)} />
+                  </View>
+                )}
               </View>
             ),
           )}
@@ -143,7 +123,9 @@ export default function ChatPanel({
           {lines.length === 0 && !busy && (
             <View onLayout={place('hello')}>
               <Theirs text={target ? `${target}, 어떻게 바꿀까요?` : '무엇을 바꿀까요?'} away={away} />
-              <Chips items={hints.map((text) => ({ text }))} onPress={(text) => !busy && onSend(text)} />
+              <View style={styles.hints}>
+                <Hints items={hints.map((text) => ({ text }))} onPress={(text) => !busy && onSend(text)} />
+              </View>
             </View>
           )}
         </View>
@@ -193,12 +175,7 @@ const styles = StyleSheet.create({
   log: { flexGrow: 1, justifyContent: 'flex-end' },
   lines: { gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.sm },
   // 후보는 화면 끝까지 밀린다
-  chips: { marginTop: space.sm, marginHorizontal: -space.lg },
-  chipRow: { gap: space.sm, paddingHorizontal: space.lg },
-  chip: { minHeight: size.hit, justifyContent: 'center', paddingHorizontal: space.lg, ...hand.small, backgroundColor: colors.raised },
-  chosen: { backgroundColor: colors.text },
-  chipText: { color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.body },
-  chosenText: { color: colors.bg },
+  hints: { marginTop: space.xs, marginHorizontal: -space.lg },
   dim: { opacity: disabledOpacity },
   ask: {
     flexDirection: 'row',

@@ -21,7 +21,7 @@ type Props = {
   onEdit: () => void;
   // 직접 넣은 협찬에만 있다
   onNext?: () => void;
-  onDelete?: () => void;
+  onChange?: () => void;
   onBack: () => void;
 };
 
@@ -29,7 +29,7 @@ const STEPS = ['답장', '만들기', '게시', '입금'];
 const STEP_OF = { 제안: 0, 방문: 1, 제작: 1, 게시: 3, 정산: 3 } as const;
 
 export default function DealScreen(props: Props) {
-  const { deal, sent, cover, checks, finished, onReply, onEdit, onNext, onDelete, onBack } = props;
+  const { deal, sent, cover, checks, finished, onReply, onEdit, onNext, onChange, onBack } = props;
   const [reading, setReading] = useState(false);
   const left = checks.filter(isLeft);
   const making = deal.stage === '제작';
@@ -37,7 +37,9 @@ export default function DealScreen(props: Props) {
   const next = asking ? undefined : NEXT_STEP[deal.stage];
 
   const headline = asking
-    ? deal.asks.length > 0
+    ? !deal.original
+      ? '답장할\n제안이에요'
+      : deal.asks.length > 0
       ? `*${countWord(deal.asks.length)} 가지*만 더\n물어보면 돼요`
       : '조건이 다\n적혀 있어요'
     : deal.stage === '제안'
@@ -55,6 +57,7 @@ export default function DealScreen(props: Props) {
   return (
     <Screen
       onBack={onBack}
+      action={onChange && <Button label="고치기" kind="text" small onPress={onChange} />}
       headline={headline}
       above={
         <View style={styles.head}>
@@ -77,8 +80,15 @@ export default function DealScreen(props: Props) {
       footer={
         asking ? (
           <Button label="비서와 답장 쓰기" onPress={onReply} />
+        ) : making ? (
+          <View style={styles.two}>
+            {next && onNext && <Button label={next.label} kind="secondary" onPress={onNext} />}
+            <View style={styles.fill}>
+              <Button label={cover ? '이어서 편집' : '영상 고르기'} onPress={onEdit} />
+            </View>
+          </View>
         ) : (
-          making && <Button label={cover ? '이어서 편집' : '영상 고르기'} onPress={onEdit} />
+          next && onNext && <Button label={next.label} onPress={onNext} />
         )
       }
     >
@@ -106,18 +116,12 @@ export default function DealScreen(props: Props) {
           </CheckLine>
         ))}
       </View>
-      <Section>{deal.original ? '받은 글에서 확인했어요' : '조건'}</Section>
+      {deal.facts.length > 0 && <Section>{deal.original ? '받은 글에서 확인했어요' : '조건'}</Section>}
       {deal.facts.map((text) => (
         <CheckLine key={text} icon={CheckIcon}>
           {text}
         </CheckLine>
       ))}
-      {onDelete && (
-        <View style={styles.own}>
-          {next && onNext && <Button label={next.label} kind="secondary" onPress={onNext} />}
-          <Button label="지우기" kind="secondary" onPress={onDelete} />
-        </View>
-      )}
     </Screen>
   );
 }
@@ -129,5 +133,6 @@ const styles = StyleSheet.create({
   flow: { marginTop: space.lg },
   sent: { gap: space.sm, marginTop: space.lg },
   list: { marginTop: space.md },
-  own: { flexDirection: 'row', gap: space.sm, marginTop: space.page },
+  fill: { flex: 1 },
+  two: { flexDirection: 'row', gap: space.sm },
 });

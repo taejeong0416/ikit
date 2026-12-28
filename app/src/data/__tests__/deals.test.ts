@@ -1,4 +1,4 @@
-import { moveOn, parseFound, parseSaved, toDeal, type Found, type SavedDeal } from '../deals';
+import { DATE_OF, moveOn, newDeal, parseFound, parseSaved, STAGES, tidyDeal, toDeal, type Found, type SavedDeal } from '../deals';
 import { feeOf } from '../example';
 
 jest.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: {} }));
@@ -54,4 +54,27 @@ test('저장한 협찬을 그대로 읽고 망가진 것은 버린다', () => {
   const deal = saved({ amount: 35, replyOn: '2026-12-26' });
   expect(parseSaved(JSON.stringify([deal, { brand: '소소리' }]))).toEqual([deal]);
   expect(parseSaved('{')).toEqual([]);
+});
+
+test('직접 적은 협찬은 단계에 맞는 날짜로 들어간다', () => {
+  const blank = newDeal('d2');
+  const due = STAGES.map((stage) => {
+    const deal = tidyDeal({ ...blank, brand: ' 소소리 ', stage, [DATE_OF[stage].key]: '2026-12-25' }, blank);
+    expect(parseSaved(JSON.stringify([deal]))).toEqual([deal]);
+    return toDeal(deal, now).due;
+  });
+  expect(due).toEqual(['내일까지 답장', '내일 방문', '내일까지 게시', '내일 입금 예정', '내일 입금']);
+  const written = toDeal(tidyDeal({ ...blank, brand: ' 소소리 ', amount: 35, work: '릴스 1편' }, blank), now);
+  expect(written).toMatchObject({ brand: '소소리', short: '소소리', source: '직접 적음', amount: 35, work: '릴스 1편' });
+  // 비워 둔 칸에는 안내를 보여 주고 저장하지는 않는다
+  const empty = tidyDeal({ ...blank, brand: '소소리' }, blank);
+  expect([empty.work, toDeal(empty, now).work]).toEqual(['', '할 일을 아직 몰라요']);
+});
+
+test('협찬을 고쳐도 받은 글에서 찾은 것은 남는다', () => {
+  const before = saved({ brand: '소소리 코스메틱', replyOn: '2026-12-26', replyAt: '18:00', facts: ['원고료 35만 원'], product: true });
+  const same = tidyDeal({ ...before, amount: 40 }, before);
+  expect(same).toMatchObject({ short: '소소리', replyAt: '18:00', facts: ['원고료 35만 원'], product: false });
+  const moved = tidyDeal({ ...before, brand: '다온', replyOn: '2026-12-27' }, before);
+  expect(moved).toMatchObject({ short: '다온', replyAt: null });
 });

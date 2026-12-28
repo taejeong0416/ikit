@@ -2,8 +2,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Clapperboard, ClipboardPaste, Link, MessageCircle, UserRound, type LucideIcon } from 'lucide-react-native';
 
 import Assistant from '../components/Assistant';
-import Button from '../components/Button';
-import { Body, kit, Pic } from '../components/kit';
+import { Body, kit, Pic, Row, RowIcon } from '../components/kit';
 import { MarkedText } from '../components/Marker';
 import Press from '../components/Press';
 import { Entrance, Rise, Rises } from '../components/Rise';
@@ -52,8 +51,8 @@ export default function HomeScreen(props: Props) {
             <>
               <Body style={[kit.sub, styles.center]}>급한 협찬도, 올릴 릴스도 없어요.</Body>
               <View style={styles.next}>
-                <Button label="릴스 만들기" kind="secondary" onPress={onNewReel} />
-                <Button label="주제 고르기" kind="secondary" onPress={onTopics} />
+                <Row left={<RowIcon icon={Clapperboard} />} title="릴스 만들기" sub="찍어 둔 영상을 고르면 바로 편집해요" onPress={onNewReel} />
+                <Row left={<RowIcon icon={MessageCircle} />} title="주제 고르기" sub="다음에 찍을 것을 비서와 정해요" onPress={onTopics} />
               </View>
             </>
           )}
@@ -96,7 +95,7 @@ const styles = StyleSheet.create({
   my: { position: 'absolute', top: space.xs, right: space.sm },
   head: { alignItems: 'center', gap: space.md, marginBottom: space.md },
   center: { textAlign: 'center' },
-  next: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.sm, marginTop: space.xl },
+  next: { marginTop: space.lg },
   idea: { flexDirection: 'row', alignItems: 'center', gap: space.lg, paddingVertical: space.sm },
   pic: { width: 72, height: 96 },
   due: { alignItems: 'flex-start', marginBottom: space.xs },

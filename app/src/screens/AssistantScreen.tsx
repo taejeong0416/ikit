@@ -5,6 +5,7 @@ import { ArrowUp, Check, ChevronRight, CircleHelp } from 'lucide-react-native';
 import Assistant from '../components/Assistant';
 import Button from '../components/Button';
 import { Mine, Theirs, Waiting } from '../components/Chat';
+import Hints from '../components/Hints';
 import { Back, Body, CheckLine, kit, Pic } from '../components/kit';
 import Press from '../components/Press';
 import { useToast } from '../components/Toast';
@@ -91,6 +92,9 @@ export default function AssistantScreen(props: Props) {
     };
   }, []);
 
+  const toEnd = () => {
+    if (lines.length > 1) logRef.current?.scrollToEnd({ animated: true });
+  };
   const say = (text: string) => {
     if (!thinking) ask(text, lines);
   };
@@ -234,7 +238,9 @@ export default function AssistantScreen(props: Props) {
         style={styles.fill}
         contentContainerStyle={styles.log}
         keyboardShouldPersistTaps="handled"
-        onContentSizeChange={() => lines.length > 1 && logRef.current?.scrollToEnd({ animated: true })}
+        onContentSizeChange={toEnd}
+        // 추천 문구나 키보드가 나와 자리가 줄어도 마지막 말이 보이게 한다
+        onLayout={toEnd}
         accessibilityLiveRegion="polite"
       >
         {ref && (
@@ -263,14 +269,8 @@ export default function AssistantScreen(props: Props) {
             </View>
           </Theirs>
         )}
-        {latest && latest.next.length > 0 && (
-          <View style={styles.next}>
-            {latest.next.map((text) => (
-              <Button key={text} label={text} kind="secondary" onPress={() => say(text)} />
-            ))}
-          </View>
-        )}
       </ScrollView>
+      {latest && latest.next.length > 0 && <Hints items={latest.next.map((text) => ({ text }))} onPress={say} />}
       <View style={styles.ask}>
         <TextInput
           style={styles.input}
@@ -319,14 +319,12 @@ const styles = StyleSheet.create({
   seconds: { width: 44, color: colors.sub },
   topic: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   pic: { width: 56, height: 72 },
-  // 말풍선과 왼쪽을 맞춘다
-  next: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginLeft: 48 },
   dim: { opacity: disabledOpacity },
   ask: {
     flexDirection: 'row',
     alignItems: 'center',
     marginHorizontal: space.lg,
-    marginTop: space.sm,
+    marginTop: 2,
     marginBottom: space.xs,
     paddingLeft: space.sm,
     ...outline,

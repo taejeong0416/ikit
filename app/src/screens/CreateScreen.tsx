@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { ChevronRight, Images, MessageCircle, Trash2, type LucideIcon } from 'lucide-react-native';
+import { Images, MessageCircle, Trash2 } from 'lucide-react-native';
 
 import Button from '../components/Button';
 import { useDialog } from '../components/Dialog';
-import { Body, kit, Pic, Row, Screen, Section, Slot } from '../components/kit';
+import { Body, kit, Pic, Row, RowIcon, Screen, Section, Slot } from '../components/kit';
 import { MarkedText } from '../components/Marker';
 import Press from '../components/Press';
 import type { Deal } from '../data/example';
@@ -12,7 +12,7 @@ import type { Shoot } from '../data/shoot';
 import { countWord } from '../data/suggestions';
 import type { ReelSummary } from '../editor/store';
 import { formatTime, formatWhen } from '../editor/timeline';
-import { colors, hand, hitArea, outline, space } from '../theme';
+import { colors, hand, hitArea, space } from '../theme';
 
 type Props = {
   // 마감이 가까운 순서
@@ -89,7 +89,7 @@ export default function CreateScreen(props: Props) {
           <Button label="영상 고르기" onPress={onPick} />
           <Text style={kit.sub}>영상과 사진을 10개까지 고를 수 있어요</Text>
         </View>
-        <Row left={<MessageCircle size={24} color={colors.text} />} title={PLAN.title} sub={PLAN.sub} onPress={onPlan} />
+        <Row left={<RowIcon icon={MessageCircle} />} title={PLAN.title} sub={PLAN.sub} onPress={onPlan} />
         {waiting.length > 0 && (
           <>
             <Section>협찬 릴스</Section>
@@ -150,22 +150,11 @@ export default function CreateScreen(props: Props) {
   );
 }
 
-const Option = ({ icon: Icon, title, sub, onPress }: { icon: LucideIcon; title: string; sub: string; onPress: () => void }) => (
-  <Press card style={styles.option} onPress={onPress} accessibilityRole="button">
-    <Icon size={24} color={colors.text} />
-    <View style={styles.fill}>
-      <Body style={kit.title}>{title}</Body>
-      <Body style={kit.sub}>{sub}</Body>
-    </View>
-    <ChevronRight size={22} color={colors.text} />
-  </Press>
-);
-
 export const NewReelScreen = ({ onPick, onPlan, onBack }: { onPick: () => void; onPlan: () => void; onBack: () => void }) => (
   <Screen onBack={onBack} headline={'무엇부터\n시작할까요?'}>
     <View style={styles.options}>
-      <Option icon={Images} title="찍어 둔 영상으로 만들기" sub="영상을 고르면 바로 편집해요" onPress={onPick} />
-      <Option icon={MessageCircle} title={PLAN.title} sub={PLAN.sub} onPress={onPlan} />
+      <Row left={<RowIcon icon={Images} />} title="찍어 둔 영상으로 만들기" sub="영상을 고르면 바로 편집해요" onPress={onPick} />
+      <Row left={<RowIcon icon={MessageCircle} />} title={PLAN.title} sub={PLAN.sub} onPress={onPlan} />
     </View>
   </Screen>
 );
@@ -195,14 +184,5 @@ const styles = StyleSheet.create({
     ...hand.card,
     backgroundColor: colors.surface,
   },
-  options: { gap: space.md, marginTop: space.page },
-  option: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.lg,
-    paddingHorizontal: space.lg,
-    paddingVertical: space.page,
-    ...outline,
-    ...hand.card,
-  },
+  options: { marginTop: space.md },
 });

@@ -1,6 +1,7 @@
 import { formatDay } from '../editor/timeline';
 import type { Guide } from './guide';
 import type { Posted } from './insights';
+import { afterTax, rateText, wonText } from './tax';
 
 // 연동하기 전까지 화면을 채우는 예시. 날짜는 오늘을 기준으로 만든다
 export const dateFrom = (offset: number, now = new Date()) =>
@@ -138,7 +139,7 @@ export const DEALS: Deal[] = [
     due: `${dayFrom(-5)} 입금`,
     payIn: -5,
     asks: [],
-    facts: ['원고료 30만 원', '세금 3.3% 9,900원', '받은 금액 290,100원'],
+    facts: ['원고료 30만 원', `세금 ${rateText(dateFrom(-5))}를 떼고 ${wonText(afterTax(30, dateFrom(-5)))} 입금`],
   },
 ];
 
@@ -152,13 +153,14 @@ export const waitingPay = (deals: Deal[]) =>
 export const paid = (deals: Deal[]) => deals.filter((deal) => deal.stage === '정산');
 export const sumOf = (deals: Deal[]) => deals.reduce((sum, { amount }) => sum + (amount ?? 0), 0);
 
+export function isThisMonth({ payIn }: Deal, now = new Date()) {
+  if (payIn === undefined) return false;
+  const day = dateFrom(payIn, now);
+  return day.getMonth() === now.getMonth() && day.getFullYear() === now.getFullYear();
+}
 // 이번 달에 들어온 돈과 들어올 돈
 export function monthPay(deals: Deal[], now = new Date()) {
-  const thisMonth = ({ payIn }: Deal) => {
-    if (payIn === undefined) return false;
-    const day = dateFrom(payIn, now);
-    return day.getMonth() === now.getMonth() && day.getFullYear() === now.getFullYear();
-  };
+  const thisMonth = (deal: Deal) => isThisMonth(deal, now);
   return { came: sumOf(paid(deals).filter(thisMonth)), left: sumOf(waitingPay(deals).filter(thisMonth)) };
 }
 
@@ -175,6 +177,8 @@ export const MESSAGES: Message[] = [
   { id: 's1', name: 'bonus_event', when: '1시간 전', text: '당첨되셨습니다 프로필 링크 확인하세요' },
   { id: 's2', name: 'follow_up1', when: '4시간 전', text: '팔로워 늘려 드려요' },
 ];
+// 인스타그램을 연결했을 때 마이페이지에 나오는 예시 프로필
+export const ME = { name: '하루', handle: '@ikit.haru', followers: '3.2만' };
 // 답장에 써도 되는 예시 크리에이터의 사실
 export const ABOUT_ME = ['니트는 프리 사이즈이고 어깨너비는 52cm다', '평소에 55를 입는다', '영상은 모두 휴대폰으로 찍고 삼각대를 쓴다'];
 

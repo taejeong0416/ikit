@@ -12,6 +12,7 @@ export type Found = {
   amount: number | null;
   // 돈 없이 제품이나 서비스만 받는지
   product: boolean;
+  // 모르면 비어 있다
   work: string;
   source: string | null;
   replyOn: string | null;
@@ -28,7 +29,8 @@ export type Found = {
 // 직접 넣은 협찬. sent는 보낸 답장이다
 export type SavedDeal = Found & { id: string; original: string; sent: string | null };
 
-const STAGES: Stage[] = ['제안', '방문', '제작', '게시', '정산'];
+const NO_WORK = '할 일을 아직 몰라요';
+export const STAGES: Stage[] = ['제안', '방문', '제작', '게시', '정산'];
 
 export const textOr = (value: unknown) => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
 export const textsOf = (value: unknown) => (Array.isArray(value) ? value.flatMap((one) => textOr(one) ?? []) : []);
@@ -40,6 +42,49 @@ const dateOr = (value: unknown) => {
 const timeOr = (value: unknown) => {
   const text = textOr(value);
   return text && /^([01]\d|2[0-3]):[0-5]\d$/.test(text) ? text : null;
+};
+
+// 직접 적는 협찬에서 단계마다 묻는 날짜
+export const DATE_OF: Record<Stage, { key: 'replyOn' | 'visitOn' | 'postOn' | 'payOn'; label: string }> = {
+  제안: { key: 'replyOn', label: '답장할 날' },
+  방문: { key: 'visitOn', label: '방문할 날' },
+  제작: { key: 'postOn', label: '올릴 날' },
+  게시: { key: 'payOn', label: '입금받을 날' },
+  정산: { key: 'payOn', label: '입금된 날' },
+};
+export const newDeal = (id: string): SavedDeal => ({
+  id,
+  brand: '',
+  short: '',
+  stage: '제안',
+  amount: null,
+  product: false,
+  work: '',
+  source: '직접 적음',
+  replyOn: null,
+  replyAt: null,
+  postOn: null,
+  visitOn: null,
+  payOn: null,
+  asks: [],
+  facts: [],
+  phrases: [],
+  banned: [],
+  scenes: [],
+  original: '',
+  sent: null,
+});
+// 적은 글을 다듬는다. 이름을 바꾸지 않았으면 달력에 적는 짧은 이름을 그대로 둔다
+export const tidyDeal = (draft: SavedDeal, before: SavedDeal): SavedDeal => {
+  const brand = draft.brand.trim();
+  return {
+    ...draft,
+    brand,
+    short: brand === before.brand ? before.short : brand,
+    work: draft.work.trim(),
+    product: draft.amount === null && draft.product,
+    replyAt: draft.replyOn === before.replyOn ? before.replyAt : null,
+  };
 };
 
 export function parseFound(value: unknown): Found | null {
@@ -54,7 +99,7 @@ export function parseFound(value: unknown): Found | null {
     stage,
     amount,
     product: amount === null && deal.product === true,
-    work: textOr(deal.work) ?? '할 일을 아직 몰라요',
+    work: textOr(deal.work) ?? '',
     source: textOr(deal.source),
     replyOn: dateOr(deal.replyOn),
     replyAt: timeOr(deal.replyAt),
@@ -100,7 +145,7 @@ export function toDeal(saved: Found & Partial<SavedDeal>, now = new Date()): Dea
     stage,
     amount,
     feeUnknown: amount === null && !product,
-    work,
+    work: work || NO_WORK,
     source: source ?? '직접 넣음',
     due: dueOf(saved, days, now),
     ...days,
