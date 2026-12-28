@@ -17,6 +17,7 @@ import { listSaved, moveOn, saveDeals, toDeal, type Found, type SavedDeal } from
 import { WHY, type Script, type Subject } from './src/data/dialogs';
 import { BEST, DEALS, POSTS, type Deal } from './src/data/example';
 import { addExampleReels } from './src/data/exampleReels';
+import { PRIVACY, TERMS } from './src/data/legal';
 import { listPlans } from './src/data/plans';
 import {
   addMedia,
@@ -42,6 +43,8 @@ import DealsScreen from './src/screens/DealsScreen';
 import EditorScreen from './src/screens/EditorScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import IncomeScreen from './src/screens/IncomeScreen';
+import LegalScreen from './src/screens/LegalScreen';
+import MyScreen, { MemoryScreen, StorageScreen } from './src/screens/MyScreen';
 import PublishScreen from './src/screens/PublishScreen';
 import ShootScreen from './src/screens/ShootScreen';
 import ReelStatsScreen from './src/screens/ReelStatsScreen';
@@ -56,11 +59,15 @@ LogBox.ignoreAllLogs();
 type Page =
   | { kind: 'chat'; subject: Subject; said?: string; typing?: boolean }
   | { kind: 'deal' | 'shoot' | 'publish' | 'reel'; id: string }
-  | { kind: 'income' | 'talk' | 'new' };
+  | { kind: 'income' | 'talk' | 'new' }
+  | { kind: 'my' | 'memory' | 'storage' | 'terms' | 'privacy' };
 
 const readWorks = () => ({ reels: listReels(), shoots: listShoots() });
 
-function Main({ onImporting }: { onImporting: (text: string | null) => void }) {
+// onErased는 저장한 것을 모두 지운 뒤에 부른다
+type MainProps = { onImporting: (text: string | null) => void; onErased: () => void };
+
+function Main({ onImporting, onErased }: MainProps) {
   const toast = useToast();
   const dialog = useDialog();
   const [tab, setTab] = useState<Tab>('home');
@@ -342,6 +349,21 @@ function Main({ onImporting }: { onImporting: (text: string | null) => void }) {
         )
       );
     }
+    if (page?.kind === 'my') {
+      return (
+        <MyScreen
+          example={example}
+          onExample={setExample}
+          onConnect={connect}
+          onOpen={(kind) => push({ kind })}
+          onBack={back}
+        />
+      );
+    }
+    if (page?.kind === 'memory') return <MemoryScreen onWrite={setWriting} onBack={back} />;
+    if (page?.kind === 'storage') return <StorageScreen works={reels.length + shoots.length} onErased={onErased} onBack={back} />;
+    if (page?.kind === 'terms') return <LegalScreen legal={TERMS} onBack={back} />;
+    if (page?.kind === 'privacy') return <LegalScreen legal={PRIVACY} onBack={back} />;
     return null;
   };
 
@@ -395,6 +417,7 @@ function Main({ onImporting }: { onImporting: (text: string | null) => void }) {
           onExample={setExample}
           onNewReel={() => newReel()}
           onTopics={plan}
+          onMy={() => push({ kind: 'my' })}
         />
       );
     }
@@ -488,6 +511,8 @@ export default function App() {
   // 스플래시가 끝나 갈 때 홈을 그리고, 홈이 나오면 스플래시를 치운다
   const [entered, setEntered] = useState(false);
   const [splash, setSplash] = useState(true);
+  // 저장한 것을 모두 지우면 처음 켠 상태로 다시 그린다
+  const [round, setRound] = useState(0);
 
   if (!fontsLoaded && !fontError) {
     return <View style={styles.root} />;
@@ -499,7 +524,7 @@ export default function App() {
       <SafeAreaView style={styles.root} edges={['top']}>
         <ToastProvider>
           <DialogProvider>
-            {entered && <Main onImporting={setImporting} />}
+            {entered && <Main key={round} onImporting={setImporting} onErased={() => setRound((n) => n + 1)} />}
           </DialogProvider>
         </ToastProvider>
         {importing && <ImportOverlay text={importing} />}

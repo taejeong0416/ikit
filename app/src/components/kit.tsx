@@ -81,7 +81,7 @@ export const Pic = ({ cover, mark, icon: Icon, style }: PicProps) => (
   </View>
 );
 
-type RowProps = { left?: ReactNode; title: string; sub: string; right?: string; onPress?: () => void };
+type RowProps = { left?: ReactNode; title: string; sub?: string; right?: string; onPress?: () => void };
 
 export function Row({ left, title, sub, right, onPress }: RowProps) {
   return (
@@ -95,7 +95,7 @@ export function Row({ left, title, sub, right, onPress }: RowProps) {
       {left}
       <View style={styles.fill}>
         <Body style={styles.rowTitle}>{title}</Body>
-        <Body style={kit.sub}>{sub}</Body>
+        {sub && <Body style={kit.sub}>{sub}</Body>}
       </View>
       {right && <Text style={kit.strong}>{right}</Text>}
       {onPress && <ChevronRight size={22} color={colors.text} />}

@@ -80,10 +80,18 @@ const WRITE = [
   }],
 ];
 
+// 비서의 기억에 적은 말투와 사실을 쓰는지
+const me = { tone: '반말로 짧게', facts: '키는 162cm이고 상의는 55를 입는다' };
+const MEMORY = [
+  ['caption', '기억: 반말 캡션', { name: '틴트 발색 비교', captions: ['요즘 매일 바르는 틴트'], deal: null, me }, (o) => !/요[.!?\s]|니다/.test(o.caption) && !/162/.test(o.caption)],
+  ['replies', '기억: 키를 묻는 댓글', { comments: [{ id: 'h', name: 'min_fit', text: '언니 키가 몇이에요?' }], about: [], posts: [], me }, ({ replies: [one] }) => /162/.test(one.reply) && !/요[.!?\s]*$/.test(one.reply)],
+  ['assistant', '기억: 브랜드 답장은 존댓말', { ...desk, request: '이 제안에 보낼 답장을 써 줘', about: { deal: offer }, me }, (o) => cards(o) === 'draft' && /요[.!?]|니다/.test(o.draft) && !/162/.test(o.draft)],
+];
+
 const EDIT = CASES.map(([request, selected, ok]) => ['chat', request, { request, selected, now: cut3, ...reel }, ok]);
-// node relay/try.mjs assistant처럼 적으면 그 요청만 시험한다
+// node relay/try.mjs assistant처럼 요청이나 시험 이름의 일부를 적으면 그것만 시험한다
 const only = process.argv[2];
-const jobs = [...EDIT, ...ASSISTANT, ...WRITE].filter(([task]) => !only || task === only);
+const jobs = [...EDIT, ...ASSISTANT, ...WRITE, ...MEMORY].filter(([task, name]) => !only || task === only || name.includes(only));
 const run = async ([task, name, input, ok]) => {
   const from = Date.now();
   const title = `${task} ${name.slice(0, 40)}`;

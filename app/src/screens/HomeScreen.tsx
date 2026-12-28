@@ -1,5 +1,5 @@
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Clapperboard, ClipboardPaste, Link, MessageCircle, type LucideIcon } from 'lucide-react-native';
+import { Clapperboard, ClipboardPaste, Link, MessageCircle, UserRound, type LucideIcon } from 'lucide-react-native';
 
 import Assistant from '../components/Assistant';
 import Button from '../components/Button';
@@ -9,7 +9,7 @@ import Press from '../components/Press';
 import { Entrance, Rise, Rises } from '../components/Rise';
 import type { Cover } from '../data/covers';
 import { countWord, isUrgent, type Suggestion } from '../data/suggestions';
-import { hitArea, space } from '../theme';
+import { colors, hitArea, space } from '../theme';
 
 type Props = {
   suggestions: Suggestion[];
@@ -19,6 +19,7 @@ type Props = {
   onExample: (on: boolean) => void;
   onNewReel: () => void;
   onTopics: () => void;
+  onMy: () => void;
 };
 
 const ICONS: Record<Suggestion['open']['kind'], LucideIcon> = {
@@ -33,7 +34,7 @@ const ICONS: Record<Suggestion['open']['kind'], LucideIcon> = {
 };
 
 export default function HomeScreen(props: Props) {
-  const { suggestions, example, coverOf, onOpen, onExample, onNewReel, onTopics } = props;
+  const { suggestions, example, coverOf, onOpen, onExample, onNewReel, onTopics, onMy } = props;
   const resting = suggestions.length === 0;
   return (
     <Entrance>
@@ -81,6 +82,9 @@ export default function HomeScreen(props: Props) {
             </Press>
           </Rise>
         )}
+        <Pressable style={[hitArea, styles.my]} onPress={onMy} accessibilityRole="button" accessibilityLabel="마이페이지">
+          <UserRound size={26} color={colors.text} />
+        </Pressable>
       </ScrollView>
     </Entrance>
   );
@@ -89,6 +93,7 @@ export default function HomeScreen(props: Props) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   body: { flexGrow: 1, paddingHorizontal: space.page, paddingTop: space.sm },
+  my: { position: 'absolute', top: space.xs, right: space.sm },
   head: { alignItems: 'center', gap: space.md, marginBottom: space.md },
   center: { textAlign: 'center' },
   next: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.sm, marginTop: space.xl },
