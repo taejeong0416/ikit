@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>I-KIT 전체 화면</title>
+<style>
+@font-face { font-family: Pretendard; font-weight: 400; src: url(../../app/assets/fonts/Pretendard-Regular.otf) }
+@font-face { font-family: Pretendard; font-weight: 600; src: url(../../app/assets/fonts/Pretendard-SemiBold.otf) }
+@font-face { font-family: Wanted; font-weight: 700; src: url(../../app/assets/fonts/WantedSans-Bold.otf) }
+* { box-sizing: border-box; margin: 0; padding: 0 }
+body { --gap: 40px; min-width: 1600px; background: #F4F4F5; color: #111113; font: 400 15px/1.45 Pretendard, sans-serif; word-break: keep-all; padding: 56px 48px 72px; display: grid; grid-template-columns: repeat(8, 1fr); gap: 72px var(--gap) }
+h2 { font: 700 34px/1.2 Wanted, Pretendard, sans-serif; letter-spacing: -.02em; margin-bottom: 20px }
+.row { display: grid; gap: var(--gap) }
+article { position: relative; min-width: 0 }
+article img { display: block; width: 100%; aspect-ratio: 9 / 20; border-radius: 20px; border: 1px solid #D4D4D8 }
+.how { color: #606067; font-size: 14px; margin-bottom: 8px; white-space: nowrap }
+.next::before { content: ""; position: absolute; left: -32px; top: 220px; width: 22px; height: 2px; background: #111113 }
+.next::after { content: ""; position: absolute; left: -19px; top: 217px; width: 7px; height: 7px; border: solid #111113; border-width: 2px 2px 0 0; transform: rotate(45deg) }
+h3 { font-size: 19px; font-weight: 600; line-height: 1.3; margin: 14px 0 4px }
+li { list-style: none; color: #3F3F46 }
+li + li { margin-top: 3px }
+</style>
+<section style="grid-column:span 3"><h2>시작과 홈</h2><div class="row" style="grid-template-columns:repeat(3,1fr)">
+<article class=""><p class="how">앱을 켜면</p><img src="이미지/스플래시.jpg" alt="스플래시 화면" draggable="false"><h3>스플래시</h3><ul><li>1초 남짓 나왔다가 홈으로 이어진다</li><li>누르면 건너뛴다</li></ul></article>
+<article class="next"><p class="how">저절로</p><img src="이미지/홈.jpg" alt="홈 화면" draggable="false"><h3>홈</h3><ul><li>오늘 할 일을 세 개까지 제안한다</li><li>제안을 누르면 그 일을 바로 시작한다</li><li>댓글 답장도 여기에서 제안한다</li><li>오른쪽 위 사람 모양에서 마이페이지를 연다</li></ul></article>
+<article class="next"><p class="how">아래 입력창</p><img src="이미지/비서와의-대화.jpg" alt="비서와의 대화 화면" draggable="false"><h3>비서와의 대화</h3><ul><li>답장, 주제, 대본, 협찬 정리를 말로 부탁한다</li><li>모든 탭의 입력창에서 열린다</li></ul></article>
+</div></section>
+<i></i>
+<section style="grid-column:span 4"><h2>만들기</h2><div class="row" style="grid-template-columns:repeat(4,1fr)">
+<article class=""><p class="how">만들기 탭</p><img src="이미지/만들기.jpg" alt="만들기 화면" draggable="false"><h3>만들기</h3><ul><li>마감이 가까운 릴스를 크게 보여 준다</li><li>만들던 릴스와 대본을 모아 둔다</li></ul></article>
+<article class="next"><p class="how">새 릴스</p><img src="이미지/새-릴스.jpg" alt="새 릴스 화면" draggable="false"><h3>새 릴스</h3><ul><li>찍어 둔 영상으로 시작한다</li><li>비서와 주제부터 정한다</li></ul></article>
+<article class="next"><p class="how">비서와 주제부터 정하기</p><img src="이미지/주제-고르기.jpg" alt="주제 고르기 화면" draggable="false"><h3>주제 고르기</h3><ul><li>잘된 릴스를 근거로 주제를 고른다</li><li>고른 주제로 대본을 쓴다</li></ul></article>
+<article class="next"><p class="how">대본의 이걸로 찍기</p><img src="이미지/영상-모으기.jpg" alt="영상 모으기 화면" draggable="false"><h3>영상 모으기</h3><ul><li>장면별 찍는 법과 할 말을 보여 준다</li><li>영상을 넣으면 편집으로 간다</li></ul></article>
+</div></section>
+<section style="grid-column:span 8"><h2>편집</h2><div class="row" style="grid-template-columns:repeat(8,1fr)">
+<article class=""><p class="how">이어서 편집</p><img src="이미지/편집.jpg" alt="편집 화면" draggable="false"><h3>편집</h3><ul><li>장면을 보면서 순서를 바꾸고 더한다</li><li>비서 버튼을 누르면 채팅으로 고친다</li></ul></article>
+<article class=""><p class="how">도구의 컷</p><img src="이미지/컷.jpg" alt="컷 화면" draggable="false"><h3>컷</h3><ul><li>길이 자르기, 나누기, 지우기</li><li>속도, 소리, 필터, 교체</li></ul></article>
+<article class=""><p class="how">도구의 자막</p><img src="이미지/자막.jpg" alt="자막 화면" draggable="false"><h3>자막</h3><ul><li>직접 쓰기, 자동 자막</li><li>문구, 강조, 모양, 시간</li></ul></article>
+<article class=""><p class="how">도구의 소리</p><img src="이미지/소리.jpg" alt="소리 화면" draggable="false"><h3>소리</h3><ul><li>음악, 효과음, 녹음</li></ul></article>
+<article class=""><p class="how">도구의 꾸미기</p><img src="이미지/꾸미기.jpg" alt="꾸미기 화면" draggable="false"><h3>꾸미기</h3><ul><li>텍스트, 스티커, 사진, 모자이크</li></ul></article>
+<article class=""><p class="how">도구의 화면</p><img src="이미지/화면.jpg" alt="화면 화면" draggable="false"><h3>화면</h3><ul><li>비율, 필터, 보정</li><li>정지 화면, 커버</li></ul></article>
+<article class=""><p class="how">편집의 비서 버튼</p><img src="이미지/채팅으로-편집.jpg" alt="채팅으로 편집 화면" draggable="false"><h3>채팅으로 편집</h3><ul><li>바꾸고 싶은 것을 말로 적는다</li><li>예: 자막 전부 조금 위로</li></ul></article>
+</div></section>
+<section style="grid-column:span 3"><h2>완성과 게시 준비</h2><div class="row" style="grid-template-columns:repeat(3,1fr)">
+<article class=""><p class="how">편집의 내보내기</p><img src="이미지/내보내기.jpg" alt="내보내기 화면" draggable="false"><h3>내보내기</h3><ul><li>영상을 만들어 갤러리에 저장한다</li><li>공유하기, 커버 이미지 저장</li></ul></article>
+<article class="next"><p class="how">갤러리에 저장</p><img src="이미지/완성.jpg" alt="완성 화면" draggable="false"><h3>완성</h3><ul><li>완성한 릴스를 되풀이해 보여 준다</li></ul></article>
+<article class="next"><p class="how">올릴 준비하기</p><img src="이미지/올릴-준비.jpg" alt="올릴 준비 화면" draggable="false"><h3>올릴 준비</h3><ul><li>AI가 캡션을 쓴다</li><li>협찬 조건과 광고 표시를 확인한다</li><li>캡션을 공유해 인스타그램에 붙여 넣는다</li></ul></article>
+</div></section>
+<i></i>
+<section style="grid-column:span 4"><h2>분석</h2><div class="row" style="grid-template-columns:repeat(4,1fr)">
+<article class=""><p class="how">분석 탭</p><img src="이미지/분석.jpg" alt="분석 화면" draggable="false"><h3>분석</h3><ul><li>잘된 릴스의 공통점을 알려 준다</li><li>평소와 많이 다른 릴스에 배수를 붙인다</li></ul></article>
+<article class="next"><p class="how">내 릴스</p><img src="이미지/릴스-상세.jpg" alt="릴스 상세 화면" draggable="false"><h3>릴스 상세</h3><ul><li>3초 넘게 본 사람, 시청 시간, 저장, 공유를 평소와 비교한다</li></ul></article>
+<article class="next"><p class="how">왜 그런지 물어보기</p><img src="이미지/이유-묻기.jpg" alt="이유 묻기 화면" draggable="false"><h3>이유 묻기</h3><ul><li>비서가 숫자를 근거로 이유를 짐작한다</li></ul></article>
+<article class=""><p class="how">릴스 상세의 다시 만들기</p><img src="이미지/대본-다시-쓰기.jpg" alt="대본 다시 쓰기 화면" draggable="false"><h3>대본 다시 쓰기</h3><ul><li>장면마다 길이와 할 말을 쓴다</li><li>이걸로 찍기를 누르면 영상 모으기로 간다</li></ul></article>
+</div></section>
+<section style="grid-column:span 8"><h2>협찬</h2><div class="row" style="grid-template-columns:repeat(8,1fr)">
+<article class=""><p class="how">협찬 탭</p><img src="이미지/협찬-목록.jpg" alt="협찬 목록 화면" draggable="false"><h3>협찬 목록</h3><ul><li>답할 제안과 만드는 중인 협찬을 나눠 본다</li><li>받을 돈의 합계를 보여 준다</li></ul></article>
+<article class="next"><p class="how">답할 제안</p><img src="이미지/제안-상세.jpg" alt="제안 상세 화면" draggable="false"><h3>제안 상세</h3><ul><li>받은 글에서 확인한 조건을 정리한다</li><li>빠진 조건을 찾아 준다</li></ul></article>
+<article class="next"><p class="how">비서와 답장 쓰기</p><img src="이미지/답장-쓰기.jpg" alt="답장 쓰기 화면" draggable="false"><h3>답장 쓰기</h3><ul><li>AI가 답장을 쓴다</li><li>수락, 거절, 더 짧게로 바꾼다</li><li>고친 뒤에 보낸다</li></ul></article>
+<article class=""><p class="how">목록의 만드는 중</p><img src="이미지/만드는-협찬.jpg" alt="만드는 협찬 화면" draggable="false"><h3>만드는 협찬</h3><ul><li>답장부터 입금까지의 단계를 보여 준다</li><li>지켜야 할 조건을 확인한다</li></ul></article>
+<article class=""><p class="how">목록의 협찬 붙여 넣기</p><img src="이미지/협찬-붙여-넣기.jpg" alt="협찬 붙여 넣기 화면" draggable="false"><h3>협찬 붙여 넣기</h3><ul><li>받은 글을 붙여 넣으면 조건과 마감을 정리한다</li><li>목록과 달력에 함께 넣는다</li></ul></article>
+<article class=""><p class="how">목록 옆의 달력</p><img src="이미지/협찬-달력.jpg" alt="협찬 달력 화면" draggable="false"><h3>협찬 달력</h3><ul><li>답장, 게시, 그 밖의 일정을 색으로 나눈다</li><li>날짜를 누르면 그날 일정이 나온다</li></ul></article>
+<article class="next"><p class="how">일정 추가</p><img src="이미지/일정-추가.jpg" alt="일정 추가 화면" draggable="false"><h3>일정 추가</h3><ul><li>날짜, 시간, 종류를 정한다</li><li>관련 협찬을 잇는다</li></ul></article>
+<article class=""><p class="how">목록의 받을 돈</p><img src="이미지/받을-돈.jpg" alt="받을 돈 화면" draggable="false"><h3>받을 돈</h3><ul><li>들어온 돈과 남은 돈을 나눈다</li><li>세금 3.3%를 뺀 금액을 보여 준다</li></ul></article>
+</div></section>
+<section style="grid-column:span 8"><h2>마이페이지와 정보</h2><div class="row" style="grid-template-columns:repeat(8,1fr)">
+<article class=""><p class="how">홈의 오른쪽 위</p><img src="이미지/마이페이지.jpg" alt="마이페이지 화면" draggable="false"><h3>마이페이지</h3><ul><li>인스타그램 연결, 비서, 앱, 정보를 모아 둔다</li><li>예시를 켜고 끈다</li></ul></article>
+<article class="next"><p class="how">비서의 기억</p><img src="이미지/비서의-기억.jpg" alt="비서의 기억 화면" draggable="false"><h3>비서의 기억</h3><ul><li>캡션과 답장에 쓸 말투를 적는다</li><li>키나 사이즈처럼 자주 묻는 것을 적는다</li><li>적은 것은 고치거나 지운다</li></ul></article>
+<article class=""><p class="how">마이페이지의 저장 공간</p><img src="이미지/저장-공간.jpg" alt="저장 공간 화면" draggable="false"><h3>저장 공간</h3><ul><li>릴스와 자막 모델의 크기를 보여 준다</li><li>저장한 내용을 모두 지운다</li></ul></article>
+<article class=""><p class="how">마이페이지의 이용약관</p><img src="이미지/이용약관.jpg" alt="이용약관 화면" draggable="false"><h3>이용약관</h3><ul><li>시험판에 맞춰 쓴 초안이다</li></ul></article>
+<article class=""><p class="how">마이페이지의 처리방침</p><img src="이미지/개인정보-처리방침.jpg" alt="개인정보 처리방침 화면" draggable="false"><h3>개인정보 처리방침</h3><ul><li>휴대폰에만 두는 정보와 보내는 정보를 나눠 적는다</li></ul></article>
+</div></section>
+</html>
