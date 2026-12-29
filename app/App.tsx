@@ -20,6 +20,7 @@ import { WHY, type Script, type Subject } from './src/data/dialogs';
 import { BEST, DEALS, POSTS, type Deal } from './src/data/example';
 import { addExampleReels } from './src/data/exampleReels';
 import { PRIVACY, TERMS } from './src/data/legal';
+import type { License } from './src/data/licenses';
 import { loadMemory } from './src/data/memory';
 import { listPlans } from './src/data/plans';
 import {
@@ -47,6 +48,7 @@ import EditorScreen from './src/screens/EditorScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import IncomeScreen from './src/screens/IncomeScreen';
 import LegalScreen from './src/screens/LegalScreen';
+import { LicenseScreen, LicensesScreen } from './src/screens/LicensesScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import MyScreen, { MemoryScreen, PayScreen, StorageScreen } from './src/screens/MyScreen';
 import PublishScreen from './src/screens/PublishScreen';
@@ -65,7 +67,8 @@ type Page =
   | { kind: 'chat'; subject: Subject; said?: string; typing?: boolean }
   | { kind: 'deal' | 'shoot' | 'publish' | 'reel'; id: string }
   | { kind: 'income' | 'talk' | 'new' | 'addDeal' }
-  | { kind: 'my' | 'memory' | 'pay' | 'storage' | 'terms' | 'privacy' };
+  | { kind: 'my' | 'memory' | 'pay' | 'storage' | 'terms' | 'privacy' | 'licenses' }
+  | { kind: 'license'; license: License };
 
 const readWorks = () => ({ reels: listReels(), shoots: listShoots() });
 
@@ -387,6 +390,8 @@ function Main({ account, onImporting, onErased }: MainProps) {
     }
     if (page?.kind === 'terms') return <LegalScreen legal={TERMS} onBack={back} />;
     if (page?.kind === 'privacy') return <LegalScreen legal={PRIVACY} onBack={back} />;
+    if (page?.kind === 'licenses') return <LicensesScreen onOpen={(license) => push({ kind: 'license', license })} onBack={back} />;
+    if (page?.kind === 'license') return <LicenseScreen license={page.license} onBack={back} />;
     return null;
   };
 

@@ -23,7 +23,7 @@ type MyProps = {
   example: boolean;
   onExample: (on: boolean) => void;
   onConnect: () => void;
-  onOpen: (page: 'memory' | 'pay' | 'storage' | 'terms' | 'privacy') => void;
+  onOpen: (page: 'memory' | 'pay' | 'storage' | 'terms' | 'privacy' | 'licenses') => void;
   onLogOut: () => void;
   // 서버의 계정을 지운다. 지웠으면 true
   onQuit: () => Promise<boolean>;
@@ -129,6 +129,7 @@ export default function MyScreen({ example, onExample, onConnect, onOpen, onLogO
       <Section>약관과 정보</Section>
       <Row title="이용약관" onPress={() => onOpen('terms')} />
       <Row title="개인정보 처리방침" onPress={() => onOpen('privacy')} />
+      <Row title="오픈소스 라이선스" onPress={() => onOpen('licenses')} />
       <Section>계정</Section>
       <Row title="로그아웃" onPress={logOut} />
       <Row title="탈퇴하기" onPress={quit} />
