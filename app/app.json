@@ -2,6 +2,7 @@
   "expo": {
     "name": "I-KIT",
     "slug": "ikit-app",
+    "scheme": "ikit",
     "owner": "ptj020416",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -81,7 +82,9 @@
           "microphonePermission": "영상에 넣을 목소리를 녹음할 때 마이크를 씁니다.",
           "enableBackgroundPlayback": false
         }
-      ]
+      ],
+      "expo-sqlite",
+      "expo-web-browser"
     ],
     "extra": {
       "eas": {

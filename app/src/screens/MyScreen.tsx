@@ -24,6 +24,9 @@ type MyProps = {
   onExample: (on: boolean) => void;
   onConnect: () => void;
   onOpen: (page: 'memory' | 'pay' | 'storage' | 'terms' | 'privacy') => void;
+  onLogOut: () => void;
+  // 서버의 계정을 지운다. 지웠으면 true
+  onQuit: () => Promise<boolean>;
   onBack: () => void;
 };
 
@@ -76,8 +79,28 @@ function memoryText(memory: Memory) {
   return parts.length > 0 ? parts.join('\n') : '말투와 자주 묻는 것을 알려 주면 글이 나와 비슷해져요';
 }
 
-export default function MyScreen({ example, onExample, onConnect, onOpen, onBack }: MyProps) {
+export default function MyScreen({ example, onExample, onConnect, onOpen, onLogOut, onQuit, onBack }: MyProps) {
   const insets = useSafeAreaInsets();
+  const dialog = useDialog();
+  const toast = useToast();
+  const logOut = () =>
+    dialog({
+      title: '로그아웃할까요?',
+      body: '만들던 릴스와 협찬은 이 휴대폰에 그대로 남아요.',
+      action: { label: '로그아웃', onPress: onLogOut },
+    });
+  const quit = () =>
+    dialog({
+      title: '탈퇴할까요?',
+      body: '계정과 함께 휴대폰에 저장한 릴스, 협찬, 일정, 비서의 기억이 사라지고 되살릴 수 없어요. 갤러리에 저장한 영상은 남아요.',
+      action: {
+        label: '탈퇴하기',
+        onPress: async () => {
+          if (await onQuit()) eraseAll();
+          else toast('탈퇴하지 못했어요. 인터넷을 확인하고 다시 해 주세요.');
+        },
+      },
+    });
   const [used] = useState(usedBytes);
   const [memory] = useState(loadMemory);
   const permissions = usePermissions();
@@ -106,6 +129,9 @@ export default function MyScreen({ example, onExample, onConnect, onOpen, onBack
       <Section>약관과 정보</Section>
       <Row title="이용약관" onPress={() => onOpen('terms')} />
       <Row title="개인정보 처리방침" onPress={() => onOpen('privacy')} />
+      <Section>계정</Section>
+      <Row title="로그아웃" onPress={logOut} />
+      <Row title="탈퇴하기" onPress={quit} />
       <Text style={[kit.sub, styles.version]}>{`I-KIT ${version}`}</Text>
       <View style={{ height: insets.bottom }} />
     </Screen>

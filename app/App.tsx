@@ -13,6 +13,7 @@ import TabBar from './src/components/TabBar';
 import type { Tab } from './src/components/TabIcon';
 import { ToastProvider, useToast } from './src/components/Toast';
 import TextSheet from './src/components/editor/TextSheet';
+import { useAccount, type Account } from './src/data/account';
 import { COVERS } from './src/data/covers';
 import { listSaved, moveOn, newDeal, saveDeals, toDeal, type Found, type SavedDeal } from './src/data/deals';
 import { WHY, type Script, type Subject } from './src/data/dialogs';
@@ -46,9 +47,11 @@ import EditorScreen from './src/screens/EditorScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import IncomeScreen from './src/screens/IncomeScreen';
 import LegalScreen from './src/screens/LegalScreen';
+import LoginScreen from './src/screens/LoginScreen';
 import MyScreen, { MemoryScreen, PayScreen, StorageScreen } from './src/screens/MyScreen';
 import PublishScreen from './src/screens/PublishScreen';
 import ShootScreen from './src/screens/ShootScreen';
+import SignupScreen from './src/screens/SignupScreen';
 import ReelStatsScreen from './src/screens/ReelStatsScreen';
 import StatsScreen from './src/screens/StatsScreen';
 import TalkScreen from './src/screens/TalkScreen';
@@ -67,9 +70,9 @@ type Page =
 const readWorks = () => ({ reels: listReels(), shoots: listShoots() });
 
 // onErased는 저장한 것을 모두 지운 뒤에 부른다
-type MainProps = { onImporting: (text: string | null) => void; onErased: () => void };
+type MainProps = { account: Account; onImporting: (text: string | null) => void; onErased: () => void };
 
-function Main({ onImporting, onErased }: MainProps) {
+function Main({ account, onImporting, onErased }: MainProps) {
   const toast = useToast();
   const dialog = useDialog();
   const [tab, setTab] = useState<Tab>('home');
@@ -364,6 +367,8 @@ function Main({ onImporting, onErased }: MainProps) {
           onExample={setExample}
           onConnect={connect}
           onOpen={(kind) => push({ kind })}
+          onLogOut={account.logOut}
+          onQuit={account.quit}
           onBack={back}
         />
       );
@@ -543,6 +548,8 @@ function Main({ onImporting, onErased }: MainProps) {
 }
 
 export default function App() {
+  const account = useAccount();
+  const { step } = account;
   const [fontsLoaded, fontError] = useFonts({
     [fonts.regular]: require('./assets/fonts/Pretendard-Regular.otf'),
     [fonts.semibold]: require('./assets/fonts/Pretendard-SemiBold.otf'),
@@ -551,9 +558,11 @@ export default function App() {
     [fonts.hand]: require('@expo-google-fonts/nanum-pen-script/400Regular/NanumPenScript_400Regular.ttf'),
   });
   const [importing, setImporting] = useState<string | null>(null);
-  // 스플래시가 끝나 갈 때 홈을 그리고, 홈이 나오면 스플래시를 치운다
+  // 스플래시가 끝나 갈 때 다음 화면을 그리고, 다 나오면 스플래시를 치운다
   const [entered, setEntered] = useState(false);
   const [splash, setSplash] = useState(true);
+  // 가입한 휴대폰인지는 처음 그릴 때 이미 안다
+  const [member] = useState(step === 'home');
   // 저장한 것을 모두 지우면 처음 켠 상태로 다시 그린다
   const [round, setRound] = useState(0);
 
@@ -567,11 +576,15 @@ export default function App() {
       <SafeAreaView style={styles.root} edges={['top']}>
         <ToastProvider>
           <DialogProvider>
-            {entered && <Main key={round} onImporting={setImporting} onErased={() => setRound((n) => n + 1)} />}
+            {entered && step === 'login' && <LoginScreen onLogIn={account.logIn} />}
+            {entered && step === 'signup' && <SignupScreen onJoin={account.join} onCancel={account.quit} />}
+            {entered && step === 'home' && (
+              <Main key={round} account={account} onImporting={setImporting} onErased={() => setRound((n) => n + 1)} />
+            )}
           </DialogProvider>
         </ToastProvider>
         {importing && <ImportOverlay text={importing} />}
-        {splash && <Splash entered={entered} onEnter={() => setEntered(true)} onDone={() => setSplash(false)} />}
+        {splash && <Splash stay={!member} entered={entered} onEnter={() => setEntered(true)} onDone={() => setSplash(false)} />}
       </SafeAreaView>
     </SafeAreaProvider>
   );

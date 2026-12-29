@@ -18,6 +18,7 @@ const PICTURES: Record<Mood, number> = {
   sleep: require('../../assets/assistant/sleep.png'),
 };
 const LABEL = '비서 캐릭터';
+type Box = { width: number; height: number };
 export const FACE = { width: 40, height: 34 };
 const SMALL = { width: 80, height: 68 };
 export const LARGE = { width: 112, height: 95 };
@@ -27,7 +28,7 @@ const SAMPLING = { filter: FilterMode.Linear, mipmap: MipmapMode.Linear };
 // Canvas에 첫 그림이 나올 때까지 멈춘 그림을 함께 보여 주는 시간(초)
 const LEAD = 0.8;
 
-type BodyProps = { mood: Mood; asking: boolean; box: typeof SMALL | typeof LARGE };
+type BodyProps = { mood: Mood; asking: boolean; box: Box };
 
 function Moving({ mood, asking, box }: BodyProps) {
   const picture = useImage(PICTURES[mood]);
@@ -90,10 +91,10 @@ function Body({ mood, asking, box }: BodyProps) {
   return <Image source={PICTURES[mood]} style={box} resizeMode="contain" fadeDuration={0} accessible accessibilityLabel={LABEL} />;
 }
 
-type Props = { mood: Mood; small?: boolean; face?: boolean; box?: typeof FACE; asking?: boolean };
+type Props = { mood: Mood; small?: boolean; face?: boolean; box?: Box; asking?: boolean };
 
-// face는 말풍선 옆이나 버튼에 넣는 움직이지 않는 얼굴이고 box는 그 크기다. asking이면 몸을 기울이고 답을 기다린다
-export default function Assistant({ mood, small = false, face = false, box = FACE, asking = false }: Props) {
-  if (face) return <Image source={PICTURES[mood]} style={box} resizeMode="contain" fadeDuration={0} accessible={false} />;
-  return <Body mood={mood} asking={asking} box={small ? SMALL : LARGE} />;
+// face는 말풍선 옆이나 버튼에 넣는 움직이지 않는 얼굴이다. box는 크기를 따로 정할 때 쓴다. asking이면 몸을 기울이고 답을 기다린다
+export default function Assistant({ mood, small = false, face = false, box, asking = false }: Props) {
+  if (face) return <Image source={PICTURES[mood]} style={box ?? FACE} resizeMode="contain" fadeDuration={0} accessible={false} />;
+  return <Body mood={mood} asking={asking} box={box ?? (small ? SMALL : LARGE)} />;
 }
