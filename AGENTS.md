@@ -6,6 +6,7 @@ I-KIT은 크리에이터가 매일 하는 업무를 AI가 먼저 처리하는 �
 |---|---|
 | wiki/ | 조사, 결정, 설계 문서를 모은 위키. 사람과 LLM이 함께 고치고, 문서 목록과 상태는 wiki/README.md에 있다 |
 | app/ | 모바일 앱 코드(React Native, Expo) |
+| supabase/ | 회원 정보 표와 로그인 설정. Supabase 서울 리전의 ikit 프로젝트에 반영한다 |
 | relay/ | 편집기 채팅, 비서, 캡션, 댓글 답장 요청을 Claude에 넘기는 중계 서버. 올리는 순서는 relay/README.md에 있다 |
 | output/ | 인터뷰 질문, 기능 명세, 화면 구성안. git에 올리지 않는다 |
 

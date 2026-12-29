@@ -1,0 +1,22 @@
+# 적은 값만 서버에 반영한다: npx supabase config push --workdir . --remote=htzdfcavdbxzzquazdgq
+# 로그인 키는 app/.env.supabase.local에 두고 환경 변수로 넘긴다
+project_id = "ikit"
+
+[auth]
+site_url = "ikit://login"
+additional_redirect_urls = ["ikit://login"]
+
+[auth.email]
+enabled = false
+
+# 카카오는 비즈 앱에만 이메일을 준다
+[auth.external.kakao]
+enabled = true
+client_id = "env(KAKAO_CLIENT_ID)"
+secret = "env(KAKAO_CLIENT_SECRET)"
+email_optional = true
+
+[auth.external.google]
+enabled = true
+client_id = "env(GOOGLE_CLIENT_ID)"
+secret = "env(GOOGLE_CLIENT_SECRET)"

@@ -23,6 +23,17 @@ npx expo install --fix      # fix incompatible package versions
 
 Run lint and typecheck before declaring any task done.
 
+## Local Android release build (Windows)
+
+`expo prebuild` rewrites `android/local.properties` and drops `cmake.dir`. Put it back before building, or ninja fails on paths over 260 characters:
+
+```properties
+sdk.dir=E\:\\Android\\Sdk
+cmake.dir=E\:\\Android\\Sdk\\cmake\\3.31.6
+```
+
+Build with JDK 17 and `NODE_ENV=production`: `./gradlew assembleRelease -PreactNativeArchitectures=x86_64`
+
 ## Navigation & Routing
 
 - This prototype does not use Expo Router. `App.tsx` switches between the screens in `src/screens/` with a state value.
