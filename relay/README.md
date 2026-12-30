@@ -24,7 +24,7 @@
 |---|---|
 | RELAY_KEY | 앱과 서버가 함께 쓰는 암호. 24자 이상이며 app/.env.local의 EXPO_PUBLIC_CHAT_KEY와 같다 |
 | CLAUDE_CODE_OAUTH_TOKEN | `claude setup-token`으로 만든 구독 토큰 |
-| CLAUDE_MODEL | 쓸 모델. 비우면 claude-sonnet-5-6을 쓴다 |
+| CLAUDE_MODEL | 쓸 모델. 비우면 claude-haiku-5-5을 쓴다 |
 
 앱에 넣은 암호는 APK를 뜯으면 볼 수 있으므로 APK를 다른 사람에게 주지 않는다.
 
