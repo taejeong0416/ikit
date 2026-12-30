@@ -14,12 +14,12 @@ uniform float yaw;
 uniform float nod;
 uniform float eye;
 
-const float2 base = float2(262, 412);
-const float2 mid = float2(262, 238);
-const float2 rad = float2(184, 184);
+const float2 base = float2(215, 434);
+const float2 mid = float2(262, 239);
+const float2 rad = float2(196, 193);
 
 float near(float2 p, float cx) {
-  return 1 - smoothstep(0.8, 1.0, length((p - float2(cx, 229)) / float2(36, 40)));
+  return 1 - smoothstep(0.9, 1.0, length((p - float2(cx, 228)) / float2(56, 64)));
 }
 
 half4 main(float2 at) {
@@ -32,12 +32,12 @@ half4 main(float2 at) {
   p = float2x2(cos(a), -sin(a), sin(a), cos(a)) * p + base;
   float2 q = (p - mid) / rad;
   p -= float2(yaw, nod) * max(0.0, 1 - dot(q, q)) * 110;
-  float shut = max(near(p, 209), near(p, 316)) * (1 - smoothstep(0.3, 0.6, eye));
+  float shut = max(near(p, 185), near(p, 283)) * (1 - smoothstep(0.3, 0.6, eye));
   half4 body = mix(face.eval(p), lids.eval(p), half(shut));
 
   // 바닥 그림자
   float low = 1 - y / 110;
-  float far = length((spot - float2(262, 418)) / float2(150 * (0.7 + 0.3 * low), 13));
+  float far = length((spot - float2(215, 438)) / float2(140 * (0.7 + 0.3 * low), 13));
   float dark = 0.28 * low * max(0.0, 1 - far);
   half4 shadow = half4(half3(0.157, 0.063, 0.314), 1) * half(dark);
   return body + shadow * (1 - body.a);
