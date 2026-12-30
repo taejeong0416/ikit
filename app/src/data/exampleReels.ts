@@ -13,6 +13,8 @@ const VIDEO_MS = 10000;
 
 // 한 번 만들면 남는다. 예시 릴스를 지운 뒤 다시 만들지 않는다
 const marker = () => new File(Paths.document, 'example-made.txt');
+// 협찬이 없는 예시 릴스인지. 협찬이 있는 예시 릴스는 협찬으로 알아본다
+export const isExampleReel = (id: string) => marker().exists && marker().textSync() === id;
 
 async function photo(module: number): Promise<ImagePickerAsset> {
   const asset = Asset.fromModule(module);
@@ -47,6 +49,7 @@ async function make(assets: ImagePickerAsset[], from: { dealId: string } | { nam
   }
   const project = createProject(id, media, 'dealId' in from ? dealOf(from.dealId) : null);
   saveReel(withLines('name' in from ? { ...project, name: from.name } : project, lines));
+  return id;
 }
 
 // 만들기 탭에 예시 릴스를 넣는다. 넣었으면 true
@@ -54,11 +57,12 @@ export async function addExampleReels(reels: ReelSummary[]): Promise<boolean> {
   if (marker().exists) return false;
   marker().create();
   try {
-    await make([await photo(COVERS.tint), await photo(COVERS.palette), await photo(COVERS.blusher)], { name: freeName('틴트 발색 비교', reels.map(({ name }) => name)) }, [
+    const tint = await make([await photo(COVERS.tint), await photo(COVERS.palette), await photo(COVERS.blusher)], { name: freeName('틴트 발색 비교', reels.map(({ name }) => name)) }, [
       [0.3, '요즘 매일 바르는 틴트', [3]],
       [3.3, '눈은 핑크로 맞추고', [1]],
       [6.3, '볼까지 같은 색으로', [1]],
     ]);
+    marker().write(tint);
     if (!reels.some(({ dealId }) => dealId === 'dailyfit')) {
       await make([await video(), await photo(COVERS.coat), await photo(COVERS.waist)], { dealId: 'dailyfit' }, [
         [0.5, '니트에 롱스커트면 충분해요', [1]],

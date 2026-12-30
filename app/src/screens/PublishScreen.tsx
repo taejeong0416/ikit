@@ -6,6 +6,7 @@ import Button from '../components/Button';
 import { Body, CheckLine, Flow, kit, Pic, Screen, Section } from '../components/kit';
 import { useToast } from '../components/Toast';
 import type { Deal } from '../data/example';
+import { isExampleReel } from '../data/exampleReels';
 import { skip, unskip } from '../data/guide';
 import { countWord, isLeft, publishChecks } from '../data/suggestions';
 import { writeCaption } from '../data/writer';
@@ -54,8 +55,8 @@ export default function PublishScreen({ project, cover, deal, onSave, onWrite, o
   const left = checks.filter(isLeft);
   const share = async () => {
     await Share.share({ message: caption });
-    // 예시 협찬의 릴스에서 고친 글은 쌓지 않는다
-    if (wrote.text !== '' && (!deal || deal.own)) {
+    // 예시 릴스에서 고친 글은 쌓지 않는다
+    if (wrote.text !== '' && (deal ? deal.own : !isExampleReel(project.id))) {
       keepWriting({ kind: 'caption', of: project.id, to: project.name, ai: wrote.text, mine: caption });
     }
   };
