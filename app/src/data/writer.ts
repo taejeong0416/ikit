@@ -3,6 +3,10 @@ import { textOr } from './deals';
 import type { Deal, Message } from './example';
 import { agoText } from './insights';
 import { askRelay } from './relay';
+import { loadShelf } from './sources';
+import { loadWiki, meFor, usedOf, type Me, type Need } from './wiki';
+
+const me = (need: Need) => meFor(loadWiki(), loadShelf().list, need);
 
 // before는 앞에서 쓴 캡션. 다시 쓰게 할 때 넣는다
 export function captionInput(project: Project, deal: Deal | null, before: string) {
@@ -19,10 +23,17 @@ export function captionInput(project: Project, deal: Deal | null, before: string
     before: before || undefined,
   };
 }
-export const parseCaption = (value: unknown) => textOr((value as { caption?: unknown } | null)?.caption);
+// used는 AI가 참고했다고 적어 보낸 줄이다
+export function parseCaption(value: unknown, sent?: Me) {
+  const answer = value as { caption?: unknown; used?: unknown } | null;
+  const text = textOr(answer?.caption);
+  return text ? { text, used: usedOf(sent, answer?.used) } : null;
+}
 
-export const writeCaption = (project: Project, deal: Deal | null, before: string) =>
-  askRelay('caption', captionInput(project, deal, before), parseCaption);
+export function writeCaption(project: Project, deal: Deal | null, before: string) {
+  const sent = me({ kind: deal ? '협찬 캡션' : '일반 캡션' });
+  return askRelay('caption', { ...captionInput(project, deal, before), me: sent }, (value) => parseCaption(value, sent));
+}
 
 const KINDS = ['질문', '칭찬', '불만', '스팸'] as const;
 // 댓글의 종류와 AI가 쓴 답장. 답장이 없으면 note에 이유를 적는다
@@ -50,4 +61,4 @@ export const repliesInput = (messages: Message[], about: string[], posts: string
 });
 
 export const writeReplies = (messages: Message[], about: string[], posts: string[]) =>
-  askRelay('replies', repliesInput(messages, about, posts), (value) => parseReplies(messages, value));
+  askRelay('replies', { ...repliesInput(messages, about, posts), me: me({}) }, (value) => parseReplies(messages, value));

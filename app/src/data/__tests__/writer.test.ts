@@ -1,8 +1,12 @@
 import { addCaption, createProject } from '../../editor/project';
 import { dealOf, MESSAGES } from '../example';
-import { captionInput, parseCaption, parseReplies, repliesInput } from '../writer';
+import { captionInput, parseCaption, parseReplies, repliesInput, writeCaption, writeReplies } from '../writer';
 
+const mockFiles: Record<string, unknown> = {};
+jest.mock('../storage', () => ({ readJson: (name: string) => mockFiles[name] ?? null, writeJson: () => {} }));
 jest.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: {} }));
+const mockAsk = jest.fn();
+jest.mock('../relay', () => ({ askRelay: (...args: unknown[]) => mockAsk(...args) }));
 
 test('캡션을 쓸 때 자막과 협찬 조건을 보낸다', () => {
   const media = [{ id: 'a', kind: 'video' as const, file: 'a.mp4', duration: 6, thumbs: [], thumbEvery: 1 }];
@@ -14,7 +18,8 @@ test('캡션을 쓸 때 자막과 협찬 조건을 보낸다', () => {
 });
 
 test('빈 캡션은 받지 않는다', () => {
-  expect(parseCaption({ caption: ' 좋아요 ' })).toBe('좋아요');
+  expect(parseCaption({ caption: ' 좋아요 ' })).toEqual({ text: '좋아요', used: [] });
+  expect(parseCaption({ caption: '좋아요', used: ['m1', 'm9'] }, { habit: ['m1: 짧게 써요'] })!.used).toEqual(['짧게 써요']);
   expect([parseCaption({ caption: '' }), parseCaption(null)]).toEqual([null, null]);
 });
 
@@ -38,4 +43,21 @@ test('댓글마다 어느 릴스에 언제 썼는지 함께 보낸다', () => {
   // 서버는 64KB까지 받는다
   const long = Array.from({ length: 50 }, (_, i) => ({ ...MESSAGES[0], id: `${i}`, text: '가'.repeat(2200) }));
   expect(Buffer.byteLength(JSON.stringify(repliesInput(long, [], Array(30).fill('"가나다라마바사아자차카타파하…" 릴스'))))).toBeLessThan(56 * 1024);
+});
+
+test('캡션에는 같은 종류의 버릇과 글만, 댓글 답장에는 나에 대한 것만 보낸다', () => {
+  const note = (id: string, text: string) => [{ id, text, from: [], at: 1, by: 'me' }];
+  mockFiles.wiki = {
+    docs: { me: note('m1', '말투: 짧게'), rules: note('m2', '식품은 안 받아요'), 'habit:일반 캡션': note('m3', '질문으로 끝내요'), 'habit:협찬 캡션': note('m4', '광고를 먼저 밝혀요'), 'brand:데일리핏': note('m5', '입금이 늦어요') },
+  };
+  const sent = (id: string, kind: string) => ({ id, at: 1, type: 'sent', kind, dealId: null, brand: '', short: '', reelId: id, ai: '', text: `${kind} 글`, asked: [] });
+  mockFiles.sources = { list: [sent('s1', '일반 캡션'), sent('s2', '협찬 캡션'), sent('s3', '문의')] };
+  const project = createProject('r', [{ id: 'a', kind: 'video', file: 'a.mp4', duration: 6, thumbs: [], thumbEvery: 1 }], null);
+  writeCaption(project, null, '');
+  writeCaption(project, dealOf('dailyfit'), '');
+  writeReplies(MESSAGES, [], []);
+  const [plain, paid, replies] = mockAsk.mock.calls.map(([, input]) => JSON.parse(JSON.stringify(input.me)));
+  expect(plain).toEqual({ self: ['m1: 말투: 짧게'], habit: ['m3: 질문으로 끝내요'], sent: [{ sent: '일반 캡션 글' }] });
+  expect(paid).toEqual({ self: ['m1: 말투: 짧게'], habit: ['m4: 광고를 먼저 밝혀요'], sent: [{ sent: '협찬 캡션 글' }] });
+  expect(replies).toEqual({ self: ['m1: 말투: 짧게'] });
 });

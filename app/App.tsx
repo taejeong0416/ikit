@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Keyboard, LogBox, Share, StyleSheet, View } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 
@@ -17,13 +17,12 @@ import TextSheet from './src/components/editor/TextSheet';
 import { useAccount, type Account } from './src/data/account';
 import { missingPart, OPEN_TALK } from './src/data/channel';
 import { FRESH, listSaved, markPosted, mergeDeal, moveOn, newDeal, pastPay, saveDeals, toDeal, type Act, type Again, type Found, type SavedDeal } from './src/data/deals';
-import { askPay, DECLINE, dealIdOf, WHY, WRITE_SCRIPT, type Script, type Subject } from './src/data/dialogs';
+import { askPay, DECLINE, dealIdOf, WHY, WRITE_SCRIPT, type Letter, type Script, type Subject } from './src/data/dialogs';
 import { DEALS, type Deal, type Stage } from './src/data/example';
 import { addExampleReels, isExampleReel } from './src/data/exampleReels';
 import { bestOf } from './src/data/insights';
 import { PRIVACY, TERMS } from './src/data/legal';
 import type { License } from './src/data/licenses';
-import { loadMemory } from './src/data/memory';
 import { noticesOf, openKeys, type NoticeOpen } from './src/data/notices';
 import { dayOf, listPlans, type Plan } from './src/data/plans';
 import {
@@ -37,12 +36,14 @@ import {
   saveShoot,
   type Shoot,
 } from './src/data/shoot';
+import { loadPay } from './src/data/storage';
 import { dealChecks, firstSuggestions, isLeft, suggest, type Suggestion } from './src/data/suggestions';
 import { useChannel } from './src/data/useChannel';
 import { useExample } from './src/data/useExample';
 import { useNotices } from './src/data/useNotices';
 import { useReplies } from './src/data/useReplies';
-import { keepWriting } from './src/data/writings';
+import { followDeals, keepSent, startWiki } from './src/data/useWiki';
+import type { DocId } from './src/data/wiki';
 import { createProject, freeName, newId, type Media, type Project } from './src/editor/project';
 import { deleteReel, listReels, loadReel, reelFile, saveReel, type ReelSummary } from './src/editor/store';
 import { importText, useVideoImport } from './src/editor/useVideoImport';
@@ -56,7 +57,7 @@ import IncomeScreen from './src/screens/IncomeScreen';
 import LegalScreen from './src/screens/LegalScreen';
 import { LicenseScreen, LicensesScreen } from './src/screens/LicensesScreen';
 import LoginScreen from './src/screens/LoginScreen';
-import MemoryScreen, { WritingsScreen } from './src/screens/MemoryScreen';
+import MemoryScreen, { DocScreen } from './src/screens/MemoryScreen';
 import MyScreen, { PayScreen, StorageScreen } from './src/screens/MyScreen';
 import PublishScreen from './src/screens/PublishScreen';
 import ShootScreen from './src/screens/ShootScreen';
@@ -76,7 +77,7 @@ type Page =
   | { kind: 'payday'; id: string; undo?: Partial<SavedDeal> }
   | { kind: 'deal' | 'drop' | 'shoot' | 'publish' | 'reel'; id: string }
   | { kind: 'income' | 'talk' | 'new' | 'addDeal' }
-  | { kind: 'my' | 'memory' | 'writings' | 'pay' | 'storage' | 'terms' | 'privacy' | 'licenses' }
+  | { kind: 'my' | 'memory' | 'pay' | 'storage' | 'terms' | 'privacy' | 'licenses' }
   | { kind: 'license'; license: License };
 
 const MOVED: Partial<Record<Stage, string>> = {
@@ -93,6 +94,7 @@ type MainProps = { account: Account; onImporting: (text: string | null) => void;
 function Main({ account, onImporting, onErased }: MainProps) {
   const toast = useToast();
   const dialog = useDialog();
+  const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<Tab>('home');
   const [pages, setPages] = useState<Page[]>(OPEN_TALK ? [{ kind: 'talk' }] : []);
   const [example, setExample] = useExample();
@@ -109,6 +111,8 @@ function Main({ account, onImporting, onErased }: MainProps) {
   // 완성본을 만들었거나 새로 시작해서 더 제안하지 않을 일
   const [finished, setFinished] = useState(() => saved.filter(({ made }) => made).map(({ id }) => id));
   const [writing, setWriting] = useState<Writing | null>(null);
+  // 대화나 비서의 기억 위에 여는 문서
+  const [doc, setDoc] = useState<DocId | null>(null);
   // 직접 적거나 고치는 협찬
   const [typed, setTyped] = useState<SavedDeal | null>(null);
   const [reel, setReel] = useState<Project | null>(null);
@@ -133,6 +137,8 @@ function Main({ account, onImporting, onErased }: MainProps) {
     if (example) addExampleReels(reels).then((added) => added && refresh());
   }, [example]);
 
+  useEffect(startWiki, []);
+
   useEffect(() => {
     onImporting(importing && importText(importing));
   }, [importing, onImporting]);
@@ -143,6 +149,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (importing) return true;
       if (writing) setWriting(null);
+      else if (doc) setDoc(null);
       else if (page) back();
       else if (tab !== 'home') setTab('home');
       else return false;
@@ -158,8 +165,10 @@ function Main({ account, onImporting, onErased }: MainProps) {
   // 예시를 꺼도 예시 협찬으로 만든 릴스는 남으므로 모두에서 찾는다
   const dealOf = (id: string | null) => [...own, ...DEALS].find((deal) => deal.id === id) ?? null;
   const changeSaved = (change: (old: SavedDeal[]) => SavedDeal[]) => {
-    latest.current = change(latest.current);
+    const before = latest.current;
+    latest.current = change(before);
     saveDeals(latest.current);
+    followDeals(before, latest.current);
     setSaved(latest.current);
   };
   const changeDeal = (id: string, change: (deal: SavedDeal) => SavedDeal) =>
@@ -176,6 +185,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
     setReel(null);
     setTyped(null);
     setWriting(null);
+    setDoc(null);
     refresh();
     if (to.kind === 'deal' && saved.some(({ id }) => id === to.id)) go('deals', { kind: 'deal', id: to.id });
     else if (to.kind === 'day') {
@@ -374,7 +384,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
       },
     });
   };
-  const sendReply = async (dealId: string | null, text: string, wrote: string) => {
+  const sendReply = async (dealId: string | null, text: string, letter: Letter | null) => {
     if (dealId && !dealOf(dealId)?.own) {
       replies.edit(dealId, text);
       replies.send(dealId);
@@ -382,11 +392,12 @@ function Main({ account, onImporting, onErased }: MainProps) {
       setPages([]);
       return;
     }
-    await Share.share({ message: text });
+    const { action } = await Share.share({ message: text });
+    const keep = () => letter && keepSent({ ...letter, type: 'sent', reelId: null, text });
     const deal = dealOf(dealId);
     // 하기로 한 뒤에 보내는 글은 협찬의 답장으로 남기지 않는다
     if (!dealId || (deal?.stage !== '제안' && deal?.dropped === undefined)) {
-      keepWriting({ kind: 'reply', of: newId('w'), to: deal?.brand ?? '답장', ai: wrote, mine: text });
+      if (action !== Share.dismissedAction) keep();
       return;
     }
     // 안드로이드는 실제로 보냈는지 알려 주지 않는다
@@ -398,7 +409,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
         label: '보냈어요',
         onPress: () => {
           changeDeal(dealId, (one) => ({ ...one, sent: text, answered: true }));
-          keepWriting({ kind: 'reply', of: dealId, to: dealOf(dealId)!.brand, ai: wrote, mine: text });
+          keep();
           setPages([]);
         },
       },
@@ -570,9 +581,8 @@ function Main({ account, onImporting, onErased }: MainProps) {
       );
     }
     if (page?.kind === 'memory') {
-      return <MemoryScreen onWrite={setWriting} onOpenWritings={() => push({ kind: 'writings' })} onBack={back} />;
+      return <MemoryScreen onOpen={setDoc} onBack={back} />;
     }
-    if (page?.kind === 'writings') return <WritingsScreen onBack={back} />;
     if (page?.kind === 'pay') return <PayScreen onBack={back} />;
     if (page?.kind === 'storage') {
       return (
@@ -601,6 +611,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
           covers={channel?.covers ?? {}}
           onWrite={setWriting}
           onSendReply={sendReply}
+          onOpenDoc={setDoc}
           onShoot={(script) => startShoot(script, dealIdOf(page.subject) ?? null)}
           onAddDeal={addDeal}
           savedOf={(id) => saved.find((one) => one.id === id)}
@@ -613,7 +624,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
       return (
         <IncomeScreen
           deals={deals}
-          pay={loadMemory().pay}
+          pay={loadPay()}
           onPay={() => push({ kind: 'pay' })}
           onOpenDeal={(id) => push({ kind: 'deal', id })}
           onBack={back}
@@ -744,6 +755,11 @@ function Main({ account, onImporting, onErased }: MainProps) {
           <TabBar tab={tab} onChange={(next) => go(next)} />
         </>
       )}
+      {doc && (
+        <View style={[styles.over, { paddingTop: insets.top }]}>
+          <DocScreen key={doc} doc={doc} onWrite={setWriting} onBack={() => setDoc(null)} />
+        </View>
+      )}
       {typed && (
         <DealSheet
           deal={typed}
@@ -823,4 +839,5 @@ export default function App() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   fill: { flex: 1 },
+  over: { ...StyleSheet.absoluteFill, backgroundColor: colors.bg },
 });

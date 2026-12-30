@@ -2,7 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { kit, Row, Screen, Section } from '../components/kit';
 import { dateFrom, dayFrom, feeOf, isThisMonth, lateDays, latePay, monthPay, paid, sumOf, waitingPay, type Deal } from '../data/example';
-import type { Pay } from '../data/memory';
+import type { Pay } from '../data/storage';
 import { afterTax, rateText, wonText } from '../data/tax';
 import { colors, hand, space } from '../theme';
 

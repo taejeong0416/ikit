@@ -67,7 +67,9 @@ test('주소에 맞는 요청으로 넘기고, 필요한 입력이 없으면 막
     assert.equal((await post('{"request":"안녕","today":"2026-12-24"}', auth, 'assistant')).status, 200);
     assert.equal((await post('{"name":"릴스","captions":[]}', auth, 'caption')).status, 200);
     assert.equal((await post('{"comments":[]}', auth, 'replies')).status, 200);
-    assert.deepEqual(seen, ['assistant', 'caption', 'replies']);
+    assert.equal((await post('{"docs":[],"source":{}}', auth, 'wiki')).status, 200);
+    assert.deepEqual(seen, ['assistant', 'caption', 'replies', 'wiki']);
+    assert.equal((await post('{"docs":[]}', auth, 'wiki')).status, 400);
     assert.equal((await post('{"request":"안녕"}', auth, 'assistant')).status, 400);
     assert.equal((await post('null', auth, 'replies')).status, 400);
     assert.equal((await post('{"request":"x"}', auth, 'toString')).status, 404);

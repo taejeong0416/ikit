@@ -12,10 +12,11 @@ import { PartFailed } from '../components/NotReady';
 import { useToast } from '../components/Toast';
 import { failureNotice, missingPart, noticeOf, type Connection, type Profile as Me } from '../data/channel';
 import { countText } from '../data/insights';
-import { linesOf, loadMemory, saveMemory, type Memory, type Pay } from '../data/memory';
-import { eraseAll, eraseModel, sizeText, usedBytes, workBytes } from '../data/storage';
+import { eraseAll, eraseModel, loadPay, savePay, sizeText, usedBytes, workBytes, type Pay } from '../data/storage';
 import { rateText } from '../data/tax';
 import { scheduleNotices, type Notices } from '../data/useNotices';
+import { useWiki } from '../data/useWiki';
+import { summaryOf } from '../data/wiki';
 import { colors, fonts, fontSize, size, space } from '../theme';
 
 const { version } = (require('../../app.json') as { expo: { version: string } }).expo;
@@ -121,17 +122,6 @@ function usePermissions() {
 
 const PAY_NAME: Record<Pay, string> = { withheld: '세금 떼고 받기', invoice: '세금계산서' };
 
-function memoryText(memory: Memory) {
-  const [facts, rules] = [linesOf(memory, 'facts'), linesOf(memory, 'rules')];
-  const parts = [
-    memory.tone && `말투: ${memory.tone}`,
-    facts.length > 0 && `나에 대해: ${facts.join(', ')}`,
-    rules.length > 0 && `협찬 기준: ${rules.join(', ')}`,
-    memory.refs.length > 0 && `레퍼런스 ${memory.refs.length}개`,
-  ].filter(Boolean);
-  return parts.length > 0 ? parts.join('\n') : '말투와 자주 묻는 것을 알려 주면 글이 나와 비슷해져요';
-}
-
 export default function MyScreen({ connection, onRetry, example, onExample, notices, onConnect, onOpen, onLogOut, onQuit, onBack }: MyProps) {
   const insets = useSafeAreaInsets();
   const dialog = useDialog();
@@ -155,7 +145,8 @@ export default function MyScreen({ connection, onRetry, example, onExample, noti
       },
     });
   const [used] = useState(usedBytes);
-  const [memory] = useState(loadMemory);
+  const { wiki } = useWiki();
+  const [pay] = useState(loadPay);
   const channel = connection.state === 'on' ? connection.channel : null;
   const comments = channel?.status.comments;
   const noProfile = connection.state === 'on' ? missingPart(connection.channel, 'profile') : connection;
@@ -172,8 +163,8 @@ export default function MyScreen({ connection, onRetry, example, onExample, noti
         <Row title={failureNotice(comments.failed, 'comments').title.replace('\n', ' ')} sub="누르면 이유와 할 일을 볼 수 있어요" onPress={() => onOpen('talk')} />
       )}
       <Section>비서</Section>
-      <Row title="비서의 기억" sub={memoryText(memory)} onPress={() => onOpen('memory')} />
-      <Row title="협찬비 받는 방식" right={memory.pay ? PAY_NAME[memory.pay] : '고르기'} onPress={() => onOpen('pay')} />
+      <Row title="비서의 기억" sub={summaryOf(wiki)} onPress={() => onOpen('memory')} />
+      <Row title="협찬비 받는 방식" right={pay ? PAY_NAME[pay] : '고르기'} onPress={() => onOpen('pay')} />
       <Section>앱</Section>
       <SwitchRow title="예시로 둘러보기" sub="예시 협찬, 댓글, 성과를 채워서 보여 줘요" value={example} onChange={onExample} />
       <SwitchRow
@@ -204,7 +195,7 @@ export default function MyScreen({ connection, onRetry, example, onExample, noti
 
 export function PayScreen({ onBack }: { onBack: () => void }) {
   const insets = useSafeAreaInsets();
-  const [memory, setMemory] = useState(loadMemory);
+  const [picked, setPicked] = useState(loadPay);
   const rate = rateText(new Date());
   const ways: { pay: Pay | null; title: string; sub: string }[] = [
     { pay: 'withheld', title: PAY_NAME.withheld, sub: `사업자등록이 없으면 보통 브랜드가 ${rate}를 떼고 줘요` },
@@ -212,9 +203,8 @@ export function PayScreen({ onBack }: { onBack: () => void }) {
     { pay: null, title: '정하지 않기', sub: '계약한 금액만 보여 줘요' },
   ];
   const pick = (pay: Pay | null) => {
-    const next = { ...memory, pay };
-    saveMemory(next);
-    setMemory(next);
+    savePay(pay);
+    setPicked(pay);
   };
   return (
     <Screen onBack={onBack} headline={'협찬비를\n어떻게 받나요?'}>
@@ -225,7 +215,7 @@ export function PayScreen({ onBack }: { onBack: () => void }) {
             title={title}
             sub={sub}
             onPress={() => pick(pay)}
-            end={<View style={styles.check}>{memory.pay === pay && <Check size={24} color={colors.text} accessibilityLabel="고름" />}</View>}
+            end={<View style={styles.check}>{picked === pay && <Check size={24} color={colors.text} accessibilityLabel="고름" />}</View>}
           />
         ))}
       </View>

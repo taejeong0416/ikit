@@ -17,3 +17,9 @@ test('AI가 쓴 글이라는 것과 글을 보내는 회사와 나라를 알린�
   expect(textOf(TERMS)).toContain('생성형 AI가 만듭니다');
   for (const word of ['Anthropic, PBC(미국)', 'Oracle Cloud(일본 오사카)', 'Hugging Face']) expect(textOf(PRIVACY)).toContain(word);
 });
+
+test('비서가 스스로 저장하는 것과 보내는 것과 지우는 방법을 알린다', () => {
+  const text = textOf(PRIVACY);
+  for (const word of ['스스로 저장', '고쳐 달라고 한 말', '비서가 정리한 글', '받은 제안의 글은 보내지 않습니다', '30일', '협찬을 지우면']) expect(text).toContain(word);
+  expect(text).not.toContain('이용자가 누른 것만 저장');
+});

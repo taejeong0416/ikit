@@ -9,8 +9,8 @@ import { TASKS } from './prompt.mjs';
 const MAX_BODY = 64 * 1024;
 const MAX_RUNNING = 2;
 
-export function askClaude(input, task = 'chat', { bin = process.env.CLAUDE_BIN || 'claude', model = process.env.CLAUDE_MODEL || 'claude-haiku-5-5', timeoutMs = 50000 } = {}) {
-  const { schema, system } = TASKS[task];
+export function askClaude(input, task = 'chat', { spec = TASKS[task], bin = process.env.CLAUDE_BIN || 'claude', model = process.env.CLAUDE_MODEL || 'claude-haiku-5-5', timeoutMs = 50000 } = {}) {
+  const { schema, system } = spec;
   const args = [
     '-p', '--model', model, '--output-format', 'json', '--json-schema', JSON.stringify(schema), '--system-prompt', system,
     '--tools', '', '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence',

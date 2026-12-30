@@ -11,7 +11,7 @@ import { isExampleReel } from '../data/exampleReels';
 import { skip, unskip } from '../data/guide';
 import { countWord, isLeft, publishChecks } from '../data/suggestions';
 import { writeCaption } from '../data/writer';
-import { keepWriting, loadWritings, pastOf } from '../data/writings';
+import { keepSent } from '../data/useWiki';
 import type { Project } from '../editor/project';
 import { hand, space } from '../theme';
 import type { Writing } from './AssistantScreen';
@@ -31,8 +31,8 @@ export default function PublishScreen({ project, cover, deal, onSave, onWrite, o
   const toast = useToast();
   const dialog = useDialog();
   const [caption, setCaption] = useState('');
-  // AI가 쓴 캡션과 그때 참고한 고친 글의 수
-  const [wrote, setWrote] = useState({ text: '', used: 0 });
+  // AI가 쓴 캡션과 그때 참고한 줄
+  const [wrote, setWrote] = useState<{ text: string; used: string[] }>({ text: '', used: [] });
   const byAi = caption !== '' && caption === wrote.text;
   const [asking, setAsking] = useState(false);
   const open = useRef(true);
@@ -45,8 +45,8 @@ export default function PublishScreen({ project, cover, deal, onSave, onWrite, o
       toast(asked.error);
       return;
     }
-    setCaption(asked.answer);
-    setWrote({ text: asked.answer, used: pastOf(loadWritings(), 'caption').length });
+    setCaption(asked.answer.text);
+    setWrote(asked.answer);
   };
   useEffect(() => {
     open.current = true;
@@ -59,12 +59,23 @@ export default function PublishScreen({ project, cover, deal, onSave, onWrite, o
   const left = checks.filter(isLeft);
   const share = async () => {
     const { action } = await Share.share({ message: caption });
-    // 예시 릴스에서 고친 글은 쌓지 않는다
-    if (wrote.text !== '' && (deal ? deal.own : !isExampleReel(project.id))) {
-      keepWriting({ kind: 'caption', of: project.id, to: project.name, ai: wrote.text, mine: caption });
+    // 예시 릴스의 글은 쌓지 않는다
+    if (action === Share.dismissedAction) return;
+    if (deal ? deal.own : !isExampleReel(project.id)) {
+      keepSent({
+        type: 'sent',
+        kind: deal ? '협찬 캡션' : '일반 캡션',
+        dealId: deal?.id ?? null,
+        brand: deal?.brand ?? '',
+        short: deal?.short ?? '',
+        reelId: project.id,
+        ai: wrote.text,
+        text: caption,
+        asked: [],
+      });
     }
     // 안드로이드는 공유를 취소해도 알려 주지 않는다
-    if (!onPosted || !open.current || action === Share.dismissedAction) return;
+    if (!onPosted || !open.current) return;
     dialog({
       title: '릴스를 올렸나요?',
       body: '올렸으면 게시한 협찬으로 옮겨 둘게요.',
@@ -98,7 +109,7 @@ export default function PublishScreen({ project, cover, deal, onSave, onWrite, o
       >
         {byAi ? 'AI가 쓴 캡션' : '캡션'}
       </Section>
-      {byAi && wrote.used > 0 && <Body style={kit.sub}>{`전에 고친 캡션 ${wrote.used}개를 참고했어요`}</Body>}
+      {byAi && wrote.used.length > 0 && <Body style={kit.sub}>{['참고했어요', ...wrote.used.slice(0, 3)].join('\n')}</Body>}
       <View style={styles.post}>
         <Pic cover={cover} style={styles.cover} />
         <Body style={styles.fill}>{caption !== '' ? caption : asking ? '영상의 자막을 읽고 있어요.' : '아직 적은 캡션이 없어요.'}</Body>

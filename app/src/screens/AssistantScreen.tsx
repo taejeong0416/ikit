@@ -11,12 +11,12 @@ import Press from '../components/Press';
 import { useToast } from '../components/Toast';
 import { askAssistant, type Desk } from '../data/assistant';
 import type { Cover } from '../data/covers';
-import { changesOf, isSameBrand, mergeDeal, toDeal, type Again, type Found, type SavedDeal } from '../data/deals';
-import { chooseTopic, dealIdOf, editScript, opening, originalOf, postOf, refOf, type Line, type Reply, type Script, type Subject } from '../data/dialogs';
+import { changesOf, conditionsOf, isSameBrand, mergeDeal, toDeal, type Again, type Found, type SavedDeal } from '../data/deals';
+import { chooseTopic, dealIdOf, editScript, isExampleTalk, letterOf, namedIn, opening, originalOf, postOf, refOf, type Letter, type Line, type Reply, type Script, type Subject } from '../data/dialogs';
 import { feeOf } from '../data/example';
-import { keepIn, loadMemory, saveMemory, type Keep } from '../data/memory';
 import { totalSeconds } from '../data/shoot';
-import { loadWritings, pastOf } from '../data/writings';
+import { keepSaid, useWiki } from '../data/useWiki';
+import type { DocId } from '../data/wiki';
 import { useKeyboardInset } from '../editor/useKeyboardInset';
 import { colors, disabledOpacity, fonts, fontSize, hand, hitArea, outline, size, space } from '../theme';
 
@@ -32,8 +32,10 @@ type Props = {
   // 릴스 id마다 있는 표지
   covers: Record<string, Cover>;
   onWrite: (writing: Writing) => void;
-  // 협찬에서 연 대화가 아니면 dealId가 null이다. wrote는 고치기 전에 AI가 쓴 답장이다
-  onSendReply: (dealId: string | null, text: string, wrote: string) => void;
+  // 협찬에서 연 대화가 아니면 dealId가 null이다. 예시 협찬이면 letter가 null이다
+  onSendReply: (dealId: string | null, text: string, letter: Letter | null) => void;
+  // 비서의 기억의 문서를 연다
+  onOpenDoc: (doc: DocId) => void;
   onShoot: (script: Script) => void;
   // original은 붙여 넣은 글, against는 내 기준과 다른 점
   onAddDeal: (deal: Found, original: string, against: string[]) => void;
@@ -46,12 +48,13 @@ type Props = {
 
 // 붙여 넣은 제안이 길면 말풍선에는 앞부분만 보여 준다
 const SHOWN_CHARS = 240;
-const KEEP_AS: Record<Keep['kind'], string> = { fact: '나에 대해', rule: '협찬 기준으로', ref: '레퍼런스로' };
+const SHOWN_USED = 3;
 const shorten = (text: string) => (text.length > SHOWN_CHARS ? `${text.slice(0, SHOWN_CHARS)}…` : text);
 
 export default function AssistantScreen(props: Props) {
-  const { subject, said, typing = false, desk, covers, onWrite, onSendReply, onShoot, onAddDeal, savedOf, onMergeDeal, onBack } = props;
+  const { subject, said, typing = false, desk, covers, onWrite, onSendReply, onOpenDoc, onShoot, onAddDeal, savedOf, onMergeDeal, onBack } = props;
   const toast = useToast();
+  const { wiki } = useWiki();
   const [lines, setLines] = useState<Line[]>(() => {
     if (typing) return [];
     return [said ? { me: said } : opening(subject, desk.posts)];
@@ -76,20 +79,27 @@ export default function AssistantScreen(props: Props) {
   // 하기로 한 뒤에 보내는 글은 답장이 아니다
   const letterName = about && about.stage !== '제안' && about.dropped === undefined ? '글' : '답장';
 
+  const learn = ({ said: heard = [] }: Reply) => {
+    if (isExampleTalk(subject, desk.deals)) return [];
+    const mine = desk.deals.filter((deal) => deal.own).map(({ brand }) => brand);
+    // 예시 협찬을 두고 한 말은 남기지 않는다
+    return heard.filter(({ text }) => namedIn(text, desk.deals).every((deal) => deal.own)).map((one) => keepSaid(one, mine));
+  };
   // before는 이번 말을 하기 전의 대화
   const ask = async (text: string, before: Line[], auto = false) => {
     setLines([...before, { me: text, auto }]);
     setFailed(null);
     setThinking(true);
     const asked = await askAssistant(desk, subject, before, text);
+    // 답을 기다리다 나가도 들은 말은 남긴다
+    const noted = 'answer' in asked ? learn(asked.answer) : [];
     if (!open.current) return;
     setThinking(false);
     if ('answer' in asked) {
       const { draft: letter, topics, script, rows, deal } = asked.answer;
       // 카드와 그 안의 버튼이 키보드에 가리지 않게 한다
       if (letter ?? topics ?? script ?? rows ?? deal) Keyboard.dismiss();
-      const used = letter === undefined ? 0 : pastOf(loadWritings(), 'reply').length;
-      setLines([...before, { me: text, auto }, { reply: { ...asked.answer, used } }]);
+      setLines([...before, { me: text, auto }, { reply: { ...asked.answer, noted } }]);
     } else if (auto) setFailed(asked.error);
     else {
       setLines(before);
@@ -112,15 +122,6 @@ export default function AssistantScreen(props: Props) {
   const say = (text: string) => {
     if (!thinking) ask(text, lines);
   };
-  const keep = (one: Keep) => {
-    const next = keepIn(loadMemory(), one);
-    if (!next) {
-      toast('더 적을 자리가 없어요. 비서의 기억에서 다른 것을 지워 주세요.');
-      return;
-    }
-    saveMemory(next);
-    setLines((old) => old.map((line) => ('reply' in line && line.reply.keep === one ? { reply: { ...line.reply, kept: true } } : line)));
-  };
   const change = (part: Partial<Reply>) =>
     setLines((old) => old.map((line, i) => (i === lastAt && 'reply' in line ? { reply: { ...line.reply, ...part } } : line)));
 
@@ -131,14 +132,14 @@ export default function AssistantScreen(props: Props) {
     say(text);
   };
 
-  const dealCard = (found: Found, original: string, against: string[] = []) => {
+  const dealCard = (found: Found, original: string, against: string[] = [], before?: string) => {
     const deal = toDeal(found);
     return (
       <View style={[kit.card, styles.card]}>
         <Body style={kit.title}>{deal.brand}</Body>
         <Body style={kit.sub}>{`${feeOf(deal)}, ${deal.work}`}</Body>
         <Body style={kit.strong}>{deal.due}</Body>
-        {deal.facts.map((text) => (
+        {conditionsOf(deal).map((text) => (
           <CheckLine key={text} icon={Check}>
             {text}
           </CheckLine>
@@ -149,6 +150,7 @@ export default function AssistantScreen(props: Props) {
             {text}
           </CheckLine>
         ))}
+        {before && <CheckLine icon={CircleAlert}>{before}</CheckLine>}
         {deal.asks.length > 0 && <Text style={[kit.strong, styles.asks]}>안 적혀 있어요</Text>}
         {deal.asks.map((text) => (
           <CheckLine key={text} icon={CircleHelp}>
@@ -210,16 +212,17 @@ export default function AssistantScreen(props: Props) {
     );
   };
 
-  const foundCard = (found: Found, text: string, { gone, against }: Reply) => {
+  const foundCard = (found: Found, text: string, { gone, against, before: past }: Reply) => {
     const before = dealId ? savedOf(dealId) : undefined;
     // 다른 협찬의 대화에 새 제안을 붙여 넣었으면 새로 넣는다
     const mine = before && (subject.kind === 'paste' || isSameBrand(found.brand, before.brand));
-    return mine ? mergeCard(before, { found, text, gone, against }) : dealCard(found, text, against);
+    return mine ? mergeCard(before, { found, text, gone, against }) : dealCard(found, text, against, past);
   };
 
   const card = (reply: Reply, at: number) => {
     const active = at === lastAt;
-    const { draft: letter, wrote, used = 0, script, topics, rows, deal, keep: noted, kept } = reply;
+    const { draft: letter, wrote, used = [], script, topics, rows, deal, noted = [] } = reply;
+    const usedText = used.length > 0 && <Body style={kit.sub}>{['참고했어요', ...used.slice(0, SHOWN_USED)].join('\n')}</Body>;
     return (
       <>
         {deal && foundCard(deal, originalOf(lines, at), reply)}
@@ -239,8 +242,8 @@ export default function AssistantScreen(props: Props) {
         {letter !== undefined && (
           <View style={[kit.card, styles.card]}>
             <Text style={kit.sub}>{`${wrote === undefined ? 'AI가 쓴' : '내가 고친'} ${letterName}`}</Text>
-            {used > 0 && <Body style={kit.sub}>{`전에 고친 답장 ${used}개를 참고했어요`}</Body>}
             <Body>{letter}</Body>
+            {usedText}
             {active && (
               <View style={styles.two}>
                 <Button
@@ -251,7 +254,7 @@ export default function AssistantScreen(props: Props) {
                   }
                 />
                 <View style={styles.fill}>
-                  <Button label={own ? `${letterName} 공유하기` : '답장 보내기'} onPress={() => onSendReply(dealId ?? null, letter, wrote ?? letter)} />
+                  <Button label={own ? `${letterName} 공유하기` : '답장 보내기'} onPress={() => onSendReply(dealId ?? null, letter, letterOf(lines, subject, desk.deals))} />
                 </View>
               </View>
             )}
@@ -289,17 +292,6 @@ export default function AssistantScreen(props: Props) {
             )}
           </View>
         )}
-        {noted && (
-          <View style={[kit.card, styles.card]}>
-            <Text style={kit.sub}>{kept ? '기억했어요. 비서의 기억에서 고칠 수 있어요' : `${KEEP_AS[noted.kind]} 기억해 둘까요?`}</Text>
-            <Body style={kit.strong}>{noted.text}</Body>
-            {!kept && (
-              <View style={styles.add}>
-                <Button label="기억하기" kind="secondary" onPress={() => keep(noted)} />
-              </View>
-            )}
-          </View>
-        )}
         {topics?.map(({ title, note, like }) => (
           <Press
             card
@@ -317,6 +309,27 @@ export default function AssistantScreen(props: Props) {
             {active && <ChevronRight size={22} color={colors.text} />}
           </Press>
         ))}
+        {letter === undefined && usedText}
+        {wiki.changes
+          .filter(({ source }) => source !== null && noted.includes(source))
+          .map(({ id, doc, before: old, after }) => (
+            <Press
+              card
+              key={id}
+              style={styles.topic}
+              onPress={() => {
+                Keyboard.dismiss();
+                onOpenDoc(doc);
+              }}
+              accessibilityRole="button"
+            >
+              <View style={styles.fill}>
+                <Text style={kit.sub}>{after ? '비서의 기억에 적었어요' : '비서의 기억에서 지웠어요'}</Text>
+                <Body style={kit.strong}>{(after ?? old)!.text}</Body>
+              </View>
+              <ChevronRight size={22} color={colors.text} />
+            </Press>
+          ))}
       </>
     );
   };
