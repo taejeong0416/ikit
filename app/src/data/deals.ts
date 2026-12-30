@@ -26,8 +26,8 @@ export type Found = {
   banned: string[];
   scenes: string[];
 };
-// 직접 넣은 협찬. sent는 보낸 답장, dropped는 안 하기로 한 이유다
-export type SavedDeal = Found & { id: string; original: string; sent: string | null; dropped: string | null };
+// 직접 넣은 협찬. sent는 보낸 답장, dropped는 안 하기로 한 이유, made는 완성본을 만들었는지다
+export type SavedDeal = Found & { id: string; original: string; sent: string | null; dropped: string | null; made: boolean };
 
 const NO_WORK = '할 일을 아직 몰라요';
 export const STAGES: Stage[] = ['제안', '방문', '제작', '게시', '정산'];
@@ -74,6 +74,7 @@ export const newDeal = (id: string): SavedDeal => ({
   original: '',
   sent: null,
   dropped: null,
+  made: false,
 });
 // 적은 글을 다듬는다. 이름을 바꾸지 않았으면 달력에 적는 짧은 이름을 그대로 둔다
 export const tidyDeal = (draft: SavedDeal, before: SavedDeal): SavedDeal => {
@@ -206,7 +207,7 @@ export function parseSaved(text: string): SavedDeal[] {
   try {
     return (JSON.parse(text) as SavedDeal[]).flatMap((one) => {
       const found = parseFound(one);
-      return found && textOr(one.id) ? [{ ...found, id: one.id, original: textOr(one.original) ?? '', sent: textOr(one.sent), dropped: textOr(one.dropped) }] : [];
+      return found && textOr(one.id) ? [{ ...found, id: one.id, original: textOr(one.original) ?? '', sent: textOr(one.sent), dropped: textOr(one.dropped), made: one.made === true }] : [];
     });
   } catch {
     return [];

@@ -6,7 +6,7 @@ jest.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Path
 const now = new Date(2026, 11, 24, 22);
 const found = (more: object = {}): Found =>
   parseFound({ brand: '소소리', short: '소소리', stage: '제안', work: '릴스 1편', asks: [], facts: [], phrases: [], banned: [], scenes: [], ...more })!;
-const saved = (more: object = {}): SavedDeal => ({ ...found(more), id: 'd1', original: '글', sent: null, dropped: null });
+const saved = (more: object = {}): SavedDeal => ({ ...found(more), id: 'd1', original: '글', sent: null, dropped: null, made: false });
 
 test('브랜드나 단계를 모르는 답은 버린다', () => {
   expect(parseFound(undefined)).toBeNull();
@@ -56,11 +56,15 @@ test('저장한 협찬을 그대로 읽고 망가진 것은 버린다', () => {
   expect(parseSaved('{')).toEqual([]);
 });
 
+test('완성본을 만든 협찬을 저장해 두고 다시 읽는다', () => {
+  expect(parseSaved(JSON.stringify([{ ...saved(), made: true }]))[0].made).toBe(true);
+});
+
 test('안 하기로 한 이유를 저장하고, 없던 때에 저장한 협찬도 읽는다', () => {
   const [why] = dropReasons(false);
   expect(toDeal(parseSaved(JSON.stringify([{ ...saved(), dropped: why }]))[0], now).dropped).toBe(why);
-  const { dropped, ...before } = saved();
-  expect(parseSaved(JSON.stringify([before]))).toEqual([{ ...before, dropped }]);
+  const { dropped, made, ...before } = saved();
+  expect(parseSaved(JSON.stringify([before]))).toEqual([{ ...before, dropped, made }]);
   expect(toDeal(saved(), now).dropped).toBeUndefined();
   expect(dropReasons(true).filter((one) => !dropReasons(false).includes(one))).toEqual(['답이 없어요']);
 });

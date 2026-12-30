@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AppState, Image, Linking, StyleSheet, Switch, Text, View } from 'react-native';
+import { AppState, Image, Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getRecordingPermissionsAsync } from 'expo-audio';
 import { getPermissionsAsync } from 'expo-media-library';
@@ -14,6 +14,7 @@ import { BEST, ME } from '../data/example';
 import { linesOf, loadMemory, saveMemory, type Memory, type Pay } from '../data/memory';
 import { eraseAll, eraseModel, sizeText, usedBytes, workBytes } from '../data/storage';
 import { rateText } from '../data/tax';
+import { scheduleNotices, type Notices } from '../data/useNotices';
 import { colors, fonts, fontSize, size, space } from '../theme';
 
 const { version } = (require('../../app.json') as { expo: { version: string } }).expo;
@@ -21,6 +22,7 @@ const { version } = (require('../../app.json') as { expo: { version: string } })
 type MyProps = {
   example: boolean;
   onExample: (on: boolean) => void;
+  notices: Notices;
   onConnect: () => void;
   onOpen: (page: 'memory' | 'pay' | 'storage' | 'terms' | 'privacy' | 'licenses') => void;
   onLogOut: () => void;
@@ -55,6 +57,37 @@ const NoProfile = ({ onConnect }: { onConnect: () => void }) => (
   </>
 );
 
+// 저장한 것과 예약한 알림을 함께 지운다
+function erase() {
+  eraseAll();
+  scheduleNotices([]);
+}
+
+type SwitchRowProps = {
+  title: string;
+  sub: string;
+  value: boolean;
+  onChange: (on: boolean) => void;
+  // 글을 누르면 하는 일
+  onPress?: () => void;
+};
+
+const SwitchRow = ({ title, sub, value, onChange, onPress }: SwitchRowProps) => (
+  <View style={styles.line}>
+    <Pressable style={styles.fill} onPress={onPress} disabled={!onPress} accessibilityRole={onPress && 'button'}>
+      <Body style={kit.strong}>{title}</Body>
+      <Body style={kit.sub}>{sub}</Body>
+    </Pressable>
+    <Switch
+      value={value}
+      onValueChange={onChange}
+      trackColor={{ false: colors.line, true: colors.text }}
+      thumbColor={colors.bg}
+      accessibilityLabel={title}
+    />
+  </View>
+);
+
 // 휴대폰 설정에서 바꾸고 돌아오면 다시 읽는다
 function usePermissions() {
   const [text, setText] = useState('');
@@ -83,7 +116,7 @@ function memoryText(memory: Memory) {
   return parts.length > 0 ? parts.join('\n') : '말투와 자주 묻는 것을 알려 주면 글이 나와 비슷해져요';
 }
 
-export default function MyScreen({ example, onExample, onConnect, onOpen, onLogOut, onQuit, onBack }: MyProps) {
+export default function MyScreen({ example, onExample, notices, onConnect, onOpen, onLogOut, onQuit, onBack }: MyProps) {
   const insets = useSafeAreaInsets();
   const dialog = useDialog();
   const toast = useToast();
@@ -100,7 +133,7 @@ export default function MyScreen({ example, onExample, onConnect, onOpen, onLogO
       action: {
         label: '탈퇴하기',
         onPress: async () => {
-          if (await onQuit()) eraseAll();
+          if (await onQuit()) erase();
           else toast('탈퇴하지 못했어요. 인터넷을 확인하고 다시 해 주세요.');
         },
       },
@@ -115,19 +148,18 @@ export default function MyScreen({ example, onExample, onConnect, onOpen, onLogO
       <Row title="비서의 기억" sub={memoryText(memory)} onPress={() => onOpen('memory')} />
       <Row title="협찬비 받는 방식" right={memory.pay ? PAY_NAME[memory.pay] : '고르기'} onPress={() => onOpen('pay')} />
       <Section>앱</Section>
-      <View style={styles.line}>
-        <View style={styles.fill}>
-          <Body style={kit.strong}>예시로 둘러보기</Body>
-          <Body style={kit.sub}>예시 협찬, 댓글, 성과를 채워서 보여 줘요</Body>
-        </View>
-        <Switch
-          value={example}
-          onValueChange={onExample}
-          trackColor={{ false: colors.line, true: colors.text }}
-          thumbColor={colors.bg}
-          accessibilityLabel="예시로 둘러보기"
-        />
-      </View>
+      <SwitchRow title="예시로 둘러보기" sub="예시 협찬, 댓글, 성과를 채워서 보여 줘요" value={example} onChange={onExample} />
+      <SwitchRow
+        title="마감과 입금 알림"
+        sub={
+          notices.blocked
+            ? '휴대폰 설정에서 알림이 꺼져 있어 알려 줄 수 없어요. 누르면 설정을 열어요'
+            : '답장과 게시 마감, 방문하는 날, 늦어진 입금을 알려 줘요'
+        }
+        value={notices.on}
+        onChange={notices.blocked ? () => Linking.openSettings() : notices.turn}
+        onPress={notices.blocked ? () => Linking.openSettings() : undefined}
+      />
       <Row title="저장 공간" right={sizeText(used.works + used.model)} onPress={() => onOpen('storage')} />
       <Row title="휴대폰 권한" sub={permissions} onPress={() => Linking.openSettings()} />
       <Section>약관과 정보</Section>
@@ -211,7 +243,7 @@ export function StorageScreen({ works, onDelete, onErased, onBack }: StorageProp
       '릴스와 촬영본, 직접 넣은 협찬과 일정, 비서의 기억이 사라지고 되살릴 수 없어요. 갤러리에 저장한 영상은 남아요.',
       '모두 지우기',
       () => {
-        eraseAll();
+        erase();
         toast('모두 지웠어요.');
         onErased();
       },

@@ -84,6 +84,14 @@
         }
       ],
       "expo-sqlite",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#7A2CF5",
+          "enableRemoteNotifications": false
+        }
+      ],
       "expo-web-browser"
     ],
     "extra": {

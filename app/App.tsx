@@ -22,7 +22,8 @@ import { addExampleReels } from './src/data/exampleReels';
 import { PRIVACY, TERMS } from './src/data/legal';
 import type { License } from './src/data/licenses';
 import { loadMemory } from './src/data/memory';
-import { listPlans } from './src/data/plans';
+import { noticesOf, type NoticeOpen } from './src/data/notices';
+import { dayOf, listPlans, type Plan } from './src/data/plans';
 import {
   addMedia,
   closeShoot,
@@ -36,6 +37,7 @@ import {
 } from './src/data/shoot';
 import { dealChecks, firstSuggestions, isLeft, suggest, type Suggestion } from './src/data/suggestions';
 import { useExample } from './src/data/useExample';
+import { useNotices } from './src/data/useNotices';
 import { useReplies } from './src/data/useReplies';
 import { keepWriting } from './src/data/writings';
 import { createProject, freeName, newId, type Media, type Project } from './src/editor/project';
@@ -85,10 +87,11 @@ function Main({ account, onImporting, onErased }: MainProps) {
   const [example, setExample] = useExample();
   const replies = useReplies();
   const [saved, setSaved] = useState(listSaved);
+  const [plans, setPlans] = useState(listPlans);
   // 달력에서 고른 날짜. 협찬 목록을 볼 때는 null이다
   const [day, setDay] = useState<Date | null>(null);
   // 완성본을 만들었거나 새로 시작해서 더 제안하지 않을 일
-  const [finished, setFinished] = useState<string[]>([]);
+  const [finished, setFinished] = useState(() => saved.filter(({ made }) => made).map(({ id }) => id));
   const [writing, setWriting] = useState<Writing | null>(null);
   // 직접 적거나 고치는 협찬
   const [typed, setTyped] = useState<SavedDeal | null>(null);
@@ -143,6 +146,27 @@ function Main({ account, onImporting, onErased }: MainProps) {
 
   const sentOf = (id: string) => saved.find((one) => one.id === id)?.sent ?? (replies.isSent(id) ? replies.textOf(id) : null);
   const isDone = (id: string) => finished.includes(id) || (sentOf(id) !== null && dealOf(id)?.stage === '제안');
+  // 누른 알림의 화면을 연다. 편집하던 릴스는 고칠 때마다 저장되어 있다
+  const openNotice = (to: NoticeOpen) => {
+    setReel(null);
+    setTyped(null);
+    setWriting(null);
+    refresh();
+    if (to.kind === 'deal' && saved.some(({ id }) => id === to.id)) go('deals', { kind: 'deal', id: to.id });
+    else if (to.kind === 'day') {
+      setDay(dayOf(to.date));
+      go('deals');
+    } else go('home');
+  };
+  const notices = useNotices(noticesOf(own.filter(({ dropped }) => dropped === undefined), plans, isDone), openNotice, dialog);
+  // 방금 저장한 것에 알릴 때가 있으면 알림을 켤지 묻는다
+  const offerNotices = (changed: SavedDeal[], added: Plan[]) => {
+    if (noticesOf(changed.map((one) => toDeal(one)), added, isDone).length > 0) notices.offer();
+  };
+  const changePlans = (next: Plan[]) => {
+    setPlans(next);
+    offerNotices([], next.filter((one) => !plans.includes(one)));
+  };
   const reelOf = (dealId: string) => reels.find((item) => item.dealId === dealId);
   const coverOf = (dealId: string) => reelOf(dealId)?.cover;
   // 릴스를 고칠 때만 파일을 다시 읽는다
@@ -219,13 +243,16 @@ function Main({ account, onImporting, onErased }: MainProps) {
   const plan = () => push({ kind: 'chat', subject: { kind: 'plan' } });
   const addDeal = (found: Found, original: string) => {
     const id = newId('d');
-    changeSaved([{ ...found, id, original, sent: null, dropped: null }, ...saved]);
+    const deal = { ...found, id, original, sent: null, dropped: null, made: false };
+    changeSaved([deal, ...saved]);
+    offerNotices([deal], []);
     toast('협찬과 달력에 넣었어요.');
     go('deals', { kind: 'deal', id });
   };
   const isSaved = (deal: SavedDeal) => saved.some(({ id }) => id === deal.id);
   const saveTyped = (deal: SavedDeal) => {
     setTyped(null);
+    offerNotices([deal], []);
     if (isSaved(deal)) {
       changeDeal(deal.id, () => deal);
       return;
@@ -305,7 +332,9 @@ function Main({ account, onImporting, onErased }: MainProps) {
         deal={dealOf(reel.dealId)}
         onExported={() => {
           exported.current = true;
-          if (reel.dealId) setFinished((ids) => [...ids, reel.dealId!]);
+          if (!reel.dealId) return;
+          setFinished((ids) => [...ids, reel.dealId!]);
+          changeDeal(reel.dealId, (one) => ({ ...one, made: true }));
         }}
         onBack={() => {
           setReel(null);
@@ -397,6 +426,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
         <MyScreen
           example={example}
           onExample={setExample}
+          notices={notices}
           onConnect={connect}
           onOpen={(kind) => push({ kind })}
           onLogOut={account.logOut}
@@ -522,6 +552,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
           leftOf={leftOf}
           day={day}
           onDay={setDay}
+          onPlans={changePlans}
           onOpenDeal={(id) => push({ kind: 'deal', id })}
           onOpenIncome={() => push({ kind: 'income' })}
           connected={example}

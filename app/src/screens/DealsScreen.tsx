@@ -27,6 +27,8 @@ type Props = {
   // 달력에서 고른 날짜. 목록을 볼 때는 null이다
   day: Date | null;
   onDay: (day: Date | null) => void;
+  // 직접 추가한 일정을 저장한 뒤에 부른다
+  onPlans: (plans: Plan[]) => void;
   // 인스타그램을 연결했는지
   connected: boolean;
   onOpenDeal: (dealId: string) => void;
@@ -69,7 +71,7 @@ const labelOf = ({ event, plan }: Entry): DayLabel =>
     ? { key: plan.id, text: plan.title, spoken: plan.title, kind: plan.kind }
     : { key: event.deal.id + event.kind, text: event.deal.short, spoken: `${event.deal.short} ${event.kind}`, kind: event.kind };
 
-function Calendar({ deals, isDone, onOpenDeal, day, onDay }: Props & { day: Date }) {
+function Calendar({ deals, isDone, onOpenDeal, day, onDay, onPlans }: Props & { day: Date }) {
   const now = new Date();
   const { height } = useWindowDimensions();
   const [plans, setPlans] = useState(listPlans);
@@ -79,6 +81,7 @@ function Calendar({ deals, isDone, onOpenDeal, day, onDay }: Props & { day: Date
   const change = (next: Plan[]) => {
     savePlans(next);
     setPlans(next);
+    onPlans(next);
     setEditing(null);
   };
   const add = () => setEditing({ id: newId('s'), title: '', date: dayKey(day), kind: null, time: null, dealId: null });
