@@ -14,7 +14,7 @@ docs = "yes"
 [project]
 code = ["app/*"]
 tracked = ["app", "plans", "wiki", ".gate", ".githooks"]
-test = "npm --prefix app test"
+test = "node --test relay/server.test.mjs && npm --prefix app test"
 tests = ["app/**/__tests__/*", "app/**/*.test.*"]
 
 [review]

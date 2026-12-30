@@ -12,9 +12,9 @@
     "from": "12743e1363d1"
   },
   "solo": {
-    "version": 2,
+    "version": 3,
     "origin": "library",
-    "hash": "32ff984612a2",
-    "from": "32ff984612a2"
+    "hash": "e77ed07cbb25",
+    "from": "e77ed07cbb25"
   }
 }
