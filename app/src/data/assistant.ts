@@ -109,7 +109,7 @@ function parseKeep(value: unknown): Keep | undefined {
   return kind && text ? { kind, text, link: link && /^https?:\/\//.test(link) ? link : undefined } : undefined;
 }
 
-export function parseReply(value: unknown): Reply | null {
+export function parseReply(value: unknown, subject?: Subject): Reply | null {
   const answer = value as Record<string, unknown> | null;
   const say = textOr(answer?.say);
   if (!answer || !say) return null;
@@ -128,12 +128,14 @@ export function parseReply(value: unknown): Reply | null {
     const seconds = typeof one.seconds === 'number' && one.seconds >= 1 ? Math.min(60, Math.round(one.seconds)) : 3;
     return [{ title: textOr(one.title) ?? line, seconds, guide: textOr(one.guide) ?? '원하는 대로', line }];
   });
-  const deal = parseFound(answer.deal) ?? undefined;
+  const draft = textOr(answer.draft) ?? undefined;
+  // 이미 넣은 협찬의 답장에는 협찬 카드를 붙이지 않는다
+  const deal = draft && subject?.kind === 'deal' ? undefined : (parseFound(answer.deal) ?? undefined);
   const against = textsOf(answer.against);
   return {
     mood: MOODS.find((mood) => mood === answer.mood) ?? 'smile',
     say,
-    draft: textOr(answer.draft) ?? undefined,
+    draft,
     topics: topics.length > 0 ? topics : undefined,
     script: scenes.length > 0 ? { topic: textOr(script?.topic) ?? scenes[0].title, scenes } : undefined,
     rows: rows.length > 0 ? rows : undefined,
@@ -145,4 +147,4 @@ export function parseReply(value: unknown): Reply | null {
 }
 
 export const askAssistant = (desk: Desk, subject: Subject, lines: Line[], request: string) =>
-  askRelay('assistant', assistantInput(desk, subject, lines, request), parseReply);
+  askRelay('assistant', assistantInput(desk, subject, lines, request), (value) => parseReply(value, subject));

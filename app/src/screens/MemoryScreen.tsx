@@ -18,7 +18,7 @@ const ASKED = [
   { title: '자주 쓰는 제품', placeholder: '예: 쿠션은 21호를 써요' },
 ];
 const RULE = '예: 릴스는 50만 원부터 받아요';
-const REF = '어디가 좋은지 적고, 링크가 있으면 함께 붙여요\n예: 첫 장면에 완성된 모습부터 보여 줘서 좋아요';
+const REF = '어디가 좋은지와 링크를 적어요\n예: 첫 장면에 결과부터 보여 줘서 좋아요';
 
 type Props = { onWrite: (writing: Writing) => void; onOpenWritings: () => void; onBack: () => void };
 
@@ -49,7 +49,7 @@ export default function MemoryScreen({ onWrite, onOpenWritings, onBack }: Props)
       text: at === undefined ? '' : refText(memory.refs[at]),
       onDone: (text) => {
         const ref = readRef(text);
-        if (!ref) toast('비서는 링크의 영상을 볼 수 없어요. 어디가 좋은지도 적어 주세요.');
+        if (!ref) toast('비서는 링크의 영상을 볼 수 없어요.\n어디가 좋은지도 적어 주세요.');
         else change(at === undefined ? addRef(memory, ref) : { ...memory, refs: memory.refs.with(at, ref) });
       },
     });

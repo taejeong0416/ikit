@@ -42,7 +42,7 @@ type Props = {
 
 // 붙여 넣은 제안이 길면 말풍선에는 앞부분만 보여 준다
 const SHOWN_CHARS = 240;
-const KEEP_AS: Record<Keep['kind'], string> = { fact: '나에 대해', rule: '협찬 기준', ref: '레퍼런스' };
+const KEEP_AS: Record<Keep['kind'], string> = { fact: '나에 대해', rule: '협찬 기준으로', ref: '레퍼런스로' };
 const shorten = (text: string) => (text.length > SHOWN_CHARS ? `${text.slice(0, SHOWN_CHARS)}…` : text);
 
 export default function AssistantScreen(props: Props) {
@@ -228,7 +228,7 @@ export default function AssistantScreen(props: Props) {
         )}
         {noted && (
           <View style={[kit.card, styles.card]}>
-            <Text style={kit.sub}>{kept ? '기억했어요. 비서의 기억에서 고칠 수 있어요' : `기억해 둘까요? ${KEEP_AS[noted.kind]}에 적어요`}</Text>
+            <Text style={kit.sub}>{kept ? '기억했어요. 비서의 기억에서 고칠 수 있어요' : `${KEEP_AS[noted.kind]} 기억해 둘까요?`}</Text>
             <Body style={kit.strong}>{noted.text}</Body>
             {!kept && (
               <View style={styles.add}>

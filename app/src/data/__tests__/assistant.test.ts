@@ -70,6 +70,13 @@ test('기억할 것은 종류와 글이 있을 때만 읽고, 기준과 다른 �
   expect(read({ against: ['35만 원이에요'], deal: { brand: '소소리', stage: '제안' } }).against).toEqual(['35만 원이에요']);
 });
 
+test('이미 넣은 협찬의 답장에는 협찬 카드를 붙이지 않는다', () => {
+  const both = { say: '네', next: [], draft: '안녕하세요', deal: { brand: '소소리', stage: '제안' }, against: ['35만 원이에요'] };
+  expect(parseReply(both, { kind: 'deal', id: 'd1' })).toMatchObject({ draft: '안녕하세요', deal: undefined, against: undefined });
+  expect(parseReply(both, { kind: 'free' })!.deal).toBeDefined();
+  expect(parseReply({ ...both, draft: undefined }, { kind: 'deal', id: 'd1' })!.deal).toBeDefined();
+});
+
 test('답의 틀린 칸은 버리고 말이 없으면 받지 않는다', () => {
   expect(parseReply(null)).toBeNull();
   expect(parseReply({ mood: 'smile', next: [] })).toBeNull();

@@ -234,7 +234,7 @@ export default function DealsScreen(props: Props) {
     if (day) return undefined;
     if (empty) return '받은 제안을\n모아 둘까요?';
     if (toReply > 0) return `답장할 제안이\n${countWord(toReply)} 개 있어요`;
-    return deals.some(({ stage }) => stage === '제안') ? '답장을 모두\n보냈어요' : '답장할 제안이\n없어요';
+    return dropped.length === 0 && deals.some(({ stage }) => stage === '제안') ? '답장을 모두\n보냈어요' : '답장할 제안이\n없어요';
   };
   return (
     <Screen
