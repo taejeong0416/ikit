@@ -180,7 +180,7 @@ export const MESSAGES: Message[] = [
   { id: 's2', name: 'follow_up1', when: '4시간 전', text: '팔로워 늘려 드려요' },
 ];
 // 인스타그램을 연결했을 때 마이페이지에 나오는 예시 프로필
-export const ME = { name: '하루', handle: '@ikit.haru', followers: '3.2만' };
+export const ME = { name: '하루', handle: '@ikit.haru', followers: 32000 };
 // 답장에 써도 되는 예시 크리에이터의 사실
 export const ABOUT_ME = ['니트는 프리 사이즈이고 어깨너비는 52cm다', '평소에 55를 입는다', '영상은 모두 휴대폰으로 찍고 삼각대를 쓴다'];
 

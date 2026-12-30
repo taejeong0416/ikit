@@ -10,10 +10,10 @@ import { Back, Body, CheckLine, kit, Pic } from '../components/kit';
 import Press from '../components/Press';
 import { useToast } from '../components/Toast';
 import { askAssistant, type Desk } from '../data/assistant';
-import { COVERS } from '../data/covers';
+import type { Cover } from '../data/covers';
 import { toDeal, type Found } from '../data/deals';
-import { chooseTopic, editScript, opening, originalOf, refOf, type Line, type Reply, type Script, type Subject } from '../data/dialogs';
-import { BEST, feeOf } from '../data/example';
+import { chooseTopic, editScript, opening, originalOf, postOf, refOf, type Line, type Reply, type Script, type Subject } from '../data/dialogs';
+import { feeOf } from '../data/example';
 import { keepIn, loadMemory, saveMemory, type Keep } from '../data/memory';
 import { totalSeconds } from '../data/shoot';
 import { loadWritings, pastOf } from '../data/writings';
@@ -29,6 +29,8 @@ type Props = {
   // 입력창을 눌러 열었으면 빈 대화에서 바로 쓰게 한다
   typing?: boolean;
   desk: Desk;
+  // 릴스 id마다 있는 표지
+  covers: Record<string, Cover>;
   onWrite: (writing: Writing) => void;
   // 협찬에서 연 대화가 아니면 dealId가 null이다. wrote는 고치기 전에 AI가 쓴 답장이다
   onSendReply: (dealId: string | null, text: string, wrote: string) => void;
@@ -44,11 +46,11 @@ const KEEP_AS: Record<Keep['kind'], string> = { fact: '나에 대해', rule: '�
 const shorten = (text: string) => (text.length > SHOWN_CHARS ? `${text.slice(0, SHOWN_CHARS)}…` : text);
 
 export default function AssistantScreen(props: Props) {
-  const { subject, said, typing = false, desk, onWrite, onSendReply, onShoot, onAddDeal, onBack } = props;
+  const { subject, said, typing = false, desk, covers, onWrite, onSendReply, onShoot, onAddDeal, onBack } = props;
   const toast = useToast();
   const [lines, setLines] = useState<Line[]>(() => {
     if (typing) return [];
-    return [said ? { me: said } : opening(subject)];
+    return [said ? { me: said } : opening(subject, desk.posts)];
   });
   const [opened] = useState(lines.length);
   const [thinking, setThinking] = useState(false);
@@ -244,7 +246,7 @@ export default function AssistantScreen(props: Props) {
             disabled={!active}
             accessibilityRole="button"
           >
-            {like && COVERS[like] && <Pic cover={COVERS[like]} style={styles.pic} />}
+            {like && covers[like] && <Pic cover={covers[like]} style={styles.pic} />}
             <View style={styles.fill}>
               <Body style={kit.title}>{title}</Body>
               <Body style={kit.sub}>{note}</Body>
@@ -276,7 +278,7 @@ export default function AssistantScreen(props: Props) {
       >
         {ref && (
           <View style={styles.topic}>
-            {subject.kind === 'plan' && <Pic cover={COVERS[subject.reelId ?? BEST.id]} style={styles.pic} />}
+            {subject.kind === 'plan' && <Pic cover={covers[postOf(subject, desk.posts)?.id ?? '']} style={styles.pic} />}
             <View style={styles.fill}>
               <Text style={kit.strong}>{ref.title}</Text>
               <Text style={kit.strong}>{ref.note}</Text>

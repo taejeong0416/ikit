@@ -17,16 +17,16 @@ test('첫 3초에 많이 넘긴 릴스는 첫 장면을 바꾼 대본을 부탁�
   for (const { id, name } of POSTS) {
     const subject = { kind: 'plan', reelId: id } as const;
     expect(refOf(subject, [], POSTS)?.title).toBe(name);
-    const line = opening(subject);
-    expect('me' in line && line.me.includes('첫 장면')).toBe(canRemake(id));
+    const line = opening(subject, POSTS);
+    expect('me' in line && line.me.includes('첫 장면')).toBe(canRemake(id, POSTS));
   }
 });
 
 test('협찬과 기획에서 열면 앱이 대신 부탁하고, 나머지는 비서가 먼저 말한다', () => {
-  expect(opening({ kind: 'deal', id: 'greenday' })).toMatchObject({ auto: true });
-  expect(opening({ kind: 'plan' })).toMatchObject({ auto: true });
-  expect(opening({ kind: 'paste' })).toHaveProperty('reply');
-  expect(opening({ kind: 'free' })).toHaveProperty('reply');
+  expect(opening({ kind: 'deal', id: 'greenday' }, POSTS)).toMatchObject({ auto: true });
+  expect(opening({ kind: 'plan' }, POSTS)).toMatchObject({ auto: true });
+  expect(opening({ kind: 'paste' }, POSTS)).toHaveProperty('reply');
+  expect(opening({ kind: 'free' }, POSTS)).toHaveProperty('reply');
 });
 
 test('이야기하는 협찬이나 릴스가 없으면 위에 적지 않는다', () => {

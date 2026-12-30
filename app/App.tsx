@@ -8,17 +8,19 @@ import AskBar from './src/components/AskBar';
 import { DialogProvider, useDialog } from './src/components/Dialog';
 import ImportOverlay from './src/components/ImportOverlay';
 import DealSheet from './src/components/DealSheet';
+import NotReady from './src/components/NotReady';
 import Splash from './src/components/Splash';
 import TabBar from './src/components/TabBar';
 import type { Tab } from './src/components/TabIcon';
 import { ToastProvider, useToast } from './src/components/Toast';
 import TextSheet from './src/components/editor/TextSheet';
 import { useAccount, type Account } from './src/data/account';
-import { COVERS } from './src/data/covers';
+import { connectionOf, OPEN_TALK } from './src/data/channel';
 import { listSaved, moveOn, newDeal, pastPay, saveDeals, toDeal, type Found, type SavedDeal } from './src/data/deals';
 import { WHY, type Script, type Subject } from './src/data/dialogs';
-import { BEST, DEALS, POSTS, type Deal } from './src/data/example';
+import { DEALS, type Deal } from './src/data/example';
 import { addExampleReels } from './src/data/exampleReels';
+import { bestOf } from './src/data/insights';
 import { PRIVACY, TERMS } from './src/data/legal';
 import type { License } from './src/data/licenses';
 import { loadMemory } from './src/data/memory';
@@ -83,9 +85,12 @@ function Main({ account, onImporting, onErased }: MainProps) {
   const toast = useToast();
   const dialog = useDialog();
   const [tab, setTab] = useState<Tab>('home');
-  const [pages, setPages] = useState<Page[]>([]);
+  const [pages, setPages] = useState<Page[]>(OPEN_TALK ? [{ kind: 'talk' }] : []);
   const [example, setExample] = useExample();
-  const replies = useReplies();
+  const connection = connectionOf(example);
+  const channel = connection.state === 'on' ? connection.channel : null;
+  const best = channel && bestOf(channel.posts);
+  const replies = useReplies(channel);
   const [saved, setSaved] = useState(listSaved);
   const [plans, setPlans] = useState(listPlans);
   // 달력에서 고른 날짜. 협찬 목록을 볼 때는 null이다
@@ -394,13 +399,19 @@ function Main({ account, onImporting, onErased }: MainProps) {
       );
     }
     if (page?.kind === 'reel') {
+      const post = channel?.posts.find(({ id }) => id === page.id);
       return (
-        <ReelStatsScreen
-          id={page.id}
-          onPlan={() => push({ kind: 'chat', subject: { kind: 'plan', reelId: page.id } })}
-          onAsk={() => push({ kind: 'chat', subject: { kind: 'plan', reelId: page.id }, said: WHY })}
-          onBack={back}
-        />
+        channel &&
+        post && (
+          <ReelStatsScreen
+            post={post}
+            posts={channel.posts}
+            cover={channel.covers[post.id]}
+            onPlan={() => push({ kind: 'chat', subject: { kind: 'plan', reelId: page.id } })}
+            onAsk={() => push({ kind: 'chat', subject: { kind: 'plan', reelId: page.id }, said: WHY })}
+            onBack={back}
+          />
+        )
       );
     }
     if (page?.kind === 'publish') {
@@ -424,6 +435,8 @@ function Main({ account, onImporting, onErased }: MainProps) {
     if (page?.kind === 'my') {
       return (
         <MyScreen
+          connection={connection}
+          onRetry={connect}
           example={example}
           onExample={setExample}
           notices={notices}
@@ -463,7 +476,8 @@ function Main({ account, onImporting, onErased }: MainProps) {
         <AssistantScreen
           key={pages.length}
           {...page}
-          desk={{ deals: allDeals, isDone, posts: example ? POSTS : [], plans: listPlans(), shoots, reels }}
+          desk={{ deals: allDeals, isDone, posts: channel?.posts ?? [], plans: listPlans(), shoots, reels }}
+          covers={channel?.covers ?? {}}
           onWrite={setWriting}
           onSendReply={sendReply}
           onShoot={startShoot}
@@ -483,11 +497,13 @@ function Main({ account, onImporting, onErased }: MainProps) {
         />
       );
     }
-    if (page?.kind === 'addDeal') return <AddDealScreen {...addWays} connected={example} onBack={back} />;
+    if (page?.kind === 'addDeal') return <AddDealScreen {...addWays} connected={connection.state !== 'off'} onBack={back} />;
     if (page?.kind === 'new') return <NewReelScreen onPick={() => newReel()} onPlan={plan} onBack={back} />;
     if (page?.kind === 'talk') {
+      if (connection.state !== 'on') return <NotReady connection={connection} onRetry={connect} onConnect={connect} onBack={back} />;
       return (
         <TalkScreen
+          messages={connection.channel.messages}
           replies={replies}
           onWrite={(message) =>
             setWriting({
@@ -505,12 +521,15 @@ function Main({ account, onImporting, onErased }: MainProps) {
       return (
         <HomeScreen
           suggestions={
-            example ? suggest({ deals, isDone, leftOf, shoots, talkLeft: replies.left }) : firstSuggestions({ deals, isDone, leftOf, shoots })
+            channel
+              ? suggest({ deals, isDone, leftOf, shoots, best, talkLeft: replies.left })
+              : firstSuggestions({ deals, isDone, leftOf, shoots }).filter(({ id }) => id !== 'connect' || connection.state === 'off')
           }
           example={example}
+          connected={channel !== null}
           coverOf={({ open: to }) => {
             if (to.kind === 'edit') return coverOf(to.dealId);
-            if (to.kind === 'plan') return COVERS[BEST.id];
+            if (to.kind === 'plan') return best ? channel?.covers[best.post.id] : undefined;
             const shoot = to.kind === 'shoot' && shoots.find(({ id }) => id === to.id);
             return shoot ? shootCover(shoot) : undefined;
           }}
@@ -555,16 +574,19 @@ function Main({ account, onImporting, onErased }: MainProps) {
           onPlans={changePlans}
           onOpenDeal={(id) => push({ kind: 'deal', id })}
           onOpenIncome={() => push({ kind: 'income' })}
-          connected={example}
+          connected={connection.state !== 'off'}
           onAdd={() => push({ kind: 'addDeal' })}
           add={addWays}
         />
       );
     }
+    if (connection.state === 'loading' || connection.state === 'failed') {
+      return <NotReady name="분석" connection={connection} onRetry={connect} onConnect={connect} />;
+    }
     return (
       <StatsScreen
-        example={example}
-        onPlan={plan}
+        channel={channel}
+        onPlan={(reelId) => push({ kind: 'chat', subject: { kind: 'plan', reelId } })}
         onOpen={(id) => push({ kind: 'reel', id })}
         onConnect={connect}
         onExample={showExample}

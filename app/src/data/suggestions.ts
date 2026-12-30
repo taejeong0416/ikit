@@ -1,6 +1,7 @@
 import type { Project } from '../editor/project';
-import { BEST, feeOf, type Deal } from './example';
+import { feeOf, type Deal } from './example';
 import { AD_KEY, bannedKey, checkGuide, isSceneDone, isSkipped, phraseKey, sceneKey, type Guide } from './guide';
+import { METRIC_NAMES, ratioText, type Standout } from './insights';
 import type { Shoot } from './shoot';
 
 export type Suggestion = {
@@ -122,12 +123,20 @@ function dealSuggestions({ deals, isDone, leftOf }: Omit<Now, 'shoots'>) {
   return { first: [...reels, ...(offer ? [offer] : [])].sort(byDue), later: offers };
 }
 
+// 가장 잘된 릴스가 있으면 이어서 찍게 한다
+const planSuggestion = (best: Standout | null): Suggestion => ({
+  id: 'plan',
+  title: best ? `${best.post.name}를 하나 더 찍을까요?` : '다음에 찍을 주제를 고를까요?',
+  why: best ? `지난 ${best.post.name}가 평소보다 ${ratioText(best.tag.ratio)} ${METRIC_NAMES[best.tag.metric]}됐어요.` : '비서가 주제를 몇 가지 골라 줄게요.',
+  open: { kind: 'plan' },
+});
+
 // talkLeft는 답장할 댓글이 남았는지
-export function suggest({ talkLeft, ...now }: Now & { talkLeft: boolean }): Suggestion[] {
+export function suggest({ talkLeft, best, ...now }: Now & { talkLeft: boolean; best: Standout | null }): Suggestion[] {
   const { first, later } = dealSuggestions(now);
   const all = [...first, ...now.shoots.map(shootSuggestion)];
   if (!now.isDone('plan') && now.shoots.length === 0) {
-    all.push({ id: 'plan', title: '틴트 릴스를 하나 더 찍을까요?', why: `지난 ${BEST.name}가 평소보다 2.1배 저장됐어요.`, open: { kind: 'plan' } });
+    all.push(planSuggestion(best));
   }
   all.push(...later);
   if (talkLeft) all.push({ id: 'talk', title: '댓글에 답장할까요?', why: '답장을 써 줄게요. 읽어 보고 보내면 돼요.', open: { kind: 'talk' } });

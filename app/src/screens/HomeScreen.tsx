@@ -13,6 +13,8 @@ import { colors, hitArea, space } from '../theme';
 type Props = {
   suggestions: Suggestion[];
   example: boolean;
+  // 인스타그램의 자료가 있는지
+  connected: boolean;
   coverOf: (suggestion: Suggestion) => Cover | undefined;
   onOpen: (suggestion: Suggestion) => void;
   onExample: (on: boolean) => void;
@@ -33,7 +35,7 @@ const ICONS: Record<Suggestion['open']['kind'], LucideIcon> = {
 };
 
 export default function HomeScreen(props: Props) {
-  const { suggestions, example, coverOf, onOpen, onExample, onNewReel, onTopics, onMy } = props;
+  const { suggestions, example, connected, coverOf, onOpen, onExample, onNewReel, onTopics, onMy } = props;
   const resting = suggestions.length === 0;
   return (
     <Entrance>
@@ -41,10 +43,10 @@ export default function HomeScreen(props: Props) {
         <Rises>
           <View style={styles.head}>
             <Pressable onLongPress={() => onExample(!example)}>
-              <Assistant mood={resting ? 'sleep' : example ? 'smile' : 'happy'} />
+              <Assistant mood={resting ? 'sleep' : connected ? 'smile' : 'happy'} />
             </Pressable>
             <MarkedText style={kit.headline} center>
-              {resting ? '오늘은 쉬어도 돼요' : example ? `오늘 챙길 일이\n${countWord(suggestions.length)} 가지 있어요` : '이것부터 해 보세요'}
+              {resting ? '오늘은 쉬어도 돼요' : connected ? `오늘 챙길 일이\n${countWord(suggestions.length)} 가지 있어요` : '이것부터 해 보세요'}
             </MarkedText>
           </View>
           {resting && (
@@ -74,7 +76,7 @@ export default function HomeScreen(props: Props) {
             </Press>
           ))}
         </Rises>
-        {!example && (
+        {!example && !connected && (
           <Rise order={suggestions.length + 1} style={styles.bottom}>
             <Press style={[hitArea, styles.example]} onPress={() => onExample(true)} accessibilityRole="button">
               <Body style={kit.sub}>예시로 둘러보기</Body>

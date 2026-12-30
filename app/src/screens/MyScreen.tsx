@@ -9,8 +9,8 @@ import Button from '../components/Button';
 import { useDialog } from '../components/Dialog';
 import { Body, kit, Pic, Row, Screen, Section, TrashButton } from '../components/kit';
 import { useToast } from '../components/Toast';
-import { COVERS } from '../data/covers';
-import { BEST, ME } from '../data/example';
+import { noticeOf, type Connection, type Profile as Me } from '../data/channel';
+import { countText } from '../data/insights';
 import { linesOf, loadMemory, saveMemory, type Memory, type Pay } from '../data/memory';
 import { eraseAll, eraseModel, sizeText, usedBytes, workBytes } from '../data/storage';
 import { rateText } from '../data/tax';
@@ -20,6 +20,8 @@ import { colors, fonts, fontSize, size, space } from '../theme';
 const { version } = (require('../../app.json') as { expo: { version: string } }).expo;
 
 type MyProps = {
+  connection: Connection;
+  onRetry: () => void;
   example: boolean;
   onExample: (on: boolean) => void;
   notices: Notices;
@@ -31,31 +33,44 @@ type MyProps = {
   onBack: () => void;
 };
 
-const Profile = () => (
+const NoFace = () => (
+  <View style={[styles.face, styles.noFace]}>
+    <UserRound size={32} color={colors.sub} />
+  </View>
+);
+
+const Profile = ({ me: { name, handle, followers, picture } }: { me: Me }) => (
   <View style={styles.profile}>
-    <Image source={COVERS[BEST.id]} style={styles.face} resizeMethod="resize" />
+    {picture ? (
+      <Image source={typeof picture === 'number' ? picture : { uri: picture }} style={styles.face} resizeMethod="resize" />
+    ) : (
+      <NoFace />
+    )}
     <View style={styles.fill}>
-      <Text style={styles.me}>{ME.name}</Text>
-      <Text style={kit.text}>{ME.handle}</Text>
-      <Text style={kit.sub}>{`팔로워 ${ME.followers}`}</Text>
+      <Text style={styles.me}>{name}</Text>
+      <Text style={kit.text}>{handle}</Text>
+      {followers !== undefined && <Text style={kit.sub}>{`팔로워 ${countText(followers)}`}</Text>}
     </View>
   </View>
 );
 
-const NoProfile = ({ onConnect }: { onConnect: () => void }) => (
-  <>
-    <View style={styles.profile}>
-      <View style={[styles.face, styles.noFace]}>
-        <UserRound size={32} color={colors.sub} />
+type NoProfileProps = { connection: Exclude<Connection, { state: 'on' }>; onConnect: () => void; onRetry: () => void };
+
+const NoProfile = ({ connection, onConnect, onRetry }: NoProfileProps) => {
+  const { title, body, steps, button } = noticeOf(connection);
+  return (
+    <>
+      <View style={styles.profile}>
+        <NoFace />
+        <View style={styles.fill}>
+          <Body style={kit.title}>{title.replace('\n', ' ')}</Body>
+          <Body style={kit.sub}>{[body, ...steps].join('\n')}</Body>
+        </View>
       </View>
-      <View style={styles.fill}>
-        <Body style={kit.title}>아직 연결한 계정이 없어요</Body>
-        <Body style={kit.sub}>연결하면 DM으로 온 제안과 릴스 성과를 보고 도와줄 수 있어요</Body>
-      </View>
-    </View>
-    <Button label="인스타그램 연결하기" onPress={onConnect} />
-  </>
-);
+      {button && <Button label={button.label} onPress={button.action === 'connect' ? onConnect : onRetry} />}
+    </>
+  );
+};
 
 // 저장한 것과 예약한 알림을 함께 지운다
 function erase() {
@@ -116,7 +131,7 @@ function memoryText(memory: Memory) {
   return parts.length > 0 ? parts.join('\n') : '말투와 자주 묻는 것을 알려 주면 글이 나와 비슷해져요';
 }
 
-export default function MyScreen({ example, onExample, notices, onConnect, onOpen, onLogOut, onQuit, onBack }: MyProps) {
+export default function MyScreen({ connection, onRetry, example, onExample, notices, onConnect, onOpen, onLogOut, onQuit, onBack }: MyProps) {
   const insets = useSafeAreaInsets();
   const dialog = useDialog();
   const toast = useToast();
@@ -143,7 +158,7 @@ export default function MyScreen({ example, onExample, notices, onConnect, onOpe
   const permissions = usePermissions();
   return (
     <Screen onBack={onBack} name="마이페이지">
-      {example ? <Profile /> : <NoProfile onConnect={onConnect} />}
+      {connection.state === 'on' ? <Profile me={connection.channel.profile} /> : <NoProfile connection={connection} onConnect={onConnect} onRetry={onRetry} />}
       <Section>비서</Section>
       <Row title="비서의 기억" sub={memoryText(memory)} onPress={() => onOpen('memory')} />
       <Row title="협찬비 받는 방식" right={memory.pay ? PAY_NAME[memory.pay] : '고르기'} onPress={() => onOpen('pay')} />

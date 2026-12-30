@@ -1,7 +1,8 @@
 import { addCaption, createProject } from '../../editor/project';
-import { DEALS } from '../example';
+import { DEALS, POSTS } from '../example';
 import { createShoot } from '../shoot';
 import { skip } from '../guide';
+import { bestOf } from '../insights';
 import { dealChecks, firstSuggestions, isLeft, isUrgent, publishChecks, suggest } from '../suggestions';
 
 jest.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: {} }));
@@ -9,7 +10,7 @@ jest.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Path
 const shoot = createShoot('r', '3분 오믈렛', [{ title: '가', seconds: 3, guide: '', line: '' }], 5);
 const now = { deals: DEALS, isDone: () => false, leftOf: () => null, shoots: [] };
 const ids = (done: string[], shoots = [] as (typeof shoot)[]) =>
-  suggest({ ...now, isDone: (id) => done.includes(id), shoots, talkLeft: !done.includes('talk') }).map(({ id }) => id);
+  suggest({ ...now, isDone: (id) => done.includes(id), shoots, best: bestOf(POSTS), talkLeft: !done.includes('talk') }).map(({ id }) => id);
 
 test('제안은 세 개까지 나오고 끝낸 일이 빠지면 다음 일이 올라온다', () => {
   expect(ids([])).toEqual(['greenday', 'dailyfit', 'plan']);
@@ -22,7 +23,7 @@ test('오늘과 내일까지인 제안만 급하다', () => {
   const dueIn = (days: number) => isUrgent({ ...first, due: { in: days, text: '' } });
   expect([0, 1, 2].map(dueIn)).toEqual([true, true, false]);
   expect(isUrgent(first)).toBe(false);
-  const all = suggest({ ...now, talkLeft: true });
+  const all = suggest({ ...now, best: bestOf(POSTS), talkLeft: true });
   expect(all.filter(isUrgent).map(({ id }) => id)).toEqual(['greenday', 'dailyfit']);
 });
 
@@ -86,4 +87,10 @@ test('넘긴 조건은 남은 조건으로 세지 않는다', () => {
   expect(checks.filter(isLeft)).toEqual([]);
   expect(checks.every(({ done, skipped }) => !done && skipped)).toBe(true);
   expect(dealChecks(guide, passed).filter(isLeft)).toEqual([]);
+});
+
+test('가장 잘된 릴스를 이어서 찍게 하고, 없으면 주제를 고르게 한다', () => {
+  const planOf = (best: ReturnType<typeof bestOf>) => suggest({ ...now, deals: [], best, talkLeft: false })[0];
+  expect(planOf(bestOf(POSTS))).toMatchObject({ title: '틴트 릴스를 하나 더 찍을까요?', why: '지난 틴트 릴스가 평소보다 2.1배 저장됐어요.' });
+  expect(planOf(null).title).toBe('다음에 찍을 주제를 고를까요?');
 });

@@ -1,6 +1,6 @@
 import type { Found } from './deals';
-import { BEST, feeOf, POSTS, type Deal } from './example';
-import { readPost, tagNote, tagOf, type Posted } from './insights';
+import { feeOf, type Deal } from './example';
+import { bestOf, noteOf, readPost, type Posted } from './insights';
 import type { Keep } from './memory';
 import type { Scene } from './shoot';
 
@@ -51,17 +51,17 @@ export const WHY = '왜 이런 결과가 나왔어?';
 export const chooseTopic = (title: string) => `"${title}" 주제로 대본 써 줘`;
 
 // 첫 장면을 바꿔 다시 만들 릴스인지
-export function canRemake(id: string) {
-  const post = POSTS.find((one) => one.id === id);
-  return post !== undefined && readPost(post, POSTS).weakStart;
+export function canRemake(id: string, posts: Posted[]) {
+  const post = posts.find((one) => one.id === id);
+  return post !== undefined && readPost(post, posts).weakStart;
 }
 
 // 대화를 열 때 비서가 먼저 하는 말이나 앱이 대신 부탁하는 말
-export function opening(subject: Subject): Line {
+export function opening(subject: Subject, posts: Posted[]): Line {
   if (subject.kind === 'deal') return { me: '이 제안에 보낼 답장을 써 줘', auto: true };
   if (subject.kind === 'plan') {
     if (!subject.reelId) return { me: '찍을 만한 주제를 골라 줘', auto: true };
-    if (canRemake(subject.reelId)) return { me: '이 릴스를 다시 찍게 첫 장면을 바꾼 대본을 써 줘', auto: true };
+    if (canRemake(subject.reelId, posts)) return { me: '이 릴스를 다시 찍게 첫 장면을 바꾼 대본을 써 줘', auto: true };
     return { me: '이 릴스에 이어서 찍을 만한 주제를 골라 줘', auto: true };
   }
   if (subject.kind === 'paste') {
@@ -74,11 +74,11 @@ export function opening(subject: Subject): Line {
 
 // 지금 이야기하는 릴스. 고른 릴스가 없으면 가장 잘된 릴스다
 export const postOf = (subject: Subject, posts: Posted[]) =>
-  subject.kind === 'plan' ? (posts.find(({ id }) => id === (subject.reelId ?? BEST.id)) ?? null) : null;
+  subject.kind === 'plan' ? (posts.find(({ id }) => id === (subject.reelId ?? bestOf(posts)?.post.id)) ?? null) : null;
 
 export function refOf(subject: Subject, deals: Deal[], posts: Posted[]): { title: string; note: string } | null {
   const post = postOf(subject, posts);
-  if (post) return { title: post.name, note: tagNote(tagOf(post, posts)) };
+  if (post) return { title: post.name, note: noteOf(post, posts) };
   const deal = subject.kind === 'deal' ? deals.find(({ id }) => id === subject.id) : null;
   return deal ? { title: deal.brand, note: `${feeOf(deal)}, ${deal.work}` } : null;
 }

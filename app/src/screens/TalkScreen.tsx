@@ -4,18 +4,26 @@ import { StyleSheet, Text, View } from 'react-native';
 import Button from '../components/Button';
 import { Body, Bubble, kit, Screen, Section } from '../components/kit';
 import { useToast } from '../components/Toast';
-import { MESSAGES, type Message } from '../data/example';
+import type { Message } from '../data/example';
 import type { Replies } from '../data/useReplies';
 import { space } from '../theme';
 
-type Props = { replies: Replies; onWrite: (message: Message) => void; onBack: () => void };
+type Props = { messages: Message[]; replies: Replies; onWrite: (message: Message) => void; onBack: () => void };
 
-export default function TalkScreen({ replies, onWrite, onBack }: Props) {
+export default function TalkScreen({ messages, replies, onWrite, onBack }: Props) {
   const toast = useToast();
   const { written, error, write } = replies;
   useEffect(() => {
     if (!written) write();
   }, [write, written]);
+
+  if (messages.length === 0) {
+    return (
+      <Screen onBack={onBack} headline={'답할 댓글이\n없어요'}>
+        <Body style={styles.note}>새 댓글이 달리면 답장을 써 둘게요. 읽어 보고 보내면 돼요.</Body>
+      </Screen>
+    );
+  }
 
   if (!written) {
     return (
@@ -25,7 +33,7 @@ export default function TalkScreen({ replies, onWrite, onBack }: Props) {
         footer={error && <Button label="다시 시도" onPress={write} />}
       >
         {error && <Body style={styles.note}>{error}</Body>}
-        {MESSAGES.map((m) => (
+        {messages.map((m) => (
           <View key={m.id} style={styles.talk}>
             <Text style={kit.sub}>{`${m.name}, ${m.when}`}</Text>
             <Bubble>{m.text}</Bubble>
@@ -35,15 +43,15 @@ export default function TalkScreen({ replies, onWrite, onBack }: Props) {
     );
   }
 
-  const left = MESSAGES.filter((m) => written[m.id].kind !== '스팸' && !replies.isSent(m.id));
+  const left = messages.filter((m) => written[m.id].kind !== '스팸' && !replies.isSent(m.id));
   const praise = left.filter((m) => written[m.id].kind === '칭찬' && replies.textOf(m.id) !== '');
   const others = left.filter((m) => !praise.includes(m));
   const ready = left.filter((m) => replies.textOf(m.id) !== '').length;
-  const spam = MESSAGES.filter((m) => written[m.id].kind === '스팸').length;
+  const spam = messages.filter((m) => written[m.id].kind === '스팸').length;
 
-  const send = (...messages: Message[]) => {
-    replies.send(...messages.map((m) => m.id));
-    toast(messages.length > 1 ? `답장 ${messages.length}개를 보냈어요.` : '답장을 보냈어요.');
+  const send = (...picked: Message[]) => {
+    replies.send(...picked.map((m) => m.id));
+    toast(picked.length > 1 ? `답장 ${picked.length}개를 보냈어요.` : '답장을 보냈어요.');
   };
 
   const talk = (m: Message) => {

@@ -54,7 +54,7 @@ const postInfo = (post: Posted, posts: Posted[], now: Date) => ({
   name: post.name,
   postedOn: dayKey(dateFrom(-post.ago, now)),
   ...Object.fromEntries(METRICS.map((metric) => [metric, post[metric]])),
-  usual: Object.fromEntries(METRICS.map((metric) => [metric, usualOf(metric, groupOf(post, posts))])),
+  usual: Object.fromEntries(METRICS.map((metric) => [metric, usualOf(metric, groupOf(post, posts)) ?? undefined])),
 });
 
 function historyOf(lines: Line[]) {

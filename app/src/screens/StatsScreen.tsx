@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Link } from 'lucide-react-native';
 
@@ -5,21 +6,78 @@ import Button from '../components/Button';
 import { Body, kit, Pic, Screen, Section } from '../components/kit';
 import { MarkedText } from '../components/Marker';
 import Press from '../components/Press';
-import { COVERS } from '../data/covers';
-import { MY_HOUR, ONLINE, POSTS } from '../data/example';
-import { bestHours, hourText, ratioText, resultFirstLift, tagNote, tagOf, tagText } from '../data/insights';
+import type { Channel } from '../data/channel';
+import {
+  afterText,
+  bestHours,
+  countText,
+  hourText,
+  noteOf,
+  ratioText,
+  summaryOf,
+  tagOf,
+  tagText,
+  waitText,
+  withGa,
+  type Summary,
+} from '../data/insights';
 import { colors, fonts, fontSize, hand, space } from '../theme';
 
 type Props = {
-  example: boolean;
-  onPlan: () => void;
+  // 연결하지 않았으면 null이다
+  channel: Channel | null;
+  // 본보기로 삼을 릴스가 있으면 id를 넘긴다
+  onPlan: (reelId?: string) => void;
   onOpen: (id: string) => void;
   onConnect: () => void;
   onExample: () => void;
 };
 
-export default function StatsScreen({ example, onPlan, onOpen, onConnect, onExample }: Props) {
-  if (!example) {
+type Top = { headline: string; reason: ReactNode; button?: { label: string; onPress: () => void } };
+
+// 맨 위에 적는 말과 그다음에 할 일
+function topOf(summary: Summary, empty: boolean, { onPlan, onOpen }: Pick<Props, 'onPlan' | 'onOpen'>): Top {
+  if (summary.kind === 'resultFirst') {
+    return {
+      headline: '결과를 먼저 보여 준\n릴스가 잘됐어요',
+      reason: (
+        <MarkedText style={kit.text}>{`그렇게 시작한 릴스 ${summary.count}개는\n저장이 평소의 *${ratioText(summary.ratio)}*였어요`}</MarkedText>
+      ),
+      button: { label: '이 방식으로 다음 릴스 기획하기', onPress: () => onPlan() },
+    };
+  }
+  if (summary.kind === 'standout') {
+    const { post, tag } = summary;
+    return {
+      headline: `${withGa(tag.metric)} 평소의\n*${ratioText(tag.ratio)}*인 릴스가 있어요`,
+      reason: <Body>{post.name}</Body>,
+      button:
+        tag.ratio > 1
+          ? { label: '이 릴스처럼 다음 릴스 기획하기', onPress: () => onPlan(post.id) }
+          : { label: '이 릴스 살펴보기', onPress: () => onOpen(post.id) },
+    };
+  }
+  if (summary.kind === 'usual') {
+    return {
+      headline: '요즘 릴스는\n평소와 비슷해요',
+      reason: <Body>저장, 공유, 조회가 크게 달라진 릴스가 없어요.</Body>,
+      button: { label: '다음 릴스 기획하기', onPress: () => onPlan() },
+    };
+  }
+  const { wait } = summary;
+  const headline =
+    empty
+      ? '아직 올린\n릴스가 없어요'
+      : 'days' in wait
+        ? `${afterText(wait.days)} 평소와\n비교해 줄게요`
+        : wait.more > 0
+          ? `릴스를 *${wait.more}개* 더\n올리면 비교해요`
+          : '아직 비교할\n숫자가 모자라요';
+  return { headline, reason: <Body>{waitText(wait)}</Body> };
+}
+
+export default function StatsScreen({ channel, onPlan, onOpen, onConnect, onExample }: Props) {
+  if (!channel) {
     return (
       <Screen name="분석" headline={'인스타그램을\n연결해 주세요'}>
         <View style={styles.box}>
@@ -31,47 +89,73 @@ export default function StatsScreen({ example, onPlan, onOpen, onConnect, onExam
       </Screen>
     );
   }
-  const { count, ratio } = resultFirstLift(POSTS);
-  const { peak, post } = bestHours(ONLINE);
+  const { posts, covers } = channel;
+  const summary = summaryOf(posts);
+  const { headline, reason, button } = topOf(summary, posts.length === 0, { onPlan, onOpen });
+  const comparing = summary.kind !== 'wait';
   return (
-    <Screen name="분석" headline={'결과를 먼저 보여 준\n릴스가 잘됐어요'}>
-      <View style={styles.reason}>
-        <MarkedText style={kit.text}>{`그렇게 시작한 릴스 ${count}개는\n저장이 평소의 *${ratioText(ratio)}*였어요`}</MarkedText>
-      </View>
-      <Button label="이 방식으로 다음 릴스 기획하기" onPress={onPlan} />
+    <Screen name="분석" headline={headline}>
+      <View style={styles.reason}>{reason}</View>
+      {button && <Button {...button} />}
 
-      <Section>내 릴스</Section>
-      <Body style={kit.sub}>평소와 많이 다른 릴스에만 표시했어요</Body>
-      <View style={styles.feed}>
-        {POSTS.map((one) => {
-          const tag = tagOf(one, POSTS);
-          return (
-            <Press
-              card
-              key={one.id}
-              style={styles.cell}
-              onPress={() => onOpen(one.id)}
-              accessibilityRole="button"
-              accessibilityLabel={`${one.name}, ${tagNote(tag)}`}
-            >
-              <Pic cover={COVERS[one.id]} style={styles.photo} />
-              {tag && <Text style={[styles.tag, tag.ratio > 1 ? styles.good : styles.low]}>{tagText(tag)}</Text>}
-            </Press>
-          );
-        })}
-      </View>
+      {posts.length > 0 && (
+        <>
+          <Section>내 릴스</Section>
+          <Body style={kit.sub}>{comparing ? '평소와 많이 다른 릴스에만 표시했어요' : '조회 수만 표시했어요. 누르면 다른 숫자도 볼 수 있어요'}</Body>
+          <View style={styles.feed}>
+            {posts.map((one) => {
+              const tag = tagOf(one, posts);
+              return (
+                <Press
+                  card
+                  key={one.id}
+                  style={styles.cell}
+                  onPress={() => onOpen(one.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${one.name}, ${noteOf(one, posts)}`}
+                >
+                  <Pic cover={covers[one.id]} style={styles.photo} />
+                  {tag && <Text style={[styles.tag, tag.ratio > 1 ? styles.good : styles.low]}>{tagText(tag)}</Text>}
+                  {!comparing && one.views !== undefined && (
+                    <Text style={[styles.tag, styles.low]}>{`조회 ${countText(one.views * 10000)}`}</Text>
+                  )}
+                </Press>
+              );
+            })}
+            {/* 마지막 줄의 칸이 넓어지지 않게 빈칸을 채운다 */}
+            {Array.from({ length: (3 - (posts.length % 3)) % 3 }, (_, i) => (
+              <View key={i} style={styles.blank} />
+            ))}
+          </View>
+        </>
+      )}
 
       <Section>팬이 많이 접속하는 시간</Section>
+      {onlinePart(channel)}
+    </Screen>
+  );
+}
+
+// 덩어리마다 나타나게 Screen 안에 바로 편다
+function onlinePart({ online, myHour, profile: { followers } }: Channel) {
+  if (!online) {
+    return (
+      <Body>
+        {followers !== undefined && followers < 100
+          ? `팔로워가 100명이 되면 볼 수 있어요. 지금은 ${followers}명이에요.`
+          : '인스타그램에서 접속 시간을 아직 받지 못했어요.'}
+      </Body>
+    );
+  }
+  const { peak, post } = bestHours(online);
+  return (
+    <>
       <Body style={styles.peak}>{`${hourText(peak)}에 가장 많아요`}</Body>
-      <View
-        style={styles.hours}
-        accessible
-        accessibilityLabel={`${hourText(peak)}에 가장 많이 접속해요. 보통 ${hourText(MY_HOUR)}에 올려요`}
-      >
-        {ONLINE.map((value, hour) => (
+      <View style={styles.hours} accessible accessibilityLabel={`${hourText(peak)}에 가장 많이 접속해요${myHour === null ? '' : `. 보통 ${hourText(myHour)}에 올려요`}`}>
+        {online.map((value, hour) => (
           <View key={hour} style={styles.hour}>
             <View style={[styles.heat, { opacity: Math.max(0.06, value / 100) }]} />
-            {hour === MY_HOUR && <View style={styles.mine} />}
+            {hour === myHour && <View style={styles.mine} />}
           </View>
         ))}
       </View>
@@ -82,8 +166,8 @@ export default function StatsScreen({ example, onPlan, onOpen, onConnect, onExam
           </Text>
         ))}
       </View>
-      <Body>{`보통 ${hourText(MY_HOUR)}에 올리고 있어요. 팬이 모이기 전인 ${hourText(post)}쯤 올려 보세요.`}</Body>
-    </Screen>
+      <Body>{`${myHour === null ? '' : `보통 ${hourText(myHour)}에 올리고 있어요. `}팬이 모이기 전인 ${hourText(post)}쯤 올려 보세요.`}</Body>
+    </>
   );
 }
 
@@ -98,6 +182,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     padding: space.sm,
   },
+  blank: { flexBasis: '32%', flexGrow: 1 },
   photo: {
     position: 'absolute',
     top: 0,
