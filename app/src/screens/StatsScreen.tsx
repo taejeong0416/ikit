@@ -17,7 +17,6 @@ import {
   summaryOf,
   tagOf,
   tagText,
-  waitText,
   withGa,
   type Summary,
 } from '../data/insights';
@@ -73,7 +72,14 @@ function topOf(summary: Summary, empty: boolean, { onPlan, onOpen }: Pick<Props,
         : wait.more > 0
           ? `릴스를 *${wait.more}개* 더\n올리면 비교해요`
           : '아직 비교할\n숫자가 모자라요';
-  return { headline, reason: <Body>{waitText(wait)}</Body> };
+  const why = empty
+    ? '네 개를 올리면 평소와 비교해 줄게요.'
+    : 'days' in wait
+      ? '비교할 릴스의 숫자가 아직 늘고 있어요.'
+      : wait.more > 0
+        ? '그때까지는 숫자만 보여 줄게요.'
+        : '지금은 숫자만 보여 줄게요.';
+  return { headline, reason: <Body>{why}</Body> };
 }
 
 export default function StatsScreen({ channel, onPlan, onOpen, onConnect, onExample }: Props) {
