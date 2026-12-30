@@ -1,5 +1,6 @@
-import type { Media } from '../../editor/project';
+import { createProject, type Media } from '../../editor/project';
 import type { ReelSummary } from '../../editor/store';
+import { newDeal, toDeal } from '../deals';
 import { addMedia, createShoot, dropMedia, orderReels, parseShoot } from '../shoot';
 
 jest.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: {} }));
@@ -12,6 +13,15 @@ test('영상은 대본의 장면 수와 상관없이 넣은 순서로 모이고 
   const full = addMedia(addMedia(shoot, [media('a'), media('b')]), [media('c'), media('d')]);
   expect(full.media.map(({ id }) => id)).toEqual(['a', 'b', 'c', 'd']);
   expect(dropMedia(full, 'b').media.map(({ id }) => id)).toEqual(['a', 'c', 'd']);
+});
+
+test('협찬 대본으로 찍으면 협찬을 적어 두고, 적지 않던 때의 것도 읽는다', () => {
+  const tied = createShoot('r', '오믈렛', [scene('가')], 5, 'd1');
+  expect(parseShoot(JSON.stringify(tied))!.dealId).toBe('d1');
+  // 편집을 시작해 릴스가 되어도 남는다
+  expect(createProject(tied.id, [media('a')], toDeal(newDeal('d1'))).dealId).toBe('d1');
+  const { dealId, ...before } = shoot;
+  expect(parseShoot(JSON.stringify(before))).toEqual({ ...before, dealId: null });
 });
 
 test('저장한 것을 다시 읽고, 읽을 수 없으면 null이다', () => {

@@ -1,5 +1,5 @@
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Clapperboard, ClipboardPaste, Link, MessageCircle, UserRound, type LucideIcon } from 'lucide-react-native';
+import { CalendarDays, Clapperboard, ClipboardPaste, Link, MessageCircle, UserRound, type LucideIcon } from 'lucide-react-native';
 
 import Assistant from '../components/Assistant';
 import { Body, kit, Pic, Row, RowIcon } from '../components/kit';
@@ -15,6 +15,8 @@ type Props = {
   example: boolean;
   // 인스타그램의 자료가 있는지
   connected: boolean;
+  // 내 협찬이나 릴스가 있는지. 없으면 처음 해 볼 것을 보여 준다
+  started: boolean;
   coverOf: (suggestion: Suggestion) => Cover | undefined;
   onOpen: (suggestion: Suggestion) => void;
   onExample: (on: boolean) => void;
@@ -27,6 +29,8 @@ const ICONS: Record<Suggestion['open']['kind'], LucideIcon> = {
   edit: Clapperboard,
   shoot: Clapperboard,
   pick: Clapperboard,
+  publish: Clapperboard,
+  deal: CalendarDays,
   reply: MessageCircle,
   talk: MessageCircle,
   plan: Clapperboard,
@@ -35,7 +39,7 @@ const ICONS: Record<Suggestion['open']['kind'], LucideIcon> = {
 };
 
 export default function HomeScreen(props: Props) {
-  const { suggestions, example, connected, coverOf, onOpen, onExample, onNewReel, onTopics, onMy } = props;
+  const { suggestions, example, connected, started, coverOf, onOpen, onExample, onNewReel, onTopics, onMy } = props;
   const resting = suggestions.length === 0;
   return (
     <Entrance>
@@ -46,12 +50,12 @@ export default function HomeScreen(props: Props) {
               <Assistant mood={resting ? 'sleep' : connected ? 'smile' : 'happy'} />
             </Pressable>
             <MarkedText style={kit.headline} center>
-              {resting ? '오늘은 쉬어도 돼요' : connected ? `오늘 챙길 일이\n${countWord(suggestions.length)} 가지 있어요` : '이것부터 해 보세요'}
+              {resting ? '오늘은 쉬어도 돼요' : connected || started ? `오늘 챙길 일이\n${countWord(suggestions.length)} 가지 있어요` : '이것부터 해 보세요'}
             </MarkedText>
           </View>
           {resting && (
             <>
-              <Body style={[kit.sub, styles.center]}>급한 협찬도, 올릴 릴스도 없어요.</Body>
+              <Body style={[kit.sub, styles.center]}>지금 급하게 챙길 일은 없어요.</Body>
               <View style={styles.next}>
                 <Row left={<RowIcon icon={Clapperboard} />} title="릴스 만들기" sub="찍어 둔 영상을 고르면 바로 편집해요" onPress={onNewReel} />
                 <Row left={<RowIcon icon={MessageCircle} />} title="주제 고르기" sub="다음에 찍을 것을 비서와 정해요" onPress={onTopics} />

@@ -64,12 +64,30 @@ test('자료를 다 담아도 서버가 받는 크기를 넘지 않는다', () =
     { me: '가'.repeat(3000) },
     { reply: { mood: 'smile' as const, say: '나'.repeat(200), next: [] } },
   ]).flat();
-  const input = assistantInput(desk, { kind: 'deal', id: 'greenday' }, lines, '다'.repeat(3000), now);
+  // 여러 번 받은 글이 길게 쌓인 협찬
+  const deals = DEALS.map((deal) => ({ ...deal, original: '글'.repeat(20000) }));
+  const input = assistantInput({ ...desk, deals, sentOf: () => '답'.repeat(5000) }, { kind: 'deal', id: 'greenday' }, lines, '다'.repeat(3000), now);
   const long = '라'.repeat(MEMORY_CHARS);
   const memory = parseMemory(JSON.stringify({ tone: long, facts: long, rules: long, refs: Array(30).fill({ note: long }) }));
   const edited = Array.from({ length: 3 }, (_, i): Writing => ({ kind: 'reply', of: `${i}`, to: '브랜드', ai: '마'.repeat(3000), mine: '바'.repeat(3000), at: i }));
   const me = memoryInput(memory, 'assistant', edited);
   expect(Buffer.byteLength(JSON.stringify({ ...input, me }))).toBeLessThan(64 * 1024);
+});
+
+test('다시 온 글을 넣는 대화에는 그 협찬의 조건과 보낸 답장을 함께 보낸다', () => {
+  const guide = { phrases: ['촉촉'], banned: ['완치'], scenes: [] };
+  const deals = [{ ...DEALS[0], guide, draftIn: 2, postedIn: -1, made: true }];
+  const about = (subject: Parameters<typeof assistantInput>[1]) => assistantInput({ ...desk, deals, sentOf: () => '안녕하세요' }, subject, [], '글', now).about;
+  expect(about({ kind: 'paste', id: 'greenday' })).toMatchObject({ again: true, deal: { ...guide, draftOn: '2026-12-26', postedOn: '2026-12-23', made: true, sent: '안녕하세요' } });
+  expect(about({ kind: 'deal', id: 'greenday' })).toMatchObject({ again: undefined });
+  expect(about({ kind: 'paste' })).toEqual({ paste: true });
+});
+
+test('다시 온 글의 답에는 바뀐 앞 조건이 함께 오고, 브랜드를 안 적으면 그 협찬으로 읽는다', () => {
+  const answer = { say: '금액이 바뀌었어요', next: [], deal: { amount: 60 }, gone: ['원고료 50만 원'] };
+  const reply = parseReply(answer, { kind: 'paste', id: 'greenday' }, DEALS[0])!;
+  expect(reply).toMatchObject({ deal: { brand: DEALS[0].brand, stage: '제안', amount: 60, postOn: null }, gone: ['원고료 50만 원'] });
+  expect(parseReply({ ...answer, deal: undefined }, { kind: 'free' })!.gone).toBeUndefined();
 });
 
 test('안 하기로 한 이유를 함께 보낸다', () => {

@@ -7,7 +7,7 @@ import { dayTitle } from '../data/calendar';
 import { dayKey, dayOf } from '../data/plans';
 import { colors, disabledOpacity, fonts, fontSize, hand, hitArea, size, space } from '../theme';
 import Button from './Button';
-import { DialogView } from './Dialog';
+import { DialogView, useHostedDialog } from './Dialog';
 import { kit } from './kit';
 import MonthView from './MonthView';
 
@@ -27,12 +27,13 @@ type SheetProps = {
 export function FormSheet({ title, blank, onDone, onClose, onShow, remove, children }: SheetProps) {
   const insets = useSafeAreaInsets();
   const [asking, setAsking] = useState(false);
+  const hosted = useHostedDialog();
   return (
     <Modal
       animationType="slide"
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={asking ? () => setAsking(false) : onClose}
+      onRequestClose={hosted.dialog ? hosted.close : asking ? () => setAsking(false) : onClose}
       onShow={onShow}
     >
       <View style={[styles.root, { paddingTop: insets.top }]}>
@@ -80,6 +81,11 @@ export function FormSheet({ title, blank, onDone, onClose, onShow, remove, child
             dialog={{ title: remove.title, body: remove.body, action: { label: '지우기', onPress: remove.onPress } }}
             onClose={() => setAsking(false)}
           />
+        </View>
+      )}
+      {hosted.dialog && (
+        <View style={StyleSheet.absoluteFill}>
+          <DialogView dialog={hosted.dialog} onClose={hosted.close} />
         </View>
       )}
     </Modal>

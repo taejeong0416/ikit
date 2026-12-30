@@ -4,6 +4,7 @@ import { Check, CircleAlert } from 'lucide-react-native';
 
 import Button from '../components/Button';
 import { Body, CheckLine, Flow, kit, Pic, Screen, Section } from '../components/kit';
+import { useDialog } from '../components/Dialog';
 import { useToast } from '../components/Toast';
 import type { Deal } from '../data/example';
 import { isExampleReel } from '../data/exampleReels';
@@ -21,11 +22,14 @@ type Props = {
   deal: Deal | null;
   onSave: (project: Project) => void;
   onWrite: (writing: Writing) => void;
+  // 올렸다고 답하면 부른다. 아직 올리지 않은 내 협찬에만 있다
+  onPosted?: () => void;
   onBack: () => void;
 };
 
-export default function PublishScreen({ project, cover, deal, onSave, onWrite, onBack }: Props) {
+export default function PublishScreen({ project, cover, deal, onSave, onWrite, onPosted, onBack }: Props) {
   const toast = useToast();
+  const dialog = useDialog();
   const [caption, setCaption] = useState('');
   // AI가 쓴 캡션과 그때 참고한 고친 글의 수
   const [wrote, setWrote] = useState({ text: '', used: 0 });
@@ -54,11 +58,19 @@ export default function PublishScreen({ project, cover, deal, onSave, onWrite, o
   const checks = deal?.reelGuide ? publishChecks(deal.reelGuide, project, caption) : [];
   const left = checks.filter(isLeft);
   const share = async () => {
-    await Share.share({ message: caption });
+    const { action } = await Share.share({ message: caption });
     // 예시 릴스에서 고친 글은 쌓지 않는다
     if (wrote.text !== '' && (deal ? deal.own : !isExampleReel(project.id))) {
       keepWriting({ kind: 'caption', of: project.id, to: project.name, ai: wrote.text, mine: caption });
     }
+    // 안드로이드는 공유를 취소해도 알려 주지 않는다
+    if (!onPosted || !open.current || action === Share.dismissedAction) return;
+    dialog({
+      title: '릴스를 올렸나요?',
+      body: '올렸으면 게시한 협찬으로 옮겨 둘게요.',
+      close: '아직이요',
+      action: { label: '올렸어요', onPress: onPosted },
+    });
   };
   const write = () => onWrite({ title: '캡션', placeholder: '릴스에 붙일 글을 적어요', text: caption, onDone: setCaption });
 

@@ -28,9 +28,14 @@ test('달을 넘긴 일정은 다음 달 날짜에 나온다', () => {
   expect(names(new Date(2027, 0, 4), now)).toEqual(['루미 입금']);
 });
 
-test('끝낸 답장과 게시는 빠진다', () => {
+test('끝낸 답장은 빠지고, 게시는 완성본을 만들어도 남는다', () => {
   const now = new Date(2026, 11, 22);
-  expect(names(new Date(2026, 11, 23), now, 'monoroom', 'dailyfit')).toEqual([]);
+  expect(names(new Date(2026, 11, 23), now, 'monoroom', 'dailyfit')).toEqual(['데일리핏 게시']);
+  const deal: Deal = { ...DEALS[0], stage: '제작', postIn: 1, draftIn: 0, made: true };
+  const kinds = (one: Deal) => dealEvents([one], () => false, now).map(({ kind }) => kind).filter((kind) => kind !== '입금');
+  expect(kinds(deal)).toEqual(['초안', '게시']);
+  expect(kinds({ ...deal, draftSent: true })).toEqual(['게시']);
+  expect(kinds({ ...deal, stage: '게시' })).toEqual([]);
 });
 
 const plan = (id: string, date: string, time: string | null = null): Plan => ({ id, title: id, date, kind: null, time, dealId: null });

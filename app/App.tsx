@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, LogBox, Share, StyleSheet, View } from 'react-native';
+import { BackHandler, Keyboard, LogBox, Share, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
@@ -16,15 +16,15 @@ import { ToastProvider, useToast } from './src/components/Toast';
 import TextSheet from './src/components/editor/TextSheet';
 import { useAccount, type Account } from './src/data/account';
 import { missingPart, OPEN_TALK } from './src/data/channel';
-import { listSaved, moveOn, newDeal, pastPay, saveDeals, toDeal, type Found, type SavedDeal } from './src/data/deals';
-import { WHY, type Script, type Subject } from './src/data/dialogs';
-import { DEALS, type Deal } from './src/data/example';
-import { addExampleReels } from './src/data/exampleReels';
+import { FRESH, listSaved, markPosted, mergeDeal, moveOn, newDeal, pastPay, saveDeals, toDeal, type Act, type Again, type Found, type SavedDeal } from './src/data/deals';
+import { askPay, DECLINE, dealIdOf, WHY, WRITE_SCRIPT, type Script, type Subject } from './src/data/dialogs';
+import { DEALS, type Deal, type Stage } from './src/data/example';
+import { addExampleReels, isExampleReel } from './src/data/exampleReels';
 import { bestOf } from './src/data/insights';
 import { PRIVACY, TERMS } from './src/data/legal';
 import type { License } from './src/data/licenses';
 import { loadMemory } from './src/data/memory';
-import { noticesOf, type NoticeOpen } from './src/data/notices';
+import { noticesOf, openKeys, type NoticeOpen } from './src/data/notices';
 import { dayOf, listPlans, type Plan } from './src/data/plans';
 import {
   addMedia,
@@ -48,7 +48,7 @@ import { deleteReel, listReels, loadReel, reelFile, saveReel, type ReelSummary }
 import { importText, useVideoImport } from './src/editor/useVideoImport';
 import AssistantScreen, { type Writing } from './src/screens/AssistantScreen';
 import CreateScreen, { NewReelScreen } from './src/screens/CreateScreen';
-import DealScreen, { DropScreen } from './src/screens/DealScreen';
+import DealScreen, { DropScreen, PaydayScreen } from './src/screens/DealScreen';
 import DealsScreen, { AddDealScreen } from './src/screens/DealsScreen';
 import EditorScreen from './src/screens/EditorScreen';
 import HomeScreen from './src/screens/HomeScreen';
@@ -72,10 +72,18 @@ LogBox.ignoreAllLogs();
 // 탭 위에 쌓이는 화면. 뒤로 가면 맨 위의 것부터 닫힌다
 type Page =
   | { kind: 'chat'; subject: Subject; said?: string; typing?: boolean }
+  // undo는 게시하기 전으로 되돌릴 칸이고, 입금일만 고칠 때는 없다
+  | { kind: 'payday'; id: string; undo?: Partial<SavedDeal> }
   | { kind: 'deal' | 'drop' | 'shoot' | 'publish' | 'reel'; id: string }
   | { kind: 'income' | 'talk' | 'new' | 'addDeal' }
   | { kind: 'my' | 'memory' | 'writings' | 'pay' | 'storage' | 'terms' | 'privacy' | 'licenses' }
   | { kind: 'license'; license: License };
+
+const MOVED: Partial<Record<Stage, string>> = {
+  방문: '방문할 협찬으로 옮겼어요.',
+  제작: '만드는 협찬으로 옮겼어요.',
+  정산: '끝난 협찬으로 옮겼어요.',
+};
 
 const readWorks = () => ({ reels: listReels(), shoots: listShoots() });
 
@@ -93,6 +101,8 @@ function Main({ account, onImporting, onErased }: MainProps) {
   const best = channel && bestOf(channel.posts);
   const replies = useReplies(channel);
   const [saved, setSaved] = useState(listSaved);
+  // 공유 창이나 되돌리기처럼 늦게 불리는 것도 최신 협찬을 고치게 한다
+  const latest = useRef(saved);
   const [plans, setPlans] = useState(listPlans);
   // 달력에서 고른 날짜. 협찬 목록을 볼 때는 null이다
   const [day, setDay] = useState<Date | null>(null);
@@ -103,6 +113,10 @@ function Main({ account, onImporting, onErased }: MainProps) {
   const [typed, setTyped] = useState<SavedDeal | null>(null);
   const [reel, setReel] = useState<Project | null>(null);
   const exported = useRef(false);
+  // 달력에서 일정을 적고 있는지
+  const planning = useRef(false);
+  // 알림으로 옮겨 가면 협찬 탭을 새로 그려 적던 창을 닫는다
+  const [visit, setVisit] = useState(0);
   const [{ reels, shoots }, setWorks] = useState(readWorks);
   const { progress: importing, pick } = useVideoImport();
 
@@ -143,17 +157,22 @@ function Main({ account, onImporting, onErased }: MainProps) {
   const deals = allDeals.filter(({ dropped }) => dropped === undefined);
   // 예시를 꺼도 예시 협찬으로 만든 릴스는 남으므로 모두에서 찾는다
   const dealOf = (id: string | null) => [...own, ...DEALS].find((deal) => deal.id === id) ?? null;
-  const changeSaved = (next: SavedDeal[]) => {
-    saveDeals(next);
-    setSaved(next);
+  const changeSaved = (change: (old: SavedDeal[]) => SavedDeal[]) => {
+    latest.current = change(latest.current);
+    saveDeals(latest.current);
+    setSaved(latest.current);
   };
   const changeDeal = (id: string, change: (deal: SavedDeal) => SavedDeal) =>
-    changeSaved(saved.map((one) => (one.id === id ? change(one) : one)));
+    changeSaved((old) => old.map((one) => (one.id === id ? change(one) : one)));
 
   const sentOf = (id: string) => saved.find((one) => one.id === id)?.sent ?? (replies.isSent(id) ? replies.textOf(id) : null);
-  const isDone = (id: string) => finished.includes(id) || (sentOf(id) !== null && dealOf(id)?.stage === '제안');
-  // 누른 알림의 화면을 연다. 편집하던 릴스는 고칠 때마다 저장되어 있다
-  const openNotice = (to: NoticeOpen) => {
+  const isReplied = (id: string) => saved.find((one) => one.id === id)?.answered ?? replies.isSent(id);
+  const isMade = (id: string) => finished.includes(id);
+  // 더 제안하지 않을 일
+  const isDone = (id: string) => (id === 'plan' ? finished.includes(id) : isReplied(id));
+  // 누른 알림의 화면을 연다
+  const goNotice = (to: NoticeOpen) => {
+    setVisit((n) => n + 1);
     setReel(null);
     setTyped(null);
     setWriting(null);
@@ -164,10 +183,27 @@ function Main({ account, onImporting, onErased }: MainProps) {
       go('deals');
     } else go('home');
   };
-  const notices = useNotices(noticesOf(own.filter(({ dropped }) => dropped === undefined), plans, isDone), openNotice, dialog);
+  // 적거나 대화하던 것이 있으면 먼저 묻는다. 편집하던 릴스는 고칠 때마다 저장되어 있다
+  const openNotice = (to: NoticeOpen) => {
+    const busy = reel || typed || writing || planning.current || page?.kind === 'chat' || page?.kind === 'publish';
+    if (!busy) return goNotice(to);
+    Keyboard.dismiss();
+    dialog({
+      title: reel ? '편집을 닫을까요?' : '적던 것을 닫을까요?',
+      body: reel ? '고친 내용은 저장되어 있어요. 내보내는 중이면 멈춰요.' : '알림을 열면 이 화면에서 적던 내용이 사라져요.',
+      close: '계속하기',
+      action: { label: '닫고 열기', onPress: () => goNotice(to) },
+    });
+  };
+  // 예시 협찬에 묶은 일정도 알리도록 예시까지 넘긴다. 예시 협찬 자체는 알리지 않는다
+  const noticeDeals = [...own, ...DEALS];
+  const notices = useNotices(noticesOf(noticeDeals, plans, isReplied), openKeys(noticeDeals, plans, isReplied), openNotice, dialog);
   // 방금 저장한 것에 알릴 때가 있으면 알림을 켤지 묻는다
   const offerNotices = (changed: SavedDeal[], added: Plan[]) => {
-    if (noticesOf(changed.map((one) => toDeal(one)), added, isDone).length > 0) notices.offer();
+    const isWaiting = (id: string) => changed.find((one) => one.id === id)?.answered ?? isReplied(id);
+    const about = [...changed.map((one) => toDeal(one)), ...(added.length > 0 ? noticeDeals : [])];
+    const keys = [...changed, ...added].map(({ id }) => id);
+    if (noticesOf(about, added, isWaiting).some((one) => one.keys.some((key) => keys.some((id) => key.startsWith(`${id} `))))) notices.offer();
   };
   const changePlans = (next: Plan[]) => {
     setPlans(next);
@@ -175,6 +211,12 @@ function Main({ account, onImporting, onErased }: MainProps) {
   };
   const reelOf = (dealId: string) => reels.find((item) => item.dealId === dealId);
   const coverOf = (dealId: string) => reelOf(dealId)?.cover;
+  const shootOf = (dealId: string) => shoots.find((item) => item.dealId === dealId);
+  // 예시로 만든 릴스는 세지 않는다
+  const started = useMemo(
+    () => saved.length > 0 || shoots.length > 0 || reels.some(({ id, dealId }) => !isExampleReel(id) && !DEALS.some((deal) => deal.id === dealId)),
+    [saved, shoots, reels],
+  );
   // 릴스를 고칠 때만 파일을 다시 읽는다
   const checks = useMemo(
     () =>
@@ -209,7 +251,9 @@ function Main({ account, onImporting, onErased }: MainProps) {
   };
   const editDeal = (id: string) => {
     const made = reelOf(id);
+    const shoot = shootOf(id);
     if (made) openEditor(loadReel(made.id));
+    else if (shoot) push({ kind: 'shoot', id: shoot.id });
     else newReel(dealOf(id));
   };
 
@@ -217,11 +261,11 @@ function Main({ account, onImporting, onErased }: MainProps) {
     deleteReel(id);
     refresh();
   };
-  const startShoot = ({ topic, scenes }: Script) => {
-    const shoot = createShoot(newId('r'), freeName(topic, [...reels, ...shoots].map(({ name }) => name)), scenes);
+  const startShoot = ({ topic, scenes }: Script, dealId: string | null) => {
+    const shoot = createShoot(newId('r'), freeName(topic, [...reels, ...shoots].map(({ name }) => name)), scenes, Date.now(), dealId);
     saveShoot(shoot);
     refresh();
-    setFinished((ids) => [...ids, 'plan']);
+    if (dealId === null) setFinished((ids) => [...ids, 'plan']);
     go('create', { kind: 'shoot', id: shoot.id });
   };
   const addShots = async (shoot: Shoot) => {
@@ -237,7 +281,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
   };
   const editShoot = (shoot: Shoot) => {
     const taken = reels.map(({ name }) => name);
-    const project = { ...createProject(shoot.id, shoot.media, null), name: freeName(shoot.name, taken) };
+    const project = { ...createProject(shoot.id, shoot.media, dealOf(shoot.dealId)), name: freeName(shoot.name, taken) };
     saveReel(project);
     closeShoot(shoot.id);
     setPages([]);
@@ -247,10 +291,54 @@ function Main({ account, onImporting, onErased }: MainProps) {
   const reply = (id: string) => push({ kind: 'chat', subject: { kind: 'deal', id } });
   const paste = () => push({ kind: 'chat', subject: { kind: 'paste' } });
   const plan = () => push({ kind: 'chat', subject: { kind: 'plan' } });
-  const addDeal = (found: Found, original: string) => {
+  const publish = (id: string) => {
+    const made = reelOf(id);
+    push(made ? { kind: 'publish', id: made.id } : { kind: 'deal', id });
+  };
+  // 협찬을 고치고, 잘못 눌렀으면 되돌릴 수 있게 한다
+  const changeWithUndo = (id: string, how: (deal: SavedDeal) => SavedDeal, message?: string) => {
+    const before = latest.current.find((one) => one.id === id);
+    if (!before) return;
+    const after = how(before);
+    const undo = Object.fromEntries(Object.entries(before).filter(([key, value]) => value !== after[key as keyof SavedDeal]));
+    changeDeal(id, () => after);
+    // 입금일을 묻는 화면에서 되돌리고, 답한 뒤에 알림을 묻는다
+    if (after.stage === '게시' && before.stage !== '게시') {
+      push({ kind: 'payday', id, undo });
+      return;
+    }
+    toast(message ?? MOVED[after.stage]!, { label: '되돌리기', onPress: () => changeDeal(id, (one) => ({ ...one, ...undo })) });
+    offerNotices([after], []);
+  };
+  const savePayday = (id: string, date: string | null) => {
+    changeDeal(id, (one) => ({ ...one, payOn: date }));
+    back();
+    toast(date ? '입금일을 적었어요.' : '입금일을 알게 되면 협찬에서 적어 주세요.');
+    offerNotices(latest.current.filter((one) => one.id === id), []);
+  };
+  const act = (deal: Deal, what: Act) => {
+    const { id } = deal;
+    const chat = (said?: string) => push({ kind: 'chat', subject: { kind: 'deal', id }, said });
+    if (what === 'reply') chat(isReplied(id) ? '브랜드에 다시 보낼 답장을 써 줘' : undefined);
+    else if (what === 'answered') changeWithUndo(id, (one) => ({ ...one, answered: true }), '답을 기다리는 협찬으로 옮겼어요.');
+    else if (what === 'next') changeWithUndo(id, moveOn);
+    else if (what === 'again') push({ kind: 'chat', subject: { kind: 'paste', id } });
+    else if (what === 'edit' || what === 'shoot') editDeal(id);
+    else if (what === 'script') chat(WRITE_SCRIPT);
+    else if (what === 'publish') publish(id);
+    else if (what === 'draft') changeWithUndo(id, (one) => ({ ...one, draftSent: true }), '초안을 보낸 것으로 적었어요.');
+    else if (what === 'askPay') chat(askPay(deal));
+    else if (what === 'payday') push({ kind: 'payday', id });
+    else push({ kind: 'drop', id });
+  };
+  const merge = (id: string, again: Again) => {
+    go('deals', { kind: 'deal', id });
+    changeWithUndo(id, (one) => mergeDeal(one, again), '협찬 조건을 고쳤어요.');
+  };
+  const addDeal = (found: Found, original: string, against: string[]) => {
     const id = newId('d');
-    const deal = { ...found, id, original, sent: null, dropped: null, made: false };
-    changeSaved([deal, ...saved]);
+    const deal = { ...found, ...FRESH, id, original, against };
+    changeSaved((old) => [deal, ...old]);
     offerNotices([deal], []);
     toast('협찬과 달력에 넣었어요.');
     go('deals', { kind: 'deal', id });
@@ -263,15 +351,16 @@ function Main({ account, onImporting, onErased }: MainProps) {
       changeDeal(deal.id, () => deal);
       return;
     }
-    changeSaved([deal, ...saved]);
+    changeSaved((old) => [deal, ...old]);
     toast('협찬과 달력에 넣었어요.');
     go('deals', { kind: 'deal', id: deal.id });
   };
   const drop = (id: string, why: string) => {
-    const sent = sentOf(id) !== null;
+    // 하기로 한 뒤에 엎어졌으면 거절하는 답장을 권하지 않는다
+    const told = isReplied(id) || dealOf(id)?.stage !== '제안';
     changeDeal(id, (one) => ({ ...one, dropped: why }));
     go('deals');
-    if (sent) {
+    if (told) {
       toast('안 하기로 한 협찬으로 옮겼어요.');
       return;
     }
@@ -281,7 +370,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
       close: '괜찮아요',
       action: {
         label: '답장 쓰기',
-        onPress: () => push({ kind: 'chat', subject: { kind: 'deal', id }, said: '이 제안을 거절하는 답장을 써 줘' }),
+        onPress: () => push({ kind: 'chat', subject: { kind: 'deal', id }, said: DECLINE }),
       },
     });
   };
@@ -294,8 +383,10 @@ function Main({ account, onImporting, onErased }: MainProps) {
       return;
     }
     await Share.share({ message: text });
-    if (!dealId) {
-      keepWriting({ kind: 'reply', of: newId('w'), to: '답장', ai: wrote, mine: text });
+    const deal = dealOf(dealId);
+    // 하기로 한 뒤에 보내는 글은 협찬의 답장으로 남기지 않는다
+    if (!dealId || (deal?.stage !== '제안' && deal?.dropped === undefined)) {
+      keepWriting({ kind: 'reply', of: newId('w'), to: deal?.brand ?? '답장', ai: wrote, mine: text });
       return;
     }
     // 안드로이드는 실제로 보냈는지 알려 주지 않는다
@@ -306,7 +397,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
       action: {
         label: '보냈어요',
         onPress: () => {
-          changeDeal(dealId, (one) => ({ ...one, sent: text }));
+          changeDeal(dealId, (one) => ({ ...one, sent: text, answered: true }));
           keepWriting({ kind: 'reply', of: dealId, to: dealOf(dealId)!.brand, ai: wrote, mine: text });
           setPages([]);
         },
@@ -324,6 +415,8 @@ function Main({ account, onImporting, onErased }: MainProps) {
   const open = ({ open: to }: Suggestion) => {
     if (to.kind === 'edit') editDeal(to.dealId);
     else if (to.kind === 'reply') reply(to.dealId);
+    else if (to.kind === 'publish') publish(to.dealId);
+    else if (to.kind === 'deal') push({ kind: 'deal', id: to.dealId });
     else if (to.kind === 'shoot') push({ kind: 'shoot', id: to.id });
     else if (to.kind === 'talk') push({ kind: 'talk' });
     else if (to.kind === 'plan') plan();
@@ -353,12 +446,16 @@ function Main({ account, onImporting, onErased }: MainProps) {
     );
   }
 
-  const urgent = (dealId: string | null) =>
-    dealId && !finished.includes(dealId) ? dealOf(dealId)?.postIn : undefined;
+  // 하기로 하고 아직 올리지 않은 협찬인지. 이런 협찬의 릴스에만 마감이 있다
+  const isMaking = (deal: Deal | null) => deal !== null && deal.dropped === undefined && (deal.stage === '방문' || deal.stage === '제작');
+  const urgent = (dealId: string | null) => (isMaking(dealOf(dealId)) ? dealOf(dealId)?.postIn : undefined);
   const subOf = ({ dealId }: ReelSummary) => {
     if (!dealId) return null;
-    if (finished.includes(dealId)) return '완성본을 만들었어요';
-    return dealOf(dealId)?.due ?? null;
+    const deal = dealOf(dealId);
+    if (!deal) return null;
+    if (deal.dropped !== undefined) return '안 하기로 한 협찬이에요';
+    if (deal.stage === '게시' || deal.stage === '정산') return '게시했어요';
+    return isMade(dealId) ? `완성본이 있어요, ${deal.due}` : deal.due;
   };
 
   // 아래에 입력창과 탭을 두지 않는 화면
@@ -370,14 +467,13 @@ function Main({ account, onImporting, onErased }: MainProps) {
           <DealScreen
             deal={deal}
             sent={sentOf(deal.id)}
+            replied={isReplied(deal.id)}
             cover={coverOf(deal.id)}
             checks={checks[deal.id] ?? []}
-            finished={finished.includes(deal.id)}
+            finished={isMade(deal.id)}
+            shooting={shootOf(deal.id) !== undefined}
             past={pastPay(deal, allDeals)}
-            onReply={() => reply(deal.id)}
-            onEdit={() => editDeal(deal.id)}
-            onNext={deal.own ? () => changeDeal(deal.id, moveOn) : undefined}
-            onDrop={deal.own ? () => push({ kind: 'drop', id: deal.id }) : undefined}
+            onAct={(what) => act(deal, what)}
             onUndrop={deal.own ? () => changeDeal(deal.id, (one) => ({ ...one, dropped: null })) : undefined}
             onChange={deal.own ? () => setTyped(saved.find(({ id }) => id === deal.id)!) : undefined}
             onBack={back}
@@ -385,7 +481,19 @@ function Main({ account, onImporting, onErased }: MainProps) {
         )
       );
     }
-    if (page?.kind === 'drop') return <DropScreen sent={sentOf(page.id) !== null} onPick={(why) => drop(page.id, why)} onBack={back} />;
+    if (page?.kind === 'drop') {
+      return <DropScreen sent={isReplied(page.id)} agreed={dealOf(page.id)?.stage !== '제안'} onPick={(why) => drop(page.id, why)} onBack={back} />;
+    }
+    if (page?.kind === 'payday') {
+      const deal = dealOf(page.id);
+      const date = saved.find(({ id }) => id === page.id)?.payOn ?? null;
+      const { id, undo } = page;
+      const takeBack = () => {
+        changeDeal(id, (one) => ({ ...one, ...undo }));
+        back();
+      };
+      return deal && <PaydayScreen deal={deal} date={date} onPick={(next) => savePayday(id, next)} onUndo={undo && takeBack} onBack={back} />;
+    }
     if (page?.kind === 'shoot') {
       const shoot = shoots.find(({ id }) => id === page.id);
       return (
@@ -420,17 +528,26 @@ function Main({ account, onImporting, onErased }: MainProps) {
     }
     if (page?.kind === 'publish') {
       const project = loadReel(page.id);
+      const deal = dealOf(project?.dealId ?? null);
       return (
         project && (
           <PublishScreen
             project={project}
             cover={reels.find(({ id }) => id === page.id)?.cover}
-            deal={dealOf(project.dealId)}
+            deal={deal}
             onSave={(next) => {
               saveReel(next);
               refresh();
             }}
             onWrite={setWriting}
+            onPosted={
+              deal?.own && isMaking(deal)
+                ? () => {
+                    go('deals', { kind: 'deal', id: deal.id });
+                    changeWithUndo(deal.id, markPosted);
+                  }
+                : undefined
+            }
             onBack={back}
           />
         )
@@ -480,12 +597,14 @@ function Main({ account, onImporting, onErased }: MainProps) {
         <AssistantScreen
           key={pages.length}
           {...page}
-          desk={{ deals: allDeals, isDone, posts: channel?.posts ?? [], plans: listPlans(), shoots, reels }}
+          desk={{ deals: allDeals, isDone, sentOf, posts: channel?.posts ?? [], plans: listPlans(), shoots, reels }}
           covers={channel?.covers ?? {}}
           onWrite={setWriting}
           onSendReply={sendReply}
-          onShoot={startShoot}
+          onShoot={(script) => startShoot(script, dealIdOf(page.subject) ?? null)}
           onAddDeal={addDeal}
+          savedOf={(id) => saved.find((one) => one.id === id)}
+          onMergeDeal={merge}
           onBack={back}
         />
       );
@@ -533,13 +652,14 @@ function Main({ account, onImporting, onErased }: MainProps) {
         <HomeScreen
           suggestions={
             channel
-              ? suggest({ deals, isDone, leftOf, shoots, best, talkLeft: replies.left })
-              : firstSuggestions({ deals, isDone, leftOf, shoots }).filter(({ id }) => id !== 'connect' || connection.state === 'off')
+              ? suggest({ deals, isDone, isMade, leftOf, shoots, best, talkLeft: replies.left })
+              : firstSuggestions({ deals, isDone, isMade, leftOf, shoots }, started).filter(({ id }) => id !== 'connect' || connection.state === 'off')
           }
           example={example}
           connected={channel !== null}
+          started={started}
           coverOf={({ open: to }) => {
-            if (to.kind === 'edit') return coverOf(to.dealId);
+            if (to.kind === 'edit' || to.kind === 'publish') return coverOf(to.dealId);
             if (to.kind === 'plan') return best ? channel?.covers[best.post.id] : undefined;
             const shoot = to.kind === 'shoot' && shoots.find(({ id }) => id === to.id);
             return shoot ? shootCover(shoot) : undefined;
@@ -559,7 +679,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
           reels={ordered}
           urgent={ordered.length > 0 && urgent(ordered[0].dealId) !== undefined}
           shoots={shoots}
-          waiting={deals.filter(({ id, stage }) => stage === '제작' && !reelOf(id))}
+          waiting={deals.filter(({ id, stage }) => stage === '제작' && !reelOf(id) && !shootOf(id))}
           subOf={subOf}
           shootCover={shootCover}
           onNew={() => push({ kind: 'new' })}
@@ -575,14 +695,19 @@ function Main({ account, onImporting, onErased }: MainProps) {
     if (tab === 'deals') {
       return (
         <DealsScreen
+          key={visit}
           deals={deals}
           dropped={allDeals.filter(({ dropped }) => dropped !== undefined)}
-          isDone={isDone}
+          isDone={isReplied}
+          isMade={isMade}
           coverOf={coverOf}
           leftOf={leftOf}
           day={day}
           onDay={setDay}
           onPlans={changePlans}
+          onPlanning={(on) => {
+            planning.current = on;
+          }}
           onOpenDeal={(id) => push({ kind: 'deal', id })}
           onOpenIncome={() => push({ kind: 'income' })}
           connected={connection.state !== 'off'}
@@ -626,7 +751,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
           onDelete={
             isSaved(typed)
               ? () => {
-                  changeSaved(saved.filter(({ id }) => id !== typed.id));
+                  changeSaved((old) => old.filter(({ id }) => id !== typed.id));
                   setTyped(null);
                   back();
                 }

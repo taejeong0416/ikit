@@ -1,6 +1,6 @@
 import type { Project } from '../editor/project';
 import { CAN_CONNECT } from './channel';
-import { feeOf, type Deal } from './example';
+import { feeOf, isFree, isVideo, lateDays, postName, type Deal } from './example';
 import { AD_KEY, bannedKey, checkGuide, isSceneDone, isSkipped, phraseKey, sceneKey, type Guide } from './guide';
 import { METRIC_NAMES, ratioText, type Standout } from './insights';
 import type { Shoot } from './shoot';
@@ -14,7 +14,7 @@ export type Suggestion = {
   // 그림 자리에 적는 말. 없으면 표지나 아이콘을 쓴다
   mark?: string;
   open:
-    | { kind: 'edit' | 'reply'; dealId: string }
+    | { kind: 'edit' | 'reply' | 'deal' | 'publish'; dealId: string }
     | { kind: 'shoot'; id: string }
     | { kind: 'plan' | 'talk' | 'pick' | 'paste' | 'connect' };
 };
@@ -79,34 +79,95 @@ const withIGa = (word: string) => `${word}${(word.charCodeAt(word.length - 1) - 
 
 type Now = {
   deals: Deal[];
+  // 답장했거나 이미 시작한 일인지
   isDone: (id: string) => boolean;
+  // 완성본을 만든 협찬인지
+  isMade: (dealId: string) => boolean;
   // 편집을 시작한 협찬에서 남은 것의 수. 시작하지 않았으면 null이다
   leftOf: (dealId: string) => number | null;
   shoots: Shoot[];
 };
 
 const dueOf = (days: number | undefined, text: string) => (days === undefined ? undefined : { in: days, text });
-const byDue = (a: Suggestion, b: Suggestion) => (a.due?.in ?? Infinity) - (b.due?.in ?? Infinity);
+// 지난 일이 쌓여도 오늘까지인 답장이 밀려나지 않게 지난 것은 오늘로 센다
+const dayOf = ({ due }: Suggestion) => (due ? Math.max(0, due.in) : 1000);
+const byDue = (a: Suggestion, b: Suggestion) => dayOf(a) - dayOf(b);
 
-// 협찬에서 할 일. 만들 릴스와 가장 급한 답장을 앞에 둔다
-function dealSuggestions({ deals, isDone, leftOf }: Omit<Now, 'shoots'>) {
-  const reels = deals
-    .filter(({ id, stage, work }) => stage === '제작' && work.includes('릴스') && !isDone(id))
-    .map(({ id, short, postIn, due }): Suggestion => {
-      const left = leftOf(id);
-      return {
-        id,
-        title: left === null ? `${short} 릴스를 만들까요?` : `${short} 릴스를 이어서 편집할까요?`,
-        why:
-          left === null
-            ? '찍어 둔 영상을 고르면 바로 시작해요.'
-            : left > 0
-              ? `협찬 조건이 ${countWord(left)} 가지 남았어요.`
-              : '협찬 조건은 다 지켰어요.',
-        due: dueOf(postIn, due),
-        open: { kind: 'edit', dealId: id },
-      };
-    });
+// 받침이 있으면 "을", 없으면 "를"을 붙인다
+const withEul = (word: string) => `${word}${(word.charCodeAt(word.length - 1) - 0xac00) % 28 > 0 ? '을' : '를'}`;
+
+const dayText = (days: number) => (days === 0 ? '오늘' : days === 1 ? '내일' : days > 0 ? `${days}일 뒤` : `${-days}일 지났어요`);
+// 게시하고 이만큼 지나도록 입금일을 모르면 확인하게 한다
+const PAYDAY_WAIT = 14;
+
+// 만들고 올리는 협찬에서 지금 할 일
+function makingSuggestion(deal: Deal, { isMade, leftOf, shoots }: Now): Suggestion {
+  const { id, short, postIn, draftIn, due } = deal;
+  const made = isMade(id);
+  const left = leftOf(id);
+  const shoot = left === null ? shoots.find(({ dealId }) => dealId === id) : undefined;
+  const drafting = draftIn !== undefined && !deal.draftSent;
+  const draftDue = drafting ? { in: draftIn, text: draftIn < 0 ? `초안 보낼 날이 ${dayText(draftIn)}` : `${dayText(draftIn)}까지 초안` } : undefined;
+  const postDue = dueOf(postIn, postIn !== undefined && postIn < 0 ? `게시일이 ${dayText(postIn)}` : due);
+  // 초안과 게시 가운데 먼저 오는 날
+  const first = draftDue && (postDue === undefined || draftDue.in <= postDue.in) ? draftDue : postDue;
+  const video = isVideo(deal) || left !== null || shoot !== undefined;
+  const reel = /릴스/.test(deal.work) ? '릴스' : postName(deal) === '게시물' ? '게시물' : '영상';
+  if (drafting && (made || !video)) {
+    return { id, title: `${short} 초안을 보낼까요?`, why: '보냈으면 협찬에서 초안 보냈어요를 눌러 주세요.', due: draftDue, open: { kind: 'deal', dealId: id } };
+  }
+  if (made && left !== null) {
+    return { id, title: `만들어 둔 ${short} ${withEul(reel)} 올릴까요?`, why: '캡션을 쓰고 협찬 조건을 확인해요.', due: postDue, open: { kind: 'publish', dealId: id } };
+  }
+  if (made || !video) {
+    return { id, title: `${short} ${withEul(postName(deal))} ${postIn !== undefined && postIn > 1 ? '준비할까요?' : '올릴까요?'}`, why: '올렸으면 협찬에서 게시했어요를 눌러 주세요.', due: postDue, open: { kind: 'deal', dealId: id } };
+  }
+  if (shoot) return { ...shootSuggestion(shoot), id, due: first };
+  return {
+    id,
+    title: left === null ? `${short} ${withEul(reel)} 만들까요?` : `${short} ${withEul(reel)} 이어서 편집할까요?`,
+    why:
+      left === null
+        ? '찍어 둔 영상을 고르면 바로 시작해요.'
+        : left > 0
+          ? `협찬 조건이 ${countWord(left)} 가지 남았어요.`
+          : '협찬 조건은 다 지켰어요.',
+    due: first,
+    open: { kind: 'edit', dealId: id },
+  };
+}
+
+function visitSuggestion({ id, brand, visitIn, short, postIn, due, work }: Deal): Suggestion[] {
+  const open = { kind: 'deal', dealId: id } as const;
+  if (visitIn !== undefined && visitIn < 0) return [{ id, title: `${brand}에 다녀왔나요?`, why: '다녀왔으면 협찬에서 방문했어요를 눌러 주세요.', due: { in: visitIn, text: `방문일이 ${dayText(visitIn)}` }, open }];
+  if (visitIn !== undefined && visitIn <= 1) return [{ id, title: `${dayText(visitIn)} ${brand}에 가는 날이에요`, why: '협찬 조건을 한 번 더 읽고 가요.', due: { in: visitIn, text: due }, open }];
+  if (postIn !== undefined && postIn <= 1) return [{ id, title: `${short} ${withEul(postName({ work }))} 올릴까요?`, why: '올렸으면 협찬에서 알려 주세요.', due: { in: postIn, text: `${dayText(postIn)} 게시` }, open }];
+  return [];
+}
+
+// 늦은 입금과, 게시하고 오래 지나도록 모르는 입금일
+function paySuggestion(deal: Deal): Suggestion[] {
+  if (deal.stage !== '게시') return [];
+  const { id, short, payIn, postedIn } = deal;
+  const open = { kind: 'deal', dealId: id } as const;
+  const mark = feeOf(deal).replace(' 원', '');
+  const late = lateDays(deal);
+  if (late > 0) return [{ id, title: `${short} 협찬비가 들어왔나요?`, why: '아직이면 브랜드에 보낼 확인 글을 써 줄게요.', due: { in: -late, text: `입금이 ${late}일 늦었어요` }, mark, open }];
+  if (payIn === undefined && !isFree(deal) && postedIn !== undefined && postedIn <= -PAYDAY_WAIT) {
+    return [{ id, title: `${short} 입금일을 확인할까요?`, why: `게시한 지 ${-postedIn}일이 지났어요.`, mark, open }];
+  }
+  return [];
+}
+
+// 협찬에서 할 일. 만들고 올리고 갈 일과, 가장 급한 답장과 입금 하나씩을 앞에 둔다
+function dealSuggestions(now: Now) {
+  const { deals, isDone } = now;
+  // 예시 협찬은 게시한 것으로 옮길 수 없으므로 만들 릴스만 제안한다
+  const canMake = (deal: Deal) => deal.own || (isVideo(deal) && !now.isMade(deal.id));
+  const work = deals.flatMap((deal) =>
+    deal.stage === '제작' ? (canMake(deal) ? [makingSuggestion(deal, now)] : []) : deal.stage === '방문' ? visitSuggestion(deal) : [],
+  );
+  const [pay, ...pays] = deals.flatMap(paySuggestion).sort((a, b) => (a.due?.in ?? 0) - (b.due?.in ?? 0));
   const [offer, ...offers] = deals
     .filter((deal) => deal.stage === '제안' && !isDone(deal.id))
     .map((deal): Suggestion => {
@@ -121,7 +182,7 @@ function dealSuggestions({ deals, isDone, leftOf }: Omit<Now, 'shoots'>) {
       };
     })
     .sort(byDue);
-  return { first: [...reels, ...(offer ? [offer] : [])].sort(byDue), later: offers };
+  return { first: [...(offer ? [offer] : []), ...(pay ? [pay] : []), ...work].sort(byDue), later: [...offers, ...pays] };
 }
 
 // 가장 잘된 릴스가 있으면 이어서 찍게 한다
@@ -135,7 +196,7 @@ const planSuggestion = (best: Standout | null): Suggestion => ({
 // talkLeft는 답장할 댓글이 남았는지
 export function suggest({ talkLeft, best, ...now }: Now & { talkLeft: boolean; best: Standout | null }): Suggestion[] {
   const { first, later } = dealSuggestions(now);
-  const all = [...first, ...now.shoots.map(shootSuggestion)];
+  const all = [...first, ...freeShoots(now).map(shootSuggestion)];
   if (!now.isDone('plan') && now.shoots.length === 0) {
     all.push(planSuggestion(best));
   }
@@ -154,15 +215,19 @@ const shootSuggestion = ({ id, name, media }: Shoot): Suggestion => ({
   open: { kind: 'shoot', id },
 });
 
-// 예시를 채우지 않았을 때
-export function firstSuggestions(now: Now): Suggestion[] {
+// 협찬에 묶인 촬영은 그 협찬의 할 일로 나온다. 아직 답하는 중인 협찬의 것만 따로 보인다
+const freeShoots = ({ shoots, deals }: Now) =>
+  shoots.filter(({ dealId }) => dealId === null || deals.some(({ id, stage }) => id === dealId && stage === '제안'));
+
+// 인스타그램을 연결하지 않았을 때. started는 내 협찬이나 릴스가 있는지이고, 있으면 할 일만 보인다
+export function firstSuggestions(now: Now, started = false): Suggestion[] {
   const { first, later } = dealSuggestions(now);
-  const start: Suggestion[] = [
+  const start: Suggestion[] = started ? [] : [
     { id: 'pick', title: '찍어 둔 영상으로 릴스를 만들까요?', why: '영상을 고르면 바로 편집을 시작해요.', open: { kind: 'pick' } },
     { id: 'paste', title: '받은 협찬 제안을 정리할까요?', why: '조건과 빠진 내용을 찾아 줄게요.', open: { kind: 'paste' } },
     ...(CAN_CONNECT
       ? [{ id: 'connect', title: '인스타그램을 연결할까요?', why: '잘된 릴스를 보고 다음에 찍을 것을 골라 줄게요.', open: { kind: 'connect' } } as const]
       : []),
   ];
-  return [...first, ...now.shoots.map(shootSuggestion), ...later, ...start].slice(0, 3);
+  return [...first, ...freeShoots(now).map(shootSuggestion), ...later, ...start].slice(0, 3);
 }

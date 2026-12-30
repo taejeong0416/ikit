@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ArrowUp, Check, ChevronRight, CircleAlert, CircleHelp } from 'lucide-react-native';
+import { ArrowUp, Check, ChevronRight, CircleAlert, CircleHelp, X } from 'lucide-react-native';
 
 import Assistant from '../components/Assistant';
 import Button from '../components/Button';
@@ -11,8 +11,8 @@ import Press from '../components/Press';
 import { useToast } from '../components/Toast';
 import { askAssistant, type Desk } from '../data/assistant';
 import type { Cover } from '../data/covers';
-import { toDeal, type Found } from '../data/deals';
-import { chooseTopic, editScript, opening, originalOf, postOf, refOf, type Line, type Reply, type Script, type Subject } from '../data/dialogs';
+import { changesOf, isSameBrand, mergeDeal, toDeal, type Again, type Found, type SavedDeal } from '../data/deals';
+import { chooseTopic, dealIdOf, editScript, opening, originalOf, postOf, refOf, type Line, type Reply, type Script, type Subject } from '../data/dialogs';
 import { feeOf } from '../data/example';
 import { keepIn, loadMemory, saveMemory, type Keep } from '../data/memory';
 import { totalSeconds } from '../data/shoot';
@@ -35,8 +35,12 @@ type Props = {
   // 협찬에서 연 대화가 아니면 dealId가 null이다. wrote는 고치기 전에 AI가 쓴 답장이다
   onSendReply: (dealId: string | null, text: string, wrote: string) => void;
   onShoot: (script: Script) => void;
-  // original은 붙여 넣은 글
-  onAddDeal: (deal: Found, original: string) => void;
+  // original은 붙여 넣은 글, against는 내 기준과 다른 점
+  onAddDeal: (deal: Found, original: string, against: string[]) => void;
+  // 직접 넣은 협찬. 예시 협찬이면 없다
+  savedOf: (dealId: string) => SavedDeal | undefined;
+  // 브랜드가 다시 보낸 글을 그 협찬에 반영한다
+  onMergeDeal: (dealId: string, again: Again) => void;
   onBack: () => void;
 };
 
@@ -46,7 +50,7 @@ const KEEP_AS: Record<Keep['kind'], string> = { fact: '나에 대해', rule: '�
 const shorten = (text: string) => (text.length > SHOWN_CHARS ? `${text.slice(0, SHOWN_CHARS)}…` : text);
 
 export default function AssistantScreen(props: Props) {
-  const { subject, said, typing = false, desk, covers, onWrite, onSendReply, onShoot, onAddDeal, onBack } = props;
+  const { subject, said, typing = false, desk, covers, onWrite, onSendReply, onShoot, onAddDeal, savedOf, onMergeDeal, onBack } = props;
   const toast = useToast();
   const [lines, setLines] = useState<Line[]>(() => {
     if (typing) return [];
@@ -66,7 +70,11 @@ export default function AssistantScreen(props: Props) {
   const last = lines.at(-1);
   const latest = last && 'reply' in last ? last.reply : null;
   const ref = refOf(subject, desk.deals, desk.posts);
-  const own = subject.kind !== 'deal' || desk.deals.find(({ id }) => id === subject.id)?.own;
+  const dealId = dealIdOf(subject);
+  const about = desk.deals.find(({ id }) => id === dealId);
+  const own = !dealId || about?.own;
+  // 하기로 한 뒤에 보내는 글은 답장이 아니다
+  const letterName = about && about.stage !== '제안' && about.dropped === undefined ? '글' : '답장';
 
   // before는 이번 말을 하기 전의 대화
   const ask = async (text: string, before: Line[], auto = false) => {
@@ -148,18 +156,73 @@ export default function AssistantScreen(props: Props) {
           </CheckLine>
         ))}
         <View style={styles.add}>
-          <Button label="협찬에 넣기" onPress={() => onAddDeal(found, original)} />
+          <Button label="협찬에 넣기" onPress={() => onAddDeal(found, original, against)} />
         </View>
       </View>
     );
   };
 
+  // 이미 넣은 협찬에서 무엇이 바뀌는지 보여 주고, 눌러야 반영한다
+  const mergeCard = (before: SavedDeal, again: Again) => {
+    const after = mergeDeal(before, again);
+    const { rows, added, gone, heard } = changesOf(before, after);
+    const asks = after.stage === '제안' ? after.asks : [];
+    const groups = [
+      ['새로 확인했어요', added, Check],
+      ['이제 지워요', gone, X],
+      ['답을 들었어요', heard, Check],
+      ['내 기준과 달라요', again.against ?? [], CircleAlert],
+      ['아직 안 적혀 있어요', asks, CircleHelp],
+    ] as const;
+    const same = rows.length + added.length + gone.length + heard.length === 0;
+    return (
+      <View style={[kit.card, styles.card]}>
+        <Body style={kit.title}>{before.brand}</Body>
+        {!isSameBrand(again.found.brand, before.brand) && (
+          <CheckLine icon={CircleAlert} strong>{`받은 글의 브랜드: ${again.found.brand}. 이 협찬의 글이 맞는지 확인해 주세요.`}</CheckLine>
+        )}
+        {same && <Body style={kit.sub}>바뀌는 조건이 없어요.</Body>}
+        {rows.map(({ name, from, to }) => (
+          <View key={name} style={styles.changed}>
+            <Text style={kit.sub}>{name}</Text>
+            <Body style={kit.strong}>{`${from} → ${to}`}</Body>
+          </View>
+        ))}
+        {groups.map(
+          ([title, list, icon]) =>
+            list.length > 0 && (
+              <View key={title}>
+                <Text style={[kit.strong, styles.asks]}>{title}</Text>
+                {list.map((text) => (
+                  <CheckLine key={text} icon={icon}>
+                    {text}
+                  </CheckLine>
+                ))}
+              </View>
+            ),
+        )}
+        {!same && (
+          <View style={styles.add}>
+            <Button label="이 협찬에 반영하기" onPress={() => onMergeDeal(before.id, again)} />
+          </View>
+        )}
+      </View>
+    );
+  };
+
+  const foundCard = (found: Found, text: string, { gone, against }: Reply) => {
+    const before = dealId ? savedOf(dealId) : undefined;
+    // 다른 협찬의 대화에 새 제안을 붙여 넣었으면 새로 넣는다
+    const mine = before && (subject.kind === 'paste' || isSameBrand(found.brand, before.brand));
+    return mine ? mergeCard(before, { found, text, gone, against }) : dealCard(found, text, against);
+  };
+
   const card = (reply: Reply, at: number) => {
     const active = at === lastAt;
-    const { draft: letter, wrote, used = 0, script, topics, rows, deal, against, keep: noted, kept } = reply;
+    const { draft: letter, wrote, used = 0, script, topics, rows, deal, keep: noted, kept } = reply;
     return (
       <>
-        {deal && dealCard(deal, originalOf(lines, at), against)}
+        {deal && foundCard(deal, originalOf(lines, at), reply)}
         {rows && (
           <View style={[kit.card, styles.card, styles.rows]}>
             {rows.map(({ name, note, value }) => (
@@ -175,7 +238,7 @@ export default function AssistantScreen(props: Props) {
         )}
         {letter !== undefined && (
           <View style={[kit.card, styles.card]}>
-            <Text style={kit.sub}>{wrote === undefined ? 'AI가 쓴 답장' : '내가 고친 답장'}</Text>
+            <Text style={kit.sub}>{`${wrote === undefined ? 'AI가 쓴' : '내가 고친'} ${letterName}`}</Text>
             {used > 0 && <Body style={kit.sub}>{`전에 고친 답장 ${used}개를 참고했어요`}</Body>}
             <Body>{letter}</Body>
             {active && (
@@ -188,7 +251,7 @@ export default function AssistantScreen(props: Props) {
                   }
                 />
                 <View style={styles.fill}>
-                  <Button label={own ? '답장 공유하기' : '답장 보내기'} onPress={() => onSendReply(subject.kind === 'deal' ? subject.id : null, letter, wrote ?? letter)} />
+                  <Button label={own ? `${letterName} 공유하기` : '답장 보내기'} onPress={() => onSendReply(dealId ?? null, letter, wrote ?? letter)} />
                 </View>
               </View>
             )}
@@ -346,6 +409,7 @@ const styles = StyleSheet.create({
   item: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   two: { flexDirection: 'row', gap: space.sm, marginTop: space.md },
   asks: { marginTop: space.sm },
+  changed: { marginTop: space.xs },
   add: { marginTop: space.md },
   retry: { alignSelf: 'flex-start' },
   scene: { flexDirection: 'row', paddingVertical: space.xs },

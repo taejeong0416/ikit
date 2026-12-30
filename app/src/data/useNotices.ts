@@ -4,10 +4,13 @@ import { File, Paths } from 'expo-file-system';
 import {
   addNotificationResponseReceivedListener,
   AndroidImportance,
-  cancelAllScheduledNotificationsAsync,
+  cancelScheduledNotificationAsync,
   clearLastNotificationResponse,
+  dismissNotificationAsync,
+  getAllScheduledNotificationsAsync,
   getLastNotificationResponse,
   getPermissionsAsync,
+  getPresentedNotificationsAsync,
   requestPermissionsAsync,
   SchedulableTriggerInputTypes,
   scheduleNotificationAsync,
@@ -16,8 +19,8 @@ import {
   type NotificationResponse,
 } from 'expo-notifications';
 
-import type { useDialog } from '../components/Dialog';
-import { toSchedule, type Choice, type Notice, type NoticeOpen } from './notices';
+import type { Dialog, useDialog } from '../components/Dialog';
+import { noticeId, toSchedule, type Choice, type Notice, type NoticeOpen } from './notices';
 
 const CHANNEL = 'deadlines';
 // 앱을 보고 있을 때도 알림을 띄운다
@@ -39,30 +42,57 @@ const openChannel = () => setNotificationChannelAsync(CHANNEL, { name: '마감�
 let running = Promise.resolve();
 let latest = 0;
 
-// 예약을 모두 지우고 다시 넣는다. 한 번에 하나씩 하고, 새로 부르면 앞의 것은 그만둔다
-export function scheduleNotices(notices: Notice[]) {
+// 휴대폰은 정한 때보다 이만큼 늦게 울리기도 한다
+const LATE_MS = 60 * 60 * 1000;
+const warn = (error: unknown) => console.warn('알림을 예약하지 못했다', error);
+
+// 새 것을 먼저 넣고 남는 것만 지운다. 이름이 같으면 휴대폰이 바꿔 넣는다. 새로 부르면 앞의 것은 그만둔다
+// alive는 아직 끝내지 않은 일이고, 여기에 없는 일의 알림은 알림창에서도 치운다
+export function scheduleNotices(notices: Notice[], alive: string[] = []) {
   const mine = ++latest;
+  const isAlive = (data: unknown) => {
+    const keys = (data as { keys?: unknown } | null | undefined)?.keys;
+    return Array.isArray(keys) ? keys.some((key) => alive.includes(key)) : null;
+  };
   const run = async () => {
     if (mine !== latest) return;
-    await cancelAllScheduledNotificationsAsync();
     if (notices.length > 0) await openChannel();
-    for (const { id, at, title, body, open } of notices) {
+    for (const { id, at, title, body, open, keys } of notices) {
       if (mine !== latest) return;
       await scheduleNotificationAsync({
         identifier: id,
-        content: { title, body: body || null, data: open, sound: true },
+        content: { title, body: body || null, data: { ...open, keys }, sound: true },
         trigger: { type: SchedulableTriggerInputTypes.DATE, date: at, channelId: CHANNEL },
-      });
+      }).catch(warn);
+    }
+    const [now, late] = [noticeId(new Date()), noticeId(new Date(Date.now() - LATE_MS))];
+    for (const { identifier, content } of await getAllScheduledNotificationsAsync()) {
+      if (mine !== latest) return;
+      // 때가 지났는데 아직 울리지 않은 것은 끝낸 일이 아니면 남긴다
+      const coming = identifier > late && identifier <= now && isAlive(content.data);
+      if (!coming && !notices.some(({ id }) => id === identifier)) await cancelScheduledNotificationAsync(identifier).catch(warn);
+    }
+    for (const { request } of await getPresentedNotificationsAsync()) {
+      if (isAlive(request.content.data) === false) await dismissNotificationAsync(request.identifier).catch(warn);
     }
   };
-  running = running.then(run).catch((error) => console.warn('알림을 예약하지 못했다', error));
+  running = running.then(run).catch(warn);
   return running;
 }
+
+// 그냥 닫으면 고른 것을 적지 않아 다음에 저장할 때 다시 묻는다
+export const askNotices = (answer: (on: boolean) => void): Dialog => ({
+  title: '마감 전에 알려 줄까요?',
+  body: '답장, 초안, 게시 마감과 방문하는 날, 입금이 늦어질 때 알려요. 마이페이지에서 언제든지 끌 수 있어요.',
+  close: '괜찮아요',
+  onNo: () => answer(false),
+  action: { label: '알려 주세요', onPress: () => answer(true) },
+});
 
 // 앱을 켤 때는 같은 누름이 두 길로 올 수 있어 마지막으로 연 것을 적어 둔다
 let opened = '';
 
-export function useNotices(notices: Notice[], onOpen: (to: NoticeOpen) => void, dialog: ReturnType<typeof useDialog>) {
+export function useNotices(notices: Notice[], alive: string[], onOpen: (to: NoticeOpen) => void, dialog: ReturnType<typeof useDialog>) {
   const [choice, setChoice] = useState(readChoice);
   // 휴대폰의 알림 권한. 읽기 전에는 null이다
   const [system, setSystem] = useState<{ granted: boolean; denied: boolean } | null>(null);
@@ -85,11 +115,13 @@ export function useNotices(notices: Notice[], onOpen: (to: NoticeOpen) => void, 
     };
   }, []);
 
-  const planned = toSchedule(notices, choice, system?.granted === true);
+  const on = choice === 'on' && system?.granted === true;
+  const planned = toSchedule(notices, choice, on);
+  const kept = on ? alive : [];
   const ready = system !== null;
   useEffect(() => {
-    if (ready) scheduleNotices(planned);
-  }, [ready, JSON.stringify(planned)]);
+    if (ready) scheduleNotices(planned, kept);
+  }, [ready, JSON.stringify([planned, kept])]);
 
   useEffect(() => {
     const open = (response: NotificationResponse | null) => {
@@ -120,23 +152,15 @@ export function useNotices(notices: Notice[], onOpen: (to: NoticeOpen) => void, 
   };
 
   return {
-    on: choice === 'on' && system?.granted === true,
+    on,
     // 켜 두었는데 휴대폰 설정에서 막혔는지
     blocked: choice === 'on' && system?.denied === true,
     turn,
-    // 알릴 것을 처음 저장했을 때 한 번만 묻는다
+    // 알릴 것을 저장했을 때 아직 답하지 않았으면 묻는다
     offer: () => {
       if (choice !== null) return;
       if (asking.current) clearTimeout(asking.current);
-      asking.current = setTimeout(() => {
-        choose(false);
-        dialog({
-          title: '마감 전에 알려 줄까요?',
-          body: '답장과 게시 마감, 방문하는 날, 입금이 늦어질 때 알려요. 마이페이지에서 언제든지 끌 수 있어요.',
-          close: '괜찮아요',
-          action: { label: '알려 주세요', onPress: () => turn(true) },
-        });
-      }, ASK_MS);
+      asking.current = setTimeout(() => dialog(askNotices((on) => (on ? turn(true) : choose(false)))), ASK_MS);
     },
   };
 }

@@ -1,6 +1,6 @@
 import { File, Paths } from 'expo-file-system';
 
-export const PLAN_KINDS = ['촬영', '답장', '게시', '방문', '입금', '기타'] as const;
+export const PLAN_KINDS = ['촬영', '답장', '초안', '게시', '방문', '입금', '기타'] as const;
 export type PlanKind = (typeof PLAN_KINDS)[number];
 
 // 직접 추가한 일정. date는 2026-12-23, time은 18:00 모양이다

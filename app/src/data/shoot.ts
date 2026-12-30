@@ -5,16 +5,18 @@ import { reelDir, reelFile, type ReelSummary } from '../editor/store';
 
 export type Scene = { title: string; seconds: number; guide: string; line: string };
 // 대본과 찍어 온 영상. 편집을 시작하면 같은 id의 릴스가 된다
-export type Shoot = { id: string; name: string; updatedAt: number; scenes: Scene[]; media: Media[] };
+// dealId는 대본을 쓴 협찬이고, 협찬과 관계없으면 null이다
+export type Shoot = { id: string; name: string; updatedAt: number; scenes: Scene[]; media: Media[]; dealId: string | null };
 
 const FILE_NAME = 'shoot.json';
 
-export const createShoot = (id: string, name: string, scenes: Scene[], now = Date.now()): Shoot => ({
+export const createShoot = (id: string, name: string, scenes: Scene[], now = Date.now(), dealId: string | null = null): Shoot => ({
   id,
   name,
   updatedAt: now,
   scenes: scenes.map(({ title, seconds, guide, line }) => ({ title, seconds, guide, line })),
   media: [],
+  dealId,
 });
 
 export const totalSeconds = (scenes: Scene[]) => scenes.reduce((sum, { seconds }) => sum + seconds, 0);
@@ -25,7 +27,7 @@ export const dropMedia = (shoot: Shoot, id: string): Shoot => ({ ...shoot, media
 export function parseShoot(text: string): Shoot | null {
   try {
     const shoot = JSON.parse(text) as Shoot;
-    return typeof shoot.id === 'string' && Array.isArray(shoot.scenes) && Array.isArray(shoot.media) ? shoot : null;
+    return typeof shoot.id === 'string' && Array.isArray(shoot.scenes) && Array.isArray(shoot.media) ? { ...shoot, dealId: shoot.dealId ?? null } : null;
   } catch {
     return null;
   }

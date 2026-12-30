@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Check as CheckIcon, ChevronDown, ChevronRight, CircleHelp, Square, SquareCheck } from 'lucide-react-native';
+import { Check as CheckIcon, ChevronDown, ChevronRight, CircleAlert, CircleHelp, Square, SquareCheck } from 'lucide-react-native';
 
 import Button from '../components/Button';
+import { DatePick } from '../components/Form';
 import { Bubble, CheckLine, Flow, kit, Pic, Row, Screen, Section } from '../components/kit';
-import { dropReasons, NEXT_STEP } from '../data/deals';
-import { feeOf, type Deal } from '../data/example';
+import { actsOf, conditionsOf, dropReasons, nextLabel, pastText, type Act } from '../data/deals';
+import { dayFrom, feeOf, isFree, isVideo, lateDays, type Deal } from '../data/example';
 import { countWord, isLeft, type Check } from '../data/suggestions';
 import { colors, hand, size, space } from '../theme';
 
@@ -13,18 +14,18 @@ type Props = {
   deal: Deal;
   // 보낸 답장. 보내지 않았으면 null이다
   sent: string | null;
+  // 답장하고 답을 기다리는지. 앱 밖에서 답장했으면 sent가 없다
+  replied: boolean;
   cover: string | undefined;
   checks: Check[];
   // 완성본까지 만들었는지
   finished: boolean;
+  // 이 협찬의 대본으로 찍고 있는지
+  shooting: boolean;
   // 전에 하기로 한 비슷한 협찬
   past: Deal[];
-  onReply: () => void;
-  onEdit: () => void;
+  onAct: (act: Act) => void;
   // 직접 넣은 협찬에만 있다
-  onNext?: () => void;
-  // 안 하기로 하거나 다시 하기로 한다
-  onDrop?: () => void;
   onUndrop?: () => void;
   onChange?: () => void;
   onBack: () => void;
@@ -32,15 +33,47 @@ type Props = {
 
 const STEPS = ['답장', '만들기', '게시', '입금'];
 const STEP_OF = { 제안: 0, 방문: 1, 제작: 1, 게시: 3, 정산: 3 } as const;
+// 누른 뒤 단계가 바뀌면 같은 자리에 다른 버튼이 온다. 두 번 눌러 두 단계를 넘기지 않게 한다
+const TAP_MS = 600;
 
 export default function DealScreen(props: Props) {
-  const { deal, sent, cover, checks, finished, past, onReply, onEdit, onNext, onDrop, onUndrop, onChange, onBack } = props;
+  const { deal, sent, replied, cover, checks, finished, shooting, past, onAct, onUndrop, onChange, onBack } = props;
   const [reading, setReading] = useState(false);
   const left = checks.filter(isLeft);
   const making = deal.stage === '제작';
   const dropped = deal.dropped !== undefined;
-  const asking = deal.stage === '제안' && sent === null && !dropped;
-  const next = asking || dropped ? undefined : NEXT_STEP[deal.stage];
+  const deciding = deal.stage === '제안' && !dropped;
+  // 릴스가 있으면 꼭 넣을 것은 위의 확인 목록에 나온다
+  const conditions = checks.length > 0 ? deal.facts : conditionsOf(deal);
+  const asking = deciding && !replied;
+  const free = isFree(deal);
+  const late = lateDays(deal);
+  const steps = free ? STEPS.slice(0, 3) : STEPS;
+  const tapped = useRef(Date.now());
+  const once = (run: () => void) => () => {
+    if (Date.now() - tapped.current < TAP_MS) return;
+    tapped.current = Date.now();
+    run();
+  };
+  const { main, side, more } = dropped ? { more: [] } : actsOf(deal, { replied, reel: cover !== undefined, shoot: shooting, finished });
+  const labels: Record<Act, string> = {
+    reply: replied ? '답장 다시 쓰기' : '비서와 답장 쓰기',
+    answered: '이미 답장했어요',
+    next: nextLabel(deal),
+    again: '다시 온 글 넣기',
+    edit: cover ? '이어서 편집' : '영상 고르기',
+    script: '비서와 대본 쓰기',
+    shoot: '찍던 릴스 열기',
+    publish: '올릴 준비하기',
+    draft: '초안 보냈어요',
+    payday: deal.payIn === undefined ? '입금일 적기' : '입금일 고치기',
+    askPay: late > 0 ? '입금 확인 글 쓰기' : '입금일 묻는 글 쓰기',
+    drop: deciding ? '안 할래요' : '안 하기로 했어요',
+  };
+  const button = (act: Act, kind: 'primary' | 'secondary', small = false) => (
+    <Button key={act} label={labels[act]} kind={kind} small={small} onPress={once(() => onAct(act))} />
+  );
+  const drafting = (making || deal.stage === '방문') && !dropped && deal.draftIn !== undefined;
 
   const headline = dropped
     ? '안 하기로 한\n협찬이에요'
@@ -52,10 +85,16 @@ export default function DealScreen(props: Props) {
       : '조건이 다\n적혀 있어요'
     : deal.stage === '제안'
       ? '답장을 보냈어요'
+      : late > 0
+        ? `입금이\n*${late}일* 늦었어요`
       : !making
         ? deal.due.replace(/^(\d+월 \d+일|오늘|내일)/, '*$1*')
         : finished
           ? '완성본을\n만들었어요'
+          : !cover && shooting
+            ? '찍은 영상을\n넣어 주세요'
+          : !cover && !isVideo(deal)
+            ? '올리고 나면\n알려 주세요'
           : !cover
             ? '영상을 고르면\n바로 만들어요'
             : left.length > 0
@@ -71,6 +110,9 @@ export default function DealScreen(props: Props) {
         <View style={styles.head}>
           <Text style={kit.strong}>{deal.brand}</Text>
           <Text style={kit.sub}>{making ? `${feeOf(deal)}, ${deal.due}` : asking ? deal.due : `${feeOf(deal)}, ${deal.work}`}</Text>
+          {drafting && (
+            <Text style={kit.sub}>{deal.draftSent ? '초안을 보냈어요' : `${deal.draftIn === 0 ? '오늘' : deal.draftIn === 1 ? '내일' : dayFrom(deal.draftIn!)}까지 초안 보내기`}</Text>
+          )}
           {dropped && <Text style={kit.sub}>{`이유: ${deal.dropped}`}</Text>}
           {deal.original && (
             <Pressable
@@ -88,29 +130,12 @@ export default function DealScreen(props: Props) {
       }
       footer={
         dropped ? (
-          onUndrop && <Button label="다시 하기로 했어요" kind="secondary" onPress={onUndrop} />
-        ) : asking ? (
-          <View style={styles.two}>
-            {onDrop && <Button label="안 할래요" kind="secondary" onPress={onDrop} />}
-            <View style={styles.fill}>
-              <Button label="비서와 답장 쓰기" onPress={onReply} />
-            </View>
-          </View>
-        ) : making ? (
-          <View style={styles.two}>
-            {next && onNext && <Button label={next.label} kind="secondary" onPress={onNext} />}
-            <View style={styles.fill}>
-              <Button label={cover ? '이어서 편집' : '영상 고르기'} onPress={onEdit} />
-            </View>
-          </View>
+          onUndrop && <Button label="다시 하기로 했어요" kind="secondary" onPress={once(onUndrop)} />
         ) : (
-          next &&
-          onNext && (
+          main && (
             <View style={styles.two}>
-              {deal.stage === '제안' && onDrop && <Button label="안 할래요" kind="secondary" onPress={onDrop} />}
-              <View style={styles.fill}>
-                <Button label={next.label} onPress={onNext} />
-              </View>
+              {side && button(side, 'secondary')}
+              <View style={styles.fill}>{button(main, 'primary')}</View>
             </View>
           )
         )
@@ -119,7 +144,7 @@ export default function DealScreen(props: Props) {
       {cover && <Pic cover={cover} style={styles.cover} />}
       {deal.stage !== '제안' && (
         <View style={styles.flow}>
-          <Flow steps={STEPS} now={STEP_OF[deal.stage]} />
+          <Flow steps={steps} now={Math.min(STEP_OF[deal.stage], steps.length - 1)} />
         </View>
       )}
       {sent !== null && (
@@ -128,6 +153,13 @@ export default function DealScreen(props: Props) {
           <Bubble mine>{sent}</Bubble>
         </View>
       )}
+      {deciding && deal.against && <Section>내 기준과 달라요</Section>}
+      {deciding &&
+        deal.against?.map((text) => (
+          <CheckLine key={text} icon={CircleAlert} strong>
+            {text}
+          </CheckLine>
+        ))}
       <View style={styles.list}>
         {asking && deal.asks.map((text) => (
           <CheckLine key={text} icon={CircleHelp} strong>
@@ -140,24 +172,49 @@ export default function DealScreen(props: Props) {
           </CheckLine>
         ))}
       </View>
-      {asking && past.length > 0 && <Section>전에는 이렇게 받았어요</Section>}
-      {asking && past.map((one) => <Row key={one.id} title={one.brand} sub={one.work} right={feeOf(one)} />)}
-      {deal.facts.length > 0 && <Section>{deal.original ? '받은 글에서 확인했어요' : '조건'}</Section>}
-      {deal.facts.map((text) => (
+      {deciding && past.length > 0 && <Section>비슷한 협찬은 이렇게 정했어요</Section>}
+      {deciding && past.map((one) => <Row key={one.id} title={one.brand} sub={pastText(one)} right={feeOf(one)} />)}
+      {conditions.length > 0 && <Section>{deal.original ? '받은 글에서 확인했어요' : '조건'}</Section>}
+      {conditions.map((text) => (
         <CheckLine key={text} icon={CheckIcon}>
           {text}
         </CheckLine>
       ))}
+      {more.length > 0 && <View style={styles.others}>{more.map((act) => button(act, 'secondary', true))}</View>}
     </Screen>
   );
 }
 
-type DropProps = { sent: boolean; onPick: (why: string) => void; onBack: () => void };
+type PaydayProps = { deal: Deal; date: string | null; onPick: (date: string | null) => void; onUndo?: () => void; onBack: () => void };
 
-export const DropScreen = ({ sent, onPick, onBack }: DropProps) => (
+// 게시한 뒤에 입금 예정일을 묻는다. onUndo는 게시한 것을 되돌린다
+export function PaydayScreen({ deal, date, onPick, onUndo, onBack }: PaydayProps) {
+  const [picked, setPicked] = useState(date);
+  return (
+    <Screen
+      onBack={onBack}
+      headline={'협찬비는 언제\n들어오나요?'}
+      above={<Text style={kit.strong}>{`${deal.brand}, ${feeOf(deal)}`}</Text>}
+      footer={<Button label="이 날로 적기" disabled={picked === null} onPress={() => picked && onPick(picked)} />}
+    >
+      <Text style={kit.sub}>그날이 지나도 안 들어오면 알려 줄게요.</Text>
+      <View style={styles.list}>
+        <DatePick date={picked} onPick={setPicked} />
+      </View>
+      <View style={styles.others}>
+        <Button label="아직 몰라요" kind="secondary" small onPress={() => onPick(null)} />
+        {onUndo && <Button label="아직 안 올렸어요" kind="secondary" small onPress={onUndo} />}
+      </View>
+    </Screen>
+  );
+}
+
+type DropProps = { sent: boolean; agreed: boolean; onPick: (why: string) => void; onBack: () => void };
+
+export const DropScreen = ({ sent, agreed, onPick, onBack }: DropProps) => (
   <Screen onBack={onBack} headline={'왜 안 하기로\n했나요?'}>
     <View style={styles.list}>
-      {dropReasons(sent).map((why) => (
+      {dropReasons(sent, agreed).map((why) => (
         <Row key={why} title={why} onPress={() => onPick(why)} />
       ))}
     </View>
@@ -174,4 +231,5 @@ const styles = StyleSheet.create({
   list: { marginTop: space.md },
   fill: { flex: 1 },
   two: { flexDirection: 'row', gap: space.sm },
+  others: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.sm, rowGap: space.md, marginTop: space.xl },
 });

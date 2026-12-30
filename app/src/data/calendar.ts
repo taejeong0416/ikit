@@ -1,8 +1,8 @@
 import { formatDay } from '../editor/timeline';
-import { dateFrom, type Deal } from './example';
+import { dateFrom, isFree, type Deal } from './example';
 import { dayKey, type Plan } from './plans';
 
-export type EventKind = '답장' | '게시' | '방문' | '입금';
+export type EventKind = '답장' | '초안' | '게시' | '방문' | '입금';
 export type DealEvent = { deal: Deal; kind: EventKind; date: Date };
 // 협찬에서 온 일정이나 직접 추가한 일정
 export type Entry = { event: DealEvent; plan?: undefined } | { plan: Plan; event?: undefined };
@@ -17,14 +17,17 @@ export function monthCells(year: number, month: number): (number | null)[] {
   return [...Array<null>(blanks).fill(null), ...Array.from({ length: days }, (_, i) => i + 1)];
 }
 
-// 끝낸 답장과 게시, 아직 하기로 하지 않은 협찬의 게시와 입금은 달력에서 뺀다
-export function dealEvents(deals: Deal[], isDone: (dealId: string) => boolean, now = new Date()): DealEvent[] {
+// 보낸 답장과 초안, 게시한 협찬의 게시, 아직 하기로 하지 않은 협찬의 게시와 입금은 달력에서 뺀다
+// 완성본만 만들었으면 아직 올리지 않은 것이라 게시를 남긴다. isReplied는 답장했는지다
+export function dealEvents(deals: Deal[], isReplied: (dealId: string) => boolean, now = new Date()): DealEvent[] {
   return deals.flatMap((deal) => {
+    const making = deal.stage === '방문' || deal.stage === '제작';
     const days: [EventKind, number | undefined][] = [
-      ['답장', deal.stage === '제안' && !isDone(deal.id) ? deal.replyIn : undefined],
-      ['게시', (deal.stage === '방문' || deal.stage === '제작') && !isDone(deal.id) ? deal.postIn : undefined],
+      ['답장', deal.stage === '제안' && !isReplied(deal.id) ? deal.replyIn : undefined],
+      ['초안', making && !deal.draftSent ? deal.draftIn : undefined],
+      ['게시', making ? deal.postIn : undefined],
       ['방문', deal.stage === '방문' ? deal.visitIn : undefined],
-      ['입금', deal.stage === '제안' ? undefined : deal.payIn],
+      ['입금', deal.stage === '제안' || isFree(deal) ? undefined : deal.payIn],
     ];
     return days.flatMap(([kind, offset]) => (offset === undefined ? [] : [{ deal, kind, date: dateFrom(offset, now) }]));
   });

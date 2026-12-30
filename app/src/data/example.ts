@@ -27,12 +27,23 @@ export type Deal = {
   postIn?: number;
   visitIn?: number;
   payIn?: number;
+  // 브랜드에 초안을 보낼 날
+  draftIn?: number;
+  draftSent?: boolean;
+  // 실제로 게시한 날
+  postedIn?: number;
   // 원문에 없어서 물어볼 것
   asks: string[];
   // 원문에서 확인한 것
   facts: string[];
   original?: string;
   reelGuide?: Guide;
+  // 하기로 하기 전에도 아는, 영상에 지킬 것. 비서에게만 보낸다
+  guide?: Guide;
+  // 붙여 넣은 글이 내 협찬 기준과 다른 점
+  against?: string[];
+  // 완성본을 만들었는지
+  made?: boolean;
   // 돈을 주는지 글에 적혀 있지 않은 협찬
   feeUnknown?: boolean;
   // 예시가 아니라 직접 넣은 협찬
@@ -149,10 +160,23 @@ export const dealOf = (id: string | null) => DEALS.find((deal) => deal.id === id
 export const feeOf = ({ amount, feeUnknown }: Pick<Deal, 'amount' | 'feeUnknown'>) =>
   amount !== null ? `${amount}만 원` : feeUnknown ? '금액 모름' : '제품 제공';
 
-// 만들거나 올린 협찬의 원고료(만 원)
+// 돈 없이 제품이나 서비스만 받는지
+export const isFree = ({ amount, feeUnknown }: Pick<Deal, 'amount' | 'feeUnknown'>) => amount === null && !feeUnknown;
+// 입금 예정일이 며칠 지났는지. 늦지 않았으면 0이다
+export const lateDays = (deal: Pick<Deal, 'stage' | 'payIn' | 'amount' | 'feeUnknown'>) =>
+  deal.stage === '게시' && !isFree(deal) && deal.payIn !== undefined ? Math.max(0, -deal.payIn) : 0;
+// 가장 오래 늦은 것부터
+export const latePay = (deals: Deal[]) => deals.filter((deal) => lateDays(deal) > 0).sort((a, b) => lateDays(b) - lateDays(a));
+
+// 올릴 것의 이름
+export const postName = ({ work }: Pick<Deal, 'work'>) => work.match(/릴스|피드|스토리|쇼츠/)?.[0] ?? '게시물';
+// 이 앱에서 영상을 만들 협찬인지. 할 일을 모르면 만들 수도 있다고 본다
+export const isVideo = ({ work }: Pick<Deal, 'work'>) => /릴스|쇼츠|틱톡|영상/.test(work) || !/피드|스토리|블로그/.test(work);
+
+// 하기로 한 협찬의 원고료(만 원)
 export const waitingPay = (deals: Deal[]) =>
-  deals.filter((deal) => (deal.stage === '제작' || deal.stage === '게시') && deal.amount !== null);
-export const paid = (deals: Deal[]) => deals.filter((deal) => deal.stage === '정산');
+  deals.filter((deal) => (deal.stage === '방문' || deal.stage === '제작' || deal.stage === '게시') && deal.amount !== null);
+export const paid = (deals: Deal[]) => deals.filter((deal) => deal.stage === '정산' && !isFree(deal));
 export const sumOf = (deals: Deal[]) => deals.reduce((sum, { amount }) => sum + (amount ?? 0), 0);
 
 export function isThisMonth({ payIn }: Deal, now = new Date()) {

@@ -1,5 +1,5 @@
 import { parseFound } from '../deals';
-import { canRemake, editScript, opening, originalOf, refOf, type Line, type Script } from '../dialogs';
+import { askPay, canRemake, dealIdOf, editScript, opening, originalOf, refOf, type Line, type Script } from '../dialogs';
 import { DEALS, POSTS } from '../example';
 
 jest.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: {} }));
@@ -27,6 +27,19 @@ test('협찬과 기획에서 열면 앱이 대신 부탁하고, 나머지는 비
   expect(opening({ kind: 'plan' }, POSTS)).toMatchObject({ auto: true });
   expect(opening({ kind: 'paste' }, POSTS)).toHaveProperty('reply');
   expect(opening({ kind: 'free' }, POSTS)).toHaveProperty('reply');
+});
+
+test('다시 온 글을 넣는 대화는 그 협찬을 이야기한다', () => {
+  const again = { kind: 'paste', id: 'greenday' } as const;
+  expect(opening(again, POSTS)).toMatchObject({ reply: { say: expect.stringContaining('다시 보낸 글') } });
+  expect(refOf(again, DEALS, [])?.title).toBe('그린데이 선케어');
+  expect([dealIdOf(again), dealIdOf({ kind: 'paste' }), dealIdOf({ kind: 'plan' })]).toEqual(['greenday', undefined, undefined]);
+});
+
+test('늦은 입금과 모르는 입금일은 다른 글을 부탁한다', () => {
+  const deal = { ...DEALS[0], stage: '게시', amount: 40 } as const;
+  expect(askPay({ ...deal, payIn: -3 })).toContain('입금 확인 글');
+  expect(askPay({ ...deal, payIn: undefined })).toContain('언제 들어오는지');
 });
 
 test('이야기하는 협찬이나 릴스가 없으면 위에 적지 않는다', () => {

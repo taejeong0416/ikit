@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { kit, Row, Screen, Section } from '../components/kit';
-import { dateFrom, dayFrom, feeOf, isThisMonth, monthPay, paid, sumOf, waitingPay, type Deal } from '../data/example';
+import { dateFrom, dayFrom, feeOf, isThisMonth, lateDays, latePay, monthPay, paid, sumOf, waitingPay, type Deal } from '../data/example';
 import type { Pay } from '../data/memory';
 import { afterTax, rateText, wonText } from '../data/tax';
 import { colors, hand, space } from '../theme';
@@ -16,7 +16,8 @@ type Props = {
 
 export default function IncomeScreen({ deals, pay, onPay, onOpenDeal, onBack }: Props) {
   const { came, left } = monthPay(deals);
-  const [waiting, done] = [waitingPay(deals), paid(deals)];
+  const [waiting, late, done] = [waitingPay(deals), latePay(deals), paid(deals)];
+  const coming = waiting.filter((deal) => lateDays(deal) === 0);
   const total = came + left;
   const month = `${new Date().getMonth() + 1}월`;
   const shown = total > 0 ? total : sumOf(waiting);
@@ -31,7 +32,7 @@ export default function IncomeScreen({ deals, pay, onPay, onOpenDeal, onBack }: 
   return (
     <Screen
       onBack={onBack}
-      headline={total > 0 ? `${month}에 *${total}만 원*\n${left > 0 ? '들어와요' : '들어왔어요'}` : `받을 돈이\n*${shown}만 원* 있어요`}
+      headline={total > 0 ? `${month}에 *${total}만 원*\n${left > 0 ? '들어와요' : '들어왔어요'}` : shown > 0 ? `받을 돈이\n*${shown}만 원* 있어요` : '받을 돈을\n확인해 보세요'}
     >
       {/* 한쪽만 있으면 제목과 같은 말이라 두지 않는다 */}
       {came > 0 && left > 0 && (
@@ -51,8 +52,18 @@ export default function IncomeScreen({ deals, pay, onPay, onOpenDeal, onBack }: 
         </View>
       )}
 
-      {waiting.length > 0 && <Section>들어올 돈</Section>}
-      {waiting.map((deal) => (
+      {late.length > 0 && <Section>늦은 돈</Section>}
+      {late.map((deal) => (
+        <Row
+          key={deal.id}
+          title={deal.brand}
+          sub={`${dayFrom(deal.payIn!)} 예정, ${lateDays(deal)}일 늦었어요${net(deal)}`}
+          right={feeOf(deal)}
+          onPress={() => onOpenDeal(deal.id)}
+        />
+      ))}
+      {coming.length > 0 && <Section>들어올 돈</Section>}
+      {coming.map((deal) => (
         <Row
           key={deal.id}
           title={deal.brand}

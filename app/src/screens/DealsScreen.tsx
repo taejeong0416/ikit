@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { CalendarDays, ChevronRight, ClipboardList, ClipboardPaste, LayoutList, Link, Mail, MessageCircle, PenLine, Plus } from 'lucide-react-native';
 
@@ -10,7 +10,7 @@ import PlanSheet from '../components/PlanSheet';
 import Press from '../components/Press';
 import { CAN_CONNECT } from '../data/channel';
 import { dayTitle, dealEvents, entriesOn, firstDay, WEEKDAYS, type Entry } from '../data/calendar';
-import { dateFrom, dayFrom, feeOf, sumOf, waitingPay, type Deal } from '../data/example';
+import { dateFrom, dayFrom, feeOf, lateDays, latePay, sumOf, waitingPay, type Deal } from '../data/example';
 import { dayKey, dayOf, dropPlan, listPlans, putPlan, savePlans, type Plan } from '../data/plans';
 import { countWord } from '../data/suggestions';
 import { newId } from '../editor/project';
@@ -21,7 +21,9 @@ type Props = {
   deals: Deal[];
   // 안 하기로 한 협찬
   dropped: Deal[];
+  // 답장했는지와 완성본을 만들었는지
   isDone: (dealId: string) => boolean;
+  isMade: (dealId: string) => boolean;
   // 편집을 시작한 릴스의 표지와 남은 조건
   coverOf: (dealId: string) => string | undefined;
   leftOf: (dealId: string) => number | null;
@@ -30,6 +32,8 @@ type Props = {
   onDay: (day: Date | null) => void;
   // 직접 추가한 일정을 저장한 뒤에 부른다
   onPlans: (plans: Plan[]) => void;
+  // 일정을 적는 창이 열리고 닫힐 때 부른다
+  onPlanning: (on: boolean) => void;
   // 인스타그램을 연결했는지
   connected: boolean;
   onOpenDeal: (dealId: string) => void;
@@ -72,11 +76,15 @@ const labelOf = ({ event, plan }: Entry): DayLabel =>
     ? { key: plan.id, text: plan.title, spoken: plan.title, kind: plan.kind }
     : { key: event.deal.id + event.kind, text: event.deal.short, spoken: `${event.deal.short} ${event.kind}`, kind: event.kind };
 
-function Calendar({ deals, isDone, onOpenDeal, day, onDay, onPlans }: Props & { day: Date }) {
+function Calendar({ deals, isDone, onOpenDeal, day, onDay, onPlans, onPlanning }: Props & { day: Date }) {
   const now = new Date();
   const { height } = useWindowDimensions();
   const [plans, setPlans] = useState(listPlans);
   const [editing, setEditing] = useState<Plan | null>(null);
+  useEffect(() => {
+    onPlanning(editing !== null);
+    return () => onPlanning(false);
+  }, [editing]);
   const events = dealEvents(deals, isDone, now);
   const entries = entriesOn(events, plans, day);
   const change = (next: Plan[]) => {
@@ -146,34 +154,39 @@ function Calendar({ deals, isDone, onOpenDeal, day, onDay, onPlans }: Props & { 
 
 // 덩어리마다 나타나게 Screen 안에 바로 편다
 function dealList(props: Props) {
-  const { deals, dropped, isDone, coverOf, leftOf, connected, onOpenDeal, onOpenIncome, add } = props;
+  const { deals, dropped, isDone, isMade, coverOf, leftOf, connected, onOpenDeal, onOpenIncome, add } = props;
   const offers = deals.filter((deal) => deal.stage === '제안');
   // 답할 날이 가까운 것부터
   const waiting = offers.filter((deal) => !isDone(deal.id)).sort((a, b) => (a.replyIn ?? Infinity) - (b.replyIn ?? Infinity));
   const pay = waitingPay(deals);
+  const late = latePay(deals);
   const making = deals.filter((deal) => deal.stage === '제작');
   const untilOf = ({ replyIn, replyAt }: Deal) =>
     replyIn === undefined ? '기한 모름' : `${dayWord(replyIn)}${replyAt ? ` ${replyAt}` : ''}까지`;
   const makingSub = (deal: Deal) => {
-    const when = deal.postIn === undefined ? '게시일 모름' : `${dayWord(deal.postIn)} 게시`;
+    const post = deal.postIn === undefined ? '게시일 모름' : `${dayWord(deal.postIn)} 게시`;
+    const when = deal.draftIn === undefined || deal.draftSent ? post : `${dayWord(deal.draftIn)} 초안, ${post}`;
     const left = leftOf(deal.id);
-    if (isDone(deal.id)) return '완성본을 만들었어요';
+    if (isMade(deal.id)) return `${when}, 완성본이 있어요`;
     if (left === null) return `${when}, ${deal.work}`;
     return `${when}, ${left > 0 ? `${countWord(left)} 가지 남음` : '조건을 다 지켰어요'}`;
   };
   const groups: [string, Deal[]][] = [
     ['답을 기다리는 중', offers.filter((deal) => isDone(deal.id))],
     ['방문할 곳', deals.filter((deal) => deal.stage === '방문')],
-    ['입금을 기다리는 중', deals.filter((deal) => deal.stage === '게시')],
+    ['입금을 기다리는 중', deals.filter((deal) => deal.stage === '게시').sort((a, b) => lateDays(b) - lateDays(a))],
     ['끝난 협찬', deals.filter((deal) => deal.stage === '정산')],
     ['안 하기로 한 협찬', dropped],
   ];
   return (
     <>
-      {pay.length > 0 && (
+      {pay.length + late.length > 0 && (
         <Press card style={styles.pay} onPress={onOpenIncome} accessibilityRole="button">
-          <Text style={[kit.strong, styles.fill]}>받을 돈</Text>
-          <MarkedText style={styles.payText}>{`*${sumOf(pay)}만 원*`}</MarkedText>
+          <View style={styles.fill}>
+            <Text style={kit.strong}>받을 돈</Text>
+            {late.length > 0 && <Text style={kit.sub}>{`늦은 입금 ${late.length}건`}</Text>}
+          </View>
+          <MarkedText style={styles.payText}>{pay.length > 0 ? `*${sumOf(pay)}만 원*` : '금액 모름'}</MarkedText>
           <ChevronRight size={22} color={colors.text} />
         </Press>
       )}

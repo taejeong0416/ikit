@@ -1,9 +1,10 @@
 import { useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, Switch, Text, View, type TextInput } from 'react-native';
 
-import { DATE_OF, STAGES, tidyDeal, type SavedDeal } from '../data/deals';
+import { datesOf, STAGES, tidyDeal, type SavedDeal } from '../data/deals';
 import type { Stage } from '../data/example';
 import { colors, size, space } from '../theme';
+import Button from './Button';
 import { DatePick, dateText, Field, FieldInput, FormSheet, Options, TitleInput } from './Form';
 import { kit } from './kit';
 
@@ -26,9 +27,8 @@ const STAGE_NAME: Record<Stage, string> = {
 export default function DealSheet({ deal, onSave, onDelete, onClose }: Props) {
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const [draft, setDraft] = useState(deal);
-  const [open, setOpen] = useState<'stage' | 'date' | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const { brand, work, amount, product, stage } = draft;
-  const { key, label } = DATE_OF[stage];
   const set = (part: Partial<SavedDeal>) => setDraft((old) => ({ ...old, ...part }));
   const pick = (part: Partial<SavedDeal>) => {
     set(part);
@@ -71,9 +71,12 @@ export default function DealSheet({ deal, onSave, onDelete, onClose }: Props) {
       <Field label="단계" value={STAGE_NAME[stage]} {...field('stage')}>
         <Options items={STAGES.map((one) => ({ value: one, label: STAGE_NAME[one] }))} value={stage} onPick={(next) => pick({ stage: next })} />
       </Field>
-      <Field label={label} value={dateText(draft[key])} {...field('date')}>
-        <DatePick key={key} date={draft[key]} onPick={(date) => pick({ [key]: date })} />
-      </Field>
+      {datesOf(draft).map(({ key, label }) => (
+        <Field key={key} label={label} value={dateText(draft[key])} {...field(key)}>
+          <DatePick date={draft[key]} onPick={(date) => pick({ [key]: date })} />
+          {draft[key] && <Button small kind="secondary" label="날짜 빼기" onPress={() => pick({ [key]: null })} />}
+        </Field>
+      ))}
     </FormSheet>
   );
 }
