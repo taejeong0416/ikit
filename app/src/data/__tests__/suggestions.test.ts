@@ -1,4 +1,5 @@
 import { addCaption, createProject } from '../../editor/project';
+import { CAN_CONNECT } from '../channel';
 import { DEALS, POSTS } from '../example';
 import { createShoot } from '../shoot';
 import { skip } from '../guide';
@@ -93,4 +94,14 @@ test('가장 잘된 릴스를 이어서 찍게 하고, 없으면 주제를 고�
   const planOf = (best: ReturnType<typeof bestOf>) => suggest({ ...now, deals: [], best, talkLeft: false })[0];
   expect(planOf(bestOf(POSTS))).toMatchObject({ title: '틴트 릴스를 하나 더 찍을까요?', why: '지난 틴트 릴스가 평소보다 2.1배 저장됐어요.' });
   expect(planOf(null).title).toBe('다음에 찍을 주제를 고를까요?');
+});
+
+test('연결할 수 없는 동안에는 인스타그램 연결을 권하지 않는다', () => {
+  const first = firstSuggestions({ ...now, deals: [] }).map(({ id }) => id);
+  expect(first).toEqual(CAN_CONNECT ? ['pick', 'paste', 'connect'] : ['pick', 'paste']);
+});
+
+test('90일이 지난 릴스를 이어서 찍으라고 하지 않는다', () => {
+  const old = POSTS.map((post) => ({ ...post, ago: post.ago + 90 }));
+  expect(suggest({ ...now, deals: [], best: bestOf(old), talkLeft: false })[0].title).toBe('다음에 찍을 주제를 고를까요?');
 });

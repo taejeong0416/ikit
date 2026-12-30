@@ -27,8 +27,24 @@ test('협찬에서 연 대화에는 받은 글과 날짜를 함께 보낸다', (
 
 test('릴스에서 연 대화에는 평소 값과 견줄 성과를 보낸다', () => {
   const { about } = assistantInput(desk, { kind: 'plan', reelId: 'bare' }, [], '왜?', now);
-  expect(about).toMatchObject({ post: { name: '아침 세안 릴스', kept: 39, usual: { kept: 58 } } });
+  expect(about).toMatchObject({ post: { name: '아침 세안 릴스', kept: 39, usual: { kept: 58 }, basis: 'day2', far: ['kept'] } });
   expect(assistantInput({ ...desk, posts: [] }, { kind: 'plan' }, [], '주제', now).about).toBeNull();
+});
+
+test('릴스 300개를 받아도 최근 10개와 지금 이야기하는 릴스만 보낸다', () => {
+  const posts = Array.from({ length: 300 }, (_, i) => ({ ...POSTS[i % POSTS.length], id: `r${i}`, ago: i + 2 }));
+  const input = assistantInput({ ...desk, posts }, { kind: 'plan', reelId: 'r250' }, [], '왜?', now);
+  const about = input.about as { post: { id: string; usual: object } };
+  const ids = new Set([...input.posts.map(({ id }) => id), about.post.id]);
+  expect(ids.size).toBe(11);
+  expect(input.posts.map(({ id }) => id)).toEqual(posts.slice(0, 10).map(({ id }) => id));
+  // 보내지 않은 릴스와도 견준 평소 값이다
+  expect(about.post).toMatchObject({ id: 'r250', usual: { saves: expect.any(Number) } });
+});
+
+test('올린 날은 휴대폰의 날짜로 보낸다', () => {
+  const post = { ...POSTS[0], at: new Date(2026, 11, 23, 0, 5).getTime() };
+  expect(assistantInput({ ...desk, posts: [post] }, { kind: 'free' }, [], '정리', now).posts[0].postedOn).toBe('2026-12-23');
 });
 
 test('앞선 대화와 이어서 고칠 글을 보낸다', () => {

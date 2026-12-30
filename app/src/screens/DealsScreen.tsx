@@ -8,6 +8,7 @@ import { MarkedText } from '../components/Marker';
 import MonthView, { kindColor, type DayLabel } from '../components/MonthView';
 import PlanSheet from '../components/PlanSheet';
 import Press from '../components/Press';
+import { CAN_CONNECT } from '../data/channel';
 import { dayTitle, dealEvents, entriesOn, firstDay, WEEKDAYS, type Entry } from '../data/calendar';
 import { dateFrom, dayFrom, feeOf, sumOf, waitingPay, type Deal } from '../data/example';
 import { dayKey, dayOf, dropPlan, listPlans, putPlan, savePlans, type Plan } from '../data/plans';
@@ -61,7 +62,7 @@ export const AddDealScreen = ({ onBack, connected, ...ways }: AddProps & { conne
   <Screen onBack={onBack} headline={'협찬을 어떻게\n넣을까요?'}>
     <View style={styles.ways}>
       <AddWays {...ways} />
-      {!connected && <Connect onPress={ways.onConnect} />}
+      {!connected && CAN_CONNECT && <Connect onPress={ways.onConnect} />}
     </View>
   </Screen>
 );
@@ -177,7 +178,7 @@ function dealList(props: Props) {
         </Press>
       )}
 
-      {(waiting.length > 0 || !connected) && <Section>{waiting.length > 0 ? `답할 제안 ${waiting.length}` : '답할 제안'}</Section>}
+      {(waiting.length > 0 || (!connected && CAN_CONNECT)) && <Section>{waiting.length > 0 ? `답할 제안 ${waiting.length}` : '답할 제안'}</Section>}
       {waiting.map((deal) => (
         <Row
           key={deal.id}
@@ -188,7 +189,7 @@ function dealList(props: Props) {
           onPress={() => onOpenDeal(deal.id)}
         />
       ))}
-      {!connected && <Connect onPress={add.onConnect} />}
+      {!connected && CAN_CONNECT && <Connect onPress={add.onConnect} />}
 
       {making.length > 0 && <Section>{`만드는 중 ${making.length}`}</Section>}
       {making.map((deal) => {
@@ -268,7 +269,7 @@ export default function DealsScreen(props: Props) {
     >
       {day ? <Calendar {...props} day={day} /> : !empty ? dealList(props) : (
         <View style={styles.ways}>
-          <Connect onPress={add.onConnect} />
+          {CAN_CONNECT && <Connect onPress={add.onConnect} />}
           <AddWays {...add} />
         </View>
       )}

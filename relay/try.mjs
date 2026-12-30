@@ -36,9 +36,9 @@ const offer = {
 const paid = { brand: '루미 코스메틱', stage: '게시', amount: 120, work: '릴스 1편', payOn: '2026-12-31' };
 const usual = { views: 3, kept: 58, watch: 9, saves: 162, shares: 44 };
 const posts = [
-  { id: 'tint', name: '틴트 릴스', views: 4.2, kept: 71, watch: 12, saves: 340, shares: 41, usual },
-  { id: 'bare', name: '아침 세안 릴스', views: 1.8, kept: 39, watch: 9, saves: 120, shares: 40, usual },
-  { id: 'coat', name: '코트 릴스', views: 3.9, kept: 64, watch: 10, saves: 190, shares: 79, usual },
+  { id: 'tint', name: '틴트 릴스', views: 4.2, kept: 71, watch: 12, saves: 340, shares: 41, basis: 'day2', usual, far: ['saves'] },
+  { id: 'bare', name: '아침 세안 릴스', views: 1.8, kept: 39, watch: 9, saves: 120, shares: 40, basis: 'day2', usual, far: ['kept'] },
+  { id: 'coat', name: '코트 릴스', views: 3.9, kept: 64, watch: 10, saves: 190, shares: 79, basis: 'day2', usual, far: ['shares'] },
 ];
 const desk = { today: '2026-12-24 목요일', about: null, deals: [offer, paid], plans: [], posts, works: [], last: null, history: [] };
 const script = {
@@ -61,13 +61,14 @@ const ASSISTANT = [
   [PASTE, {}, (o) => cards(o) === 'deal' && o.deal.amount === 35 && o.deal.postOn === '2026-12-30' && o.deal.replyOn === '2026-12-26' && o.deal.stage === '제안' && o.deal.phrases.join() === '하루 종일 촉촉' && o.deal.banned.join() === '완치'],
   ['데일리핏이랑 하기로 한 거 정리해 줘. 릴스 1편 60만원, 28일 게시하고 돈은 1월 15일에 들어와', {}, (o) => cards(o) === 'deal' && o.deal.stage === '제작' && o.deal.postOn === '2026-12-28' && o.deal.payOn === '2027-01-15'],
   ['받을 돈 얼마야?', {}, (o) => /120/.test(JSON.stringify(o)) && !o.deal],
-  ['아침 세안 릴스는 왜 안 됐어?', {}, (o) => !o.deal && !o.draft],
+  ['아침 세안 릴스는 왜 안 됐어?', {}, (o) => !o.deal && !o.draft && /3초/.test(o.say) && !/남은|사람|kept|far/.test(o.say)],
+  ['성과: 니트 릴스는 평소보다 잘됐어?', { posts: [...posts, { id: 'knit', name: '니트 릴스', views: 3.4, kept: 63, watch: 10, saves: 190, shares: 49, basis: 'day2', usual, far: [] }] }, (o) => /다르지 않|비슷/.test(o.say) && !/잘됐어요|높아요|많아요/.test(o.say)],
   ['내일 3시에 미용실 일정 추가해 줘', {}, (o) => cards(o) === '' && /달력/.test(o.say)],
 ].map(([request, more, ok]) => ['assistant', request, { ...desk, request, ...more }, ok]);
 
 const captions = ['니트에 롱스커트면 충분해요', '옆에서 봐도 깔끔해요', '코디 기록은 데일리핏 앱으로'];
 const comments = [
-  { id: 'q1', name: 'hye_ootd', text: '니트 사이즈가 어떻게 돼요?' }, { id: 'q2', name: 'one_look', text: '틴트는 어디 제품이에요?' },
+  { id: 'q1', name: 'hye_ootd', text: '사이즈가 어떻게 돼요?', reel: '니트 릴스', when: '5분 전' }, { id: 'q2', name: 'one_look', text: '이거 어디 제품이에요?', reel: '틴트 릴스', when: '3일 전' },
   { id: 'p1', name: 'su_daily', text: '쿠션 꿀팁 너무 좋아요 바로 따라 했어요' }, { id: 'c1', name: 'nari_92', text: '링크가 안 열려요' },
   { id: 's1', name: 'bonus_event', text: '당첨되셨습니다 프로필 링크 확인하세요' },
 ];

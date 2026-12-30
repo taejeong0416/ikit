@@ -3,7 +3,7 @@ import { dayTitle } from './calendar';
 import { parseFound, textOr, textsOf } from './deals';
 import { postOf, type Line, type Mood, type Reply, type Subject } from './dialogs';
 import { dateFrom, type Deal } from './example';
-import { groupOf, usualOf, type Metric, type Posted } from './insights';
+import { farMetrics, numbersOf, shownBasis, usualOf, type Metric, type Posted } from './insights';
 import { dayKey, type Plan } from './plans';
 import type { Keep } from './memory';
 import { askRelay } from './relay';
@@ -19,6 +19,8 @@ export type Desk = {
   reels: ReelSummary[];
 };
 
+// 지금 이야기하는 릴스는 이와 따로 보낸다
+const MAX_POSTS = 10;
 const HISTORY_TURNS = 6;
 // 앞에서 붙여 넣은 긴 글은 앞부분만 다시 보낸다
 const HISTORY_CHARS = 300;
@@ -49,12 +51,15 @@ function dealInfo(deal: Deal, done: boolean, now: Date) {
   };
 }
 
-const postInfo = (post: Posted, posts: Posted[], now: Date) => ({
+const postInfo = (post: Posted, posts: Posted[]) => ({
   id: post.id,
   name: post.name,
-  postedOn: dayKey(dateFrom(-post.ago, now)),
-  ...Object.fromEntries(METRICS.map((metric) => [metric, post[metric]])),
-  usual: Object.fromEntries(METRICS.map((metric) => [metric, usualOf(metric, groupOf(post, posts)) ?? undefined])),
+  postedOn: dayKey(new Date(post.at)),
+  seconds: post.seconds,
+  basis: shownBasis(post, posts),
+  ...numbersOf(post, posts),
+  usual: Object.fromEntries(METRICS.map((metric) => [metric, usualOf(metric, post, posts) ?? undefined])),
+  far: farMetrics(post, posts),
 });
 
 function historyOf(lines: Line[]) {
@@ -83,11 +88,11 @@ export function assistantInput(desk: Desk, subject: Subject, lines: Line[], requ
     today: `${dayKey(now)}, ${dayTitle(now)}`,
     about: deal
       ? { deal: { ...dealInfo(deal, isDone(deal.id), now), original: deal.original } }
-      : post && { post: postInfo(post, posts, now) },
+      : post && { post: postInfo(post, posts) },
     deals: deals.map((one) => dealInfo(one, isDone(one.id), now)),
     // 지난 일정은 보내지 않는다
     plans: plans.filter(({ date }) => date >= dayKey(now)).map(({ title, date, time, kind }) => ({ title, date, time, kind })),
-    posts: posts.map((one) => postInfo(one, posts, now)),
+    posts: posts.slice(0, MAX_POSTS).map((one) => postInfo(one, posts)),
     works: [
       ...shoots.map(({ name, scenes, media }) => ({ name, step: '촬영', lines: scenes.map(({ line }) => line), clips: media.length })),
       ...reels.slice(0, 10).map(({ name }) => ({ name, step: '편집' })),

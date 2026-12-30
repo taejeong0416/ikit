@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronLeft, ChevronRight, Plus, Trash2, type LucideIcon } from 'lucide-react-native';
 
@@ -16,6 +16,8 @@ export const Back = ({ onPress }: { onPress: () => void }) => (
   </Pressable>
 );
 
+export type Pull = { refreshing: boolean; onRefresh: () => void };
+
 type ScreenProps = {
   // 맨 윗줄에 적는 이름
   name?: string;
@@ -27,15 +29,22 @@ type ScreenProps = {
   above?: ReactNode;
   // 맨 아래에 붙는 버튼
   footer?: ReactNode;
+  // 당겨서 새로 고친다
+  pull?: Pull;
   children: ReactNode;
 };
 
-export function Screen({ name, onBack, headline, action, above, footer, children }: ScreenProps) {
+export function Screen({ name, onBack, headline, action, above, footer, pull, children }: ScreenProps) {
   const insets = useSafeAreaInsets();
   return (
     <Entrance>
       {/* 안에서 연 창의 버튼이 키보드가 떠 있어도 한 번에 눌리게 한다 */}
-      <ScrollView style={styles.fill} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        style={styles.fill}
+        contentContainerStyle={styles.body}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={pull && <RefreshControl {...pull} colors={[colors.text]} tintColor={colors.text} />}
+      >
         <Rises>
           <View style={styles.top}>
             {onBack && (

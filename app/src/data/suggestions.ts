@@ -1,4 +1,5 @@
 import type { Project } from '../editor/project';
+import { CAN_CONNECT } from './channel';
 import { feeOf, type Deal } from './example';
 import { AD_KEY, bannedKey, checkGuide, isSceneDone, isSkipped, phraseKey, sceneKey, type Guide } from './guide';
 import { METRIC_NAMES, ratioText, type Standout } from './insights';
@@ -159,7 +160,9 @@ export function firstSuggestions(now: Now): Suggestion[] {
   const start: Suggestion[] = [
     { id: 'pick', title: '찍어 둔 영상으로 릴스를 만들까요?', why: '영상을 고르면 바로 편집을 시작해요.', open: { kind: 'pick' } },
     { id: 'paste', title: '받은 협찬 제안을 정리할까요?', why: '조건과 빠진 내용을 찾아 줄게요.', open: { kind: 'paste' } },
-    { id: 'connect', title: '인스타그램을 연결할까요?', why: '잘된 릴스를 보고 다음에 찍을 것을 골라 줄게요.', open: { kind: 'connect' } },
+    ...(CAN_CONNECT
+      ? [{ id: 'connect', title: '인스타그램을 연결할까요?', why: '잘된 릴스를 보고 다음에 찍을 것을 골라 줄게요.', open: { kind: 'connect' } } as const]
+      : []),
   ];
   return [...first, ...now.shoots.map(shootSuggestion), ...later, ...start].slice(0, 3);
 }

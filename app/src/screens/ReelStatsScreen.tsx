@@ -4,30 +4,38 @@ import Button from '../components/Button';
 import { Body, kit, Pic, Screen } from '../components/kit';
 import { MarkedText } from '../components/Marker';
 import type { Cover } from '../data/covers';
+import { failureNotice, staleText, type Failure, type Status } from '../data/channel';
 import { canRemake } from '../data/dialogs';
-import { dayFrom } from '../data/example';
-import { basisOf, compare, countText, groupName, groupOf, METRIC_NAMES, noteOf, rankOf, readPost, tagOf, withGa, type Metric, type Posted } from '../data/insights';
+import { formatDay } from '../editor/timeline';
+import { compare, countText, groupName, groupOf, METRIC_NAMES, noteOf, rankOf, readPost, shownBasis, tagOf, withGa, type Metric, type Posted } from '../data/insights';
 import { colors, space } from '../theme';
 
+const isCount = (metric: Metric) => metric === 'views' || metric === 'saves' || metric === 'shares';
 const withUnit = (metric: Metric, value: number) =>
   metric === 'views' ? countText(value * 10000) : `${Math.round(value)}${metric === 'kept' ? '%' : metric === 'watch' ? '초' : ''}`;
 
 // 화면 아래에 적는 숫자의 기준
 function basisText(post: Posted, posts: Posted[]) {
-  const day2 = basisOf(post) === 'day2';
+  const day2 = shownBasis(post, posts) === 'day2';
   const { length } = groupOf(post, posts);
   if (length === 0) return day2 ? '올린 지 이틀째의 숫자예요.' : '지금까지의 숫자예요.';
   const group = `${groupName(post, posts)} 릴스 ${length}개`;
   return `${day2 ? `올린 지 이틀째의 숫자를 ${group}와` : `지금까지의 숫자를 올린 지 7일이 지난 ${group}와`} 비교했어요. 세로줄이 평소예요.`;
 }
 
-type Props = { post: Posted; posts: Posted[]; cover?: Cover; onPlan: () => void; onAsk: () => void; onBack: () => void };
+// 숫자가 하나도 없는 이유. 새 릴스의 숫자는 이틀까지 늦게 온다
+function missingText({ ago }: Posted, failed: Failure | null) {
+  if (failed) return failureNotice(failed, 'insights').body;
+  return ago <= 2 ? '인스타그램에서 숫자가 아직 오지 않았어요. 늦으면 이틀쯤 걸려요.' : '인스타그램이 이 릴스의 숫자를 주지 않았어요.';
+}
 
-export default function ReelStatsScreen({ post, posts, cover, onPlan, onAsk, onBack }: Props) {
+type Props = { post: Posted; posts: Posted[]; status: Status; cover?: Cover; onPlan: () => void; onAsk: () => void; onBack: () => void };
+
+export default function ReelStatsScreen({ post, posts, status, cover, onPlan, onAsk, onBack }: Props) {
   const group = groupOf(post, posts);
   const rows = compare(post, posts);
   const tag = tagOf(post, posts);
-  const rank = tag && `${withGa(tag.metric)} ${groupName(post, posts)} ${group.length}개 중 *${rankOf(post, tag.metric, posts)}위*`;
+  const rank = tag && tag.ratio > 0 && `${withGa(tag.metric)} ${groupName(post, posts)} ${group.length}개 중 *${rankOf(post, tag.metric, posts)}위*`;
   return (
     <Screen
       onBack={onBack}
@@ -37,11 +45,11 @@ export default function ReelStatsScreen({ post, posts, cover, onPlan, onAsk, onB
       <View style={styles.head}>
         <Pic cover={cover} style={styles.pic} />
         <View style={styles.rank}>
-          <Text style={kit.sub}>{`${dayFrom(-post.ago)}에 올림`}</Text>
-          <MarkedText style={kit.title}>{rank ?? noteOf(post, posts)}</MarkedText>
+          <Text style={kit.sub}>{`${formatDay(new Date(post.at))}에 올림`}</Text>
+          <MarkedText style={kit.title}>{rank || noteOf(post, posts)}</MarkedText>
         </View>
       </View>
-      <Body>{readPost(post, posts).text}</Body>
+      {rows.length > 0 && <Body>{readPost(post, posts).text}</Body>}
       {group.length > 0 && (
         <View style={styles.ask}>
           <Button label="왜 그런지 물어보기" kind="secondary" small onPress={onAsk} />
@@ -59,7 +67,7 @@ export default function ReelStatsScreen({ post, posts, cover, onPlan, onAsk, onB
             >
               <View style={styles.line}>
                 <Text style={kit.strong}>{METRIC_NAMES[metric]}</Text>
-                <Text style={kit.strong}>{withUnit(metric, value)}</Text>
+                <Text style={kit.strong}>{value === 0 && isCount(metric) ? '아직 없어요' : withUnit(metric, value)}</Text>
               </View>
               {usual !== null && (
                 <>
@@ -74,7 +82,7 @@ export default function ReelStatsScreen({ post, posts, cover, onPlan, onAsk, onB
           );
         })}
       </View>
-      <Body style={kit.sub}>{rows.length > 0 ? basisText(post, posts) : '인스타그램에서 숫자가 아직 오지 않았어요. 늦으면 이틀쯤 걸려요.'}</Body>
+      <Body style={kit.sub}>{rows.length > 0 ? [basisText(post, posts), staleText(status, '숫자예요')].filter(Boolean).join(' ') : missingText(post, status.failed)}</Body>
     </Screen>
   );
 }

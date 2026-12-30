@@ -8,8 +8,9 @@ import { Check, UserRound } from 'lucide-react-native';
 import Button from '../components/Button';
 import { useDialog } from '../components/Dialog';
 import { Body, kit, Pic, Row, Screen, Section, TrashButton } from '../components/kit';
+import { PartFailed } from '../components/NotReady';
 import { useToast } from '../components/Toast';
-import { noticeOf, type Connection, type Profile as Me } from '../data/channel';
+import { failureNotice, missingPart, noticeOf, type Connection, type Profile as Me } from '../data/channel';
 import { countText } from '../data/insights';
 import { linesOf, loadMemory, saveMemory, type Memory, type Pay } from '../data/memory';
 import { eraseAll, eraseModel, sizeText, usedBytes, workBytes } from '../data/storage';
@@ -26,7 +27,7 @@ type MyProps = {
   onExample: (on: boolean) => void;
   notices: Notices;
   onConnect: () => void;
-  onOpen: (page: 'memory' | 'pay' | 'storage' | 'terms' | 'privacy' | 'licenses') => void;
+  onOpen: (page: 'talk' | 'memory' | 'pay' | 'storage' | 'terms' | 'privacy' | 'licenses') => void;
   onLogOut: () => void;
   // 서버의 계정을 지운다. 지웠으면 true
   onQuit: () => Promise<boolean>;
@@ -155,10 +156,21 @@ export default function MyScreen({ connection, onRetry, example, onExample, noti
     });
   const [used] = useState(usedBytes);
   const [memory] = useState(loadMemory);
+  const channel = connection.state === 'on' ? connection.channel : null;
+  const comments = channel?.status.comments;
+  const noProfile = connection.state === 'on' ? missingPart(connection.channel, 'profile') : connection;
   const permissions = usePermissions();
   return (
     <Screen onBack={onBack} name="마이페이지">
-      {connection.state === 'on' ? <Profile me={connection.channel.profile} /> : <NoProfile connection={connection} onConnect={onConnect} onRetry={onRetry} />}
+      {channel?.profile && <Profile me={channel.profile} />}
+      {noProfile && <NoProfile connection={noProfile} onConnect={onConnect} onRetry={onRetry} />}
+      {channel?.profile && channel.status.profile.failed === 'disconnected' && (
+        <PartFailed reason="disconnected" part="profile" onConnect={onConnect} onRetry={onRetry} />
+      )}
+      {/* 댓글이 없으면 홈에 댓글 제안이 없으므로, 받지 못한 이유로 가는 길을 여기에 둔다 */}
+      {comments?.failed && comments.at === null && (
+        <Row title={failureNotice(comments.failed, 'comments').title.replace('\n', ' ')} sub="누르면 이유와 할 일을 볼 수 있어요" onPress={() => onOpen('talk')} />
+      )}
       <Section>비서</Section>
       <Row title="비서의 기억" sub={memoryText(memory)} onPress={() => onOpen('memory')} />
       <Row title="협찬비 받는 방식" right={memory.pay ? PAY_NAME[memory.pay] : '고르기'} onPress={() => onOpen('pay')} />

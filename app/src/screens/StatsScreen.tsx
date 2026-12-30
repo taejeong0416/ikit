@@ -3,22 +3,27 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Link } from 'lucide-react-native';
 
 import Button from '../components/Button';
-import { Body, kit, Pic, Screen, Section } from '../components/kit';
+import { Body, kit, Pic, Screen, Section, type Pull } from '../components/kit';
 import { MarkedText } from '../components/Marker';
+import { PartFailed, Stale } from '../components/NotReady';
 import Press from '../components/Press';
-import type { Channel } from '../data/channel';
+import { CAN_CONNECT, failureNotice, type Channel } from '../data/channel';
 import {
   afterText,
   bestHours,
+  canCompare,
   countText,
   hourText,
   noteOf,
+  numbersOf,
+  partOf,
   ratioText,
   summaryOf,
   tagOf,
   tagText,
   withGa,
   type Summary,
+  type Tag,
 } from '../data/insights';
 import { colors, fonts, fontSize, hand, space } from '../theme';
 
@@ -28,14 +33,19 @@ type Props = {
   // 본보기로 삼을 릴스가 있으면 id를 넘긴다
   onPlan: (reelId?: string) => void;
   onOpen: (id: string) => void;
+  // 릴스를 새로 만든다. 연결하지 않아도 할 수 있다
+  onMake: () => void;
   onConnect: () => void;
+  onRetry: () => void;
+  pull: Pull;
   onExample: () => void;
 };
 
 type Top = { headline: string; reason: ReactNode; button?: { label: string; onPress: () => void } };
 
 // 맨 위에 적는 말과 그다음에 할 일
-function topOf(summary: Summary, empty: boolean, { onPlan, onOpen }: Pick<Props, 'onPlan' | 'onOpen'>): Top {
+function topOf(summary: Summary, empty: boolean, { onPlan, onOpen, onMake }: Pick<Props, 'onPlan' | 'onOpen' | 'onMake'>): Top {
+  const make = { label: '릴스 만들기', onPress: onMake };
   if (summary.kind === 'resultFirst') {
     return {
       headline: '결과를 먼저 보여 준\n릴스가 잘됐어요',
@@ -48,7 +58,7 @@ function topOf(summary: Summary, empty: boolean, { onPlan, onOpen }: Pick<Props,
   if (summary.kind === 'standout') {
     const { post, tag } = summary;
     return {
-      headline: `${withGa(tag.metric)} 평소의\n*${ratioText(tag.ratio)}*인 릴스가 있어요`,
+      headline: standoutText(tag),
       reason: <Body>{post.name}</Body>,
       button:
         tag.ratio > 1
@@ -62,6 +72,9 @@ function topOf(summary: Summary, empty: boolean, { onPlan, onOpen }: Pick<Props,
       reason: <Body>저장, 공유, 조회가 크게 달라진 릴스가 없어요.</Body>,
       button: { label: '다음 릴스 기획하기', onPress: () => onPlan() },
     };
+  }
+  if (summary.kind === 'rested') {
+    return { headline: '요즘 올린\n릴스가 없어요', reason: <Body>최근 90일에 올린 릴스가 있으면 다음에 찍을 것을 골라 줄게요.</Body>, button: make };
   }
   const { wait } = summary;
   const headline =
@@ -77,40 +90,59 @@ function topOf(summary: Summary, empty: boolean, { onPlan, onOpen }: Pick<Props,
     : 'days' in wait
       ? '비교할 릴스의 숫자가 아직 늘고 있어요.'
       : wait.more > 0
-        ? '그때까지는 숫자만 보여 줄게요.'
+        ? '숫자가 모이는 데 며칠 걸려요. 그때까지는 숫자만 보여 줄게요.'
         : '지금은 숫자만 보여 줄게요.';
-  return { headline, reason: <Body>{why}</Body> };
+  return { headline, reason: <Body>{why}</Body>, button: 'more' in wait ? make : undefined };
 }
 
-export default function StatsScreen({ channel, onPlan, onOpen, onConnect, onExample }: Props) {
+function standoutText({ metric, ratio }: Tag) {
+  if (ratio === 0) return `${withGa(metric)} 아직\n*없는* 릴스가 있어요`;
+  const { of, under } = partOf(ratio);
+  return `${withGa(metric)} 평소의\n${ratio > 1 ? `*${ratioText(ratio)}*인` : under ? `*${of}보다 적은*` : `*${of}*인`} 릴스가 있어요`;
+}
+
+export default function StatsScreen({ channel, onPlan, onOpen, onMake, onConnect, onRetry, pull, onExample }: Props) {
   if (!channel) {
     return (
-      <Screen name="분석" headline={'인스타그램을\n연결해 주세요'}>
+      <Screen name="분석" headline={CAN_CONNECT ? '인스타그램을\n연결해 주세요' : '인스타그램 연결을\n준비하고 있어요'}>
         <View style={styles.box}>
           <Link size={24} color={colors.text} />
-          <Button label="인스타그램 연결하기" onPress={onConnect} />
+          {CAN_CONNECT && <Button label="인스타그램 연결하기" onPress={onConnect} />}
           <Text style={kit.sub}>연결하면 평소와 무엇이 달랐는지 알려 줘요</Text>
         </View>
+        {!CAN_CONNECT && (
+          <View style={styles.make}>
+            <Button label="릴스 만들기" onPress={onMake} />
+          </View>
+        )}
         <Button label="예시로 둘러보기" kind="secondary" onPress={onExample} />
       </Screen>
     );
   }
-  const { posts, covers } = channel;
+  const { posts, covers, status } = channel;
+  const { insights } = status;
+  // 숫자를 한 번도 받지 못했으면 기다리라고 하지 않고 이유를 적는다
+  const failed = insights.at === null && posts.length > 0 ? insights.failed : null;
   const summary = summaryOf(posts);
-  const { headline, reason, button } = topOf(summary, posts.length === 0, { onPlan, onOpen });
-  const comparing = summary.kind !== 'wait';
+  const { headline, reason, button } = failed
+    ? { headline: failureNotice(failed, 'insights').title, reason: <PartFailed reason={failed} part="insights" onConnect={onConnect} onRetry={onRetry} />, button: undefined }
+    : topOf(summary, posts.length === 0, { onPlan, onOpen, onMake });
+  const comparing = posts.some((one) => canCompare(one, posts));
+  const fresh = { at: insights.at, loading: status.posts.loading || insights.loading, failed: status.posts.failed ?? insights.failed };
   return (
-    <Screen name="분석" headline={headline}>
+    <Screen name="분석" headline={headline} pull={pull}>
+      <Stale status={fresh} what="숫자예요" onConnect={onConnect} onRetry={onRetry} />
       <View style={styles.reason}>{reason}</View>
       {button && <Button {...button} />}
 
       {posts.length > 0 && (
         <>
           <Section>내 릴스</Section>
-          <Body style={kit.sub}>{comparing ? '평소와 많이 다른 릴스에만 표시했어요' : '조회 수만 표시했어요. 누르면 다른 숫자도 볼 수 있어요'}</Body>
+          {!failed && <Body style={kit.sub}>{comparing ? '평소와 많이 다른 릴스에만 표시했어요' : '조회 수만 표시했어요. 누르면 다른 숫자도 볼 수 있어요'}</Body>}
           <View style={styles.feed}>
             {posts.map((one) => {
               const tag = tagOf(one, posts);
+              const { views } = numbersOf(one, posts);
               return (
                 <Press
                   card
@@ -122,8 +154,8 @@ export default function StatsScreen({ channel, onPlan, onOpen, onConnect, onExam
                 >
                   <Pic cover={covers[one.id]} style={styles.photo} />
                   {tag && <Text style={[styles.tag, tag.ratio > 1 ? styles.good : styles.low]}>{tagText(tag)}</Text>}
-                  {!comparing && one.views !== undefined && (
-                    <Text style={[styles.tag, styles.low]}>{`조회 ${countText(one.views * 10000)}`}</Text>
+                  {!comparing && views !== undefined && (
+                    <Text style={[styles.tag, styles.low]}>{`조회 ${countText(views * 10000)}`}</Text>
                   )}
                 </Press>
               );
@@ -137,19 +169,25 @@ export default function StatsScreen({ channel, onPlan, onOpen, onConnect, onExam
       )}
 
       <Section>팬이 많이 접속하는 시간</Section>
-      {onlinePart(channel)}
+      {onlinePart(channel, { onConnect, onRetry })}
     </Screen>
   );
 }
 
 // 덩어리마다 나타나게 Screen 안에 바로 편다
-function onlinePart({ online, myHour, profile: { followers } }: Channel) {
+function onlinePart({ online, myHour, profile, status }: Channel, actions: Pick<Props, 'onConnect' | 'onRetry'>) {
   if (!online) {
+    const { at, failed } = status.online;
+    const followers = profile?.followers;
+    // 팔로워가 모자라면 인스타그램이 오류를 주기도 한다
+    const few = followers !== undefined && followers < 100;
+    if (failed && !few) return <PartFailed reason={failed} part="online" {...actions} />;
+    if (at === null && !few) return <Body>접속 시간을 불러오고 있어요.</Body>;
     return (
       <Body>
-        {followers !== undefined && followers < 100
+        {few
           ? `팔로워가 100명이 되면 볼 수 있어요. 지금은 ${followers}명이에요.`
-          : '인스타그램에서 접속 시간을 아직 받지 못했어요.'}
+          : '인스타그램이 아직 접속 시간을 주지 않았어요.'}
       </Body>
     );
   }
@@ -178,6 +216,7 @@ function onlinePart({ online, myHour, profile: { followers } }: Channel) {
 }
 
 const styles = StyleSheet.create({
+  make: { marginBottom: space.md },
   reason: { marginTop: space.sm, marginBottom: space.lg },
   feed: { flexDirection: 'row', flexWrap: 'wrap', gap: 2, marginTop: space.sm, marginHorizontal: -space.page },
   cell: {

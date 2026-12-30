@@ -29,6 +29,8 @@ const SAVED = [
   'plans-next.json',
   'memory.json',
   'writings.json',
+  'channel.json',
+  'channel-next.json',
   'example.txt',
   'example-made.txt',
   'notices.txt',

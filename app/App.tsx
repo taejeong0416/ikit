@@ -15,7 +15,7 @@ import type { Tab } from './src/components/TabIcon';
 import { ToastProvider, useToast } from './src/components/Toast';
 import TextSheet from './src/components/editor/TextSheet';
 import { useAccount, type Account } from './src/data/account';
-import { connectionOf, OPEN_TALK } from './src/data/channel';
+import { missingPart, OPEN_TALK } from './src/data/channel';
 import { listSaved, moveOn, newDeal, pastPay, saveDeals, toDeal, type Found, type SavedDeal } from './src/data/deals';
 import { WHY, type Script, type Subject } from './src/data/dialogs';
 import { DEALS, type Deal } from './src/data/example';
@@ -38,6 +38,7 @@ import {
   type Shoot,
 } from './src/data/shoot';
 import { dealChecks, firstSuggestions, isLeft, suggest, type Suggestion } from './src/data/suggestions';
+import { useChannel } from './src/data/useChannel';
 import { useExample } from './src/data/useExample';
 import { useNotices } from './src/data/useNotices';
 import { useReplies } from './src/data/useReplies';
@@ -87,7 +88,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
   const [tab, setTab] = useState<Tab>('home');
   const [pages, setPages] = useState<Page[]>(OPEN_TALK ? [{ kind: 'talk' }] : []);
   const [example, setExample] = useExample();
-  const connection = connectionOf(example);
+  const { connection, refresh: receive, pull } = useChannel(example);
   const channel = connection.state === 'on' ? connection.channel : null;
   const best = channel && bestOf(channel.posts);
   const replies = useReplies(channel);
@@ -312,7 +313,9 @@ function Main({ account, onImporting, onErased }: MainProps) {
       },
     });
   };
+  // CAN_CONNECT를 켤 때 로그인을 잇는다. 그 전에는 이것을 부르는 버튼이 없다
   const connect = () => toast('인스타그램 연결은 아직 준비하고 있어요.');
+  const make = () => push({ kind: 'new' });
   const addWays = { onPaste: paste, onType: () => setTyped(newDeal(newId('d'))), onConnect: connect };
   const showExample = () => {
     setExample(true);
@@ -406,6 +409,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
           <ReelStatsScreen
             post={post}
             posts={channel.posts}
+            status={channel.status.insights}
             cover={channel.covers[post.id]}
             onPlan={() => push({ kind: 'chat', subject: { kind: 'plan', reelId: page.id } })}
             onAsk={() => push({ kind: 'chat', subject: { kind: 'plan', reelId: page.id }, said: WHY })}
@@ -436,7 +440,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
       return (
         <MyScreen
           connection={connection}
-          onRetry={connect}
+          onRetry={receive}
           example={example}
           onExample={setExample}
           notices={notices}
@@ -500,11 +504,18 @@ function Main({ account, onImporting, onErased }: MainProps) {
     if (page?.kind === 'addDeal') return <AddDealScreen {...addWays} connected={connection.state !== 'off'} onBack={back} />;
     if (page?.kind === 'new') return <NewReelScreen onPick={() => newReel()} onPlan={plan} onBack={back} />;
     if (page?.kind === 'talk') {
-      if (connection.state !== 'on') return <NotReady connection={connection} onRetry={connect} onConnect={connect} onBack={back} />;
+      const lacking = connection.state === 'on' ? missingPart(connection.channel, 'comments') : connection;
+      if (lacking || !channel) {
+        return lacking && <NotReady connection={lacking} onRetry={receive} onConnect={connect} onMake={make} onBack={back} />;
+      }
       return (
         <TalkScreen
-          messages={connection.channel.messages}
+          messages={channel.messages}
           replies={replies}
+          status={channel.status.comments}
+          pull={pull}
+          onConnect={connect}
+          onRetry={receive}
           onWrite={(message) =>
             setWriting({
               title: '답장',
@@ -581,14 +592,17 @@ function Main({ account, onImporting, onErased }: MainProps) {
       );
     }
     if (connection.state === 'loading' || connection.state === 'failed') {
-      return <NotReady name="분석" connection={connection} onRetry={connect} onConnect={connect} />;
+      return <NotReady name="분석" connection={connection} onRetry={receive} onConnect={connect} onMake={make} />;
     }
     return (
       <StatsScreen
         channel={channel}
         onPlan={(reelId) => push({ kind: 'chat', subject: { kind: 'plan', reelId } })}
         onOpen={(id) => push({ kind: 'reel', id })}
+        onMake={make}
         onConnect={connect}
+        onRetry={receive}
+        pull={pull}
         onExample={showExample}
       />
     );

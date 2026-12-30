@@ -1,6 +1,6 @@
 import { addCaption, createProject } from '../../editor/project';
 import { dealOf, MESSAGES } from '../example';
-import { captionInput, parseCaption, parseReplies } from '../writer';
+import { captionInput, parseCaption, parseReplies, repliesInput } from '../writer';
 
 jest.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: {} }));
 
@@ -29,4 +29,13 @@ test('답장이 빠진 댓글은 이유를 적고, 스팸의 답장은 버린다
     [c.id]: { kind: '질문', reply: '', note: '답장을 쓰지 못했어요.' },
   });
   expect(parseReplies([a], {})).toBeNull();
+});
+
+test('댓글마다 어느 릴스에 언제 썼는지 함께 보낸다', () => {
+  const now = Date.now();
+  const [one] = repliesInput([{ ...MESSAGES[0], at: now - 3 * 24 * 60 * 60 * 1000, reel: '니트 릴스' }], [], ['니트 릴스'], now).comments;
+  expect(one).toEqual({ id: 'q1', name: 'hye_ootd', text: '니트 사이즈가 어떻게 돼요?', reel: '니트 릴스', when: '3일 전' });
+  // 서버는 64KB까지 받는다
+  const long = Array.from({ length: 50 }, (_, i) => ({ ...MESSAGES[0], id: `${i}`, text: '가'.repeat(2200) }));
+  expect(Buffer.byteLength(JSON.stringify(repliesInput(long, [], Array(30).fill('"가나다라마바사아자차카타파하…" 릴스'))))).toBeLessThan(56 * 1024);
 });

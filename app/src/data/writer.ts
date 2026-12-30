@@ -1,6 +1,7 @@
 import { captionRanges, type Project } from '../editor/project';
 import { textOr } from './deals';
 import type { Deal, Message } from './example';
+import { agoText } from './insights';
 import { askRelay } from './relay';
 
 // before는 앞에서 쓴 캡션. 다시 쓰게 할 때 넣는다
@@ -40,9 +41,13 @@ export function parseReplies(messages: Message[], value: unknown): Record<string
   );
 }
 
+// 긴 댓글이 많아도 서버가 받는 크기를 넘지 않게 앞부분만 보낸다
+const COMMENT_CHARS = 300;
+export const repliesInput = (messages: Message[], about: string[], posts: string[], now = Date.now()) => ({
+  comments: messages.map(({ id, name, text, at, reel }) => ({ id, name, text: text.slice(0, COMMENT_CHARS), reel, when: agoText(at, now) })),
+  about,
+  posts,
+});
+
 export const writeReplies = (messages: Message[], about: string[], posts: string[]) =>
-  askRelay(
-    'replies',
-    { comments: messages.map(({ id, name, text }) => ({ id, name, text })), about, posts },
-    (value) => parseReplies(messages, value),
-  );
+  askRelay('replies', repliesInput(messages, about, posts), (value) => parseReplies(messages, value));
