@@ -26,8 +26,8 @@ export type Found = {
   banned: string[];
   scenes: string[];
 };
-// 직접 넣은 협찬. sent는 보낸 답장이다
-export type SavedDeal = Found & { id: string; original: string; sent: string | null };
+// 직접 넣은 협찬. sent는 보낸 답장, dropped는 안 하기로 한 이유다
+export type SavedDeal = Found & { id: string; original: string; sent: string | null; dropped: string | null };
 
 const NO_WORK = '할 일을 아직 몰라요';
 export const STAGES: Stage[] = ['제안', '방문', '제작', '게시', '정산'];
@@ -73,6 +73,7 @@ export const newDeal = (id: string): SavedDeal => ({
   scenes: [],
   original: '',
   sent: null,
+  dropped: null,
 });
 // 적은 글을 다듬는다. 이름을 바꾸지 않았으면 달력에 적는 짧은 이름을 그대로 둔다
 export const tidyDeal = (draft: SavedDeal, before: SavedDeal): SavedDeal => {
@@ -155,7 +156,33 @@ export function toDeal(saved: Found & Partial<SavedDeal>, now = new Date()): Dea
     original,
     reelGuide: stage === '제작' ? { phrases, banned, scenes } : undefined,
     own: true,
+    dropped: saved.dropped ?? undefined,
   };
+}
+
+const NO_ANSWER = '답이 없어요';
+// 안 하기로 한 이유. 답이 없는 것은 답장을 보낸 뒤에만 고른다
+export const dropReasons = (sent: boolean) => [
+  '금액이 안 맞아요',
+  '일정이 안 맞아요',
+  '조건이 부담돼요',
+  '나와 안 맞는 브랜드예요',
+  ...(sent ? [NO_ANSWER] : []),
+  '다른 이유예요',
+];
+
+const WORKS = ['릴스', '피드', '스토리', '쇼츠', '틱톡', '블로그', '라이브'];
+const worksOf = ({ work }: Deal) => WORKS.filter((name) => work.includes(name));
+const lastDay = ({ payIn, postIn }: Deal) => payIn ?? postIn ?? -Infinity;
+
+// 하기로 한 협찬 가운데 만들 것이 겹치고 금액을 아는 것. 예시와 직접 넣은 협찬은 섞지 않는다
+export function pastPay(deal: Deal, deals: Deal[]): Deal[] {
+  const works = worksOf(deal);
+  return deals
+    .filter((one) => one.id !== deal.id && one.own === deal.own && one.stage !== '제안' && one.amount !== null)
+    .filter((one) => worksOf(one).some((name) => works.includes(name)))
+    .sort((a, b) => lastDay(b) - lastDay(a))
+    .slice(0, 3);
 }
 
 // 다음 단계로 옮기는 버튼. 답장을 보내기 전의 제안에는 쓰지 않는다
@@ -179,7 +206,7 @@ export function parseSaved(text: string): SavedDeal[] {
   try {
     return (JSON.parse(text) as SavedDeal[]).flatMap((one) => {
       const found = parseFound(one);
-      return found && textOr(one.id) ? [{ ...found, id: one.id, original: textOr(one.original) ?? '', sent: textOr(one.sent) }] : [];
+      return found && textOr(one.id) ? [{ ...found, id: one.id, original: textOr(one.original) ?? '', sent: textOr(one.sent), dropped: textOr(one.dropped) }] : [];
     });
   } catch {
     return [];

@@ -1,4 +1,5 @@
 import { loadMemory, memoryInput } from './memory';
+import { loadWritings } from './writings';
 
 // app/.env.local에 적는다. 본인 휴대폰에만 설치하는 시제품이라 암호를 앱에 함께 넣는다
 const URL = process.env.EXPO_PUBLIC_CHAT_URL;
@@ -27,7 +28,7 @@ export async function askRelay<T>(
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${KEY}` },
       // 편집기 채팅은 자막의 말투를 따르므로 기억을 보내지 않는다
-      body: JSON.stringify(task === 'chat' ? input : { ...input, me: memoryInput(loadMemory()) }),
+      body: JSON.stringify(task === 'chat' ? input : { ...input, me: memoryInput(loadMemory(), task, loadWritings()) }),
       signal: abort.signal,
     });
     if (!res.ok) return { error: ERRORS[res.status] ?? 'AI가 답하지 못했어요. 잠시 뒤에 다시 보내 주세요.' };

@@ -1,4 +1,4 @@
-import { DATE_OF, moveOn, newDeal, parseFound, parseSaved, STAGES, tidyDeal, toDeal, type Found, type SavedDeal } from '../deals';
+import { DATE_OF, dropReasons, moveOn, newDeal, parseFound, parseSaved, pastPay, STAGES, tidyDeal, toDeal, type Found, type SavedDeal } from '../deals';
 import { feeOf } from '../example';
 
 jest.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: {} }));
@@ -6,7 +6,7 @@ jest.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Path
 const now = new Date(2026, 11, 24, 22);
 const found = (more: object = {}): Found =>
   parseFound({ brand: '소소리', short: '소소리', stage: '제안', work: '릴스 1편', asks: [], facts: [], phrases: [], banned: [], scenes: [], ...more })!;
-const saved = (more: object = {}): SavedDeal => ({ ...found(more), id: 'd1', original: '글', sent: null });
+const saved = (more: object = {}): SavedDeal => ({ ...found(more), id: 'd1', original: '글', sent: null, dropped: null });
 
 test('브랜드나 단계를 모르는 답은 버린다', () => {
   expect(parseFound(undefined)).toBeNull();
@@ -54,6 +54,33 @@ test('저장한 협찬을 그대로 읽고 망가진 것은 버린다', () => {
   const deal = saved({ amount: 35, replyOn: '2026-12-26' });
   expect(parseSaved(JSON.stringify([deal, { brand: '소소리' }]))).toEqual([deal]);
   expect(parseSaved('{')).toEqual([]);
+});
+
+test('안 하기로 한 이유를 저장하고, 없던 때에 저장한 협찬도 읽는다', () => {
+  const [why] = dropReasons(false);
+  expect(toDeal(parseSaved(JSON.stringify([{ ...saved(), dropped: why }]))[0], now).dropped).toBe(why);
+  const { dropped, ...before } = saved();
+  expect(parseSaved(JSON.stringify([before]))).toEqual([{ ...before, dropped }]);
+  expect(toDeal(saved(), now).dropped).toBeUndefined();
+  expect(dropReasons(true).filter((one) => !dropReasons(false).includes(one))).toEqual(['답이 없어요']);
+});
+
+test('하기로 한 내 협찬 가운데 만들 것이 겹치는 것만 최근 순으로 고른다', () => {
+  const deal = (id: string, more: object) => ({ ...toDeal({ ...saved({ stage: '정산', amount: 40, ...more }), id }, now) });
+  const offer = deal('new', { stage: '제안', work: '릴스 1편, 스토리 1개' });
+  const list = [
+    offer,
+    deal('old', { payOn: '2026-10-01' }),
+    deal('recent', { payOn: '2026-12-01', work: '스토리 3장' }),
+    deal('blog', { work: '블로그 1편' }),
+    deal('free', { amount: null, product: true }),
+    deal('asked', { stage: '제안' }),
+    deal('making', { stage: '제작', postOn: '2026-12-28' }),
+    deal('older', { payOn: '2026-08-01' }),
+    { ...deal('example', { payOn: '2026-12-20' }), own: undefined },
+  ];
+  expect(pastPay(offer, list).map(({ id }) => id)).toEqual(['making', 'recent', 'old']);
+  expect(pastPay({ ...offer, work: '할 일을 아직 몰라요' }, list)).toEqual([]);
 });
 
 test('직접 적은 협찬은 단계에 맞는 날짜로 들어간다', () => {

@@ -1,6 +1,8 @@
 import { assistantInput, parseReply, type Desk } from '../assistant';
 import type { Line } from '../dialogs';
 import { DEALS, POSTS } from '../example';
+import { MEMORY_CHARS, memoryInput, parseMemory } from '../memory';
+import type { Writing } from '../writings';
 
 jest.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: {} }));
 
@@ -47,7 +49,25 @@ test('자료를 다 담아도 서버가 받는 크기를 넘지 않는다', () =
     { reply: { mood: 'smile' as const, say: '나'.repeat(200), next: [] } },
   ]).flat();
   const input = assistantInput(desk, { kind: 'deal', id: 'greenday' }, lines, '다'.repeat(3000), now);
-  expect(Buffer.byteLength(JSON.stringify(input))).toBeLessThan(48 * 1024);
+  const long = '라'.repeat(MEMORY_CHARS);
+  const memory = parseMemory(JSON.stringify({ tone: long, facts: long, rules: long, refs: Array(30).fill({ note: long }) }));
+  const edited = Array.from({ length: 3 }, (_, i): Writing => ({ kind: 'reply', of: `${i}`, to: '브랜드', ai: '마'.repeat(3000), mine: '바'.repeat(3000), at: i }));
+  const me = memoryInput(memory, 'assistant', edited);
+  expect(Buffer.byteLength(JSON.stringify({ ...input, me }))).toBeLessThan(64 * 1024);
+});
+
+test('안 하기로 한 이유를 함께 보낸다', () => {
+  const deals = [{ ...DEALS[0], dropped: '금액이 안 맞아요' }, DEALS[1]];
+  expect(assistantInput({ ...desk, deals }, { kind: 'free' }, [], '정리', now).deals.map(({ dropped }) => dropped)).toEqual(['금액이 안 맞아요', undefined]);
+});
+
+test('기억할 것은 종류와 글이 있을 때만 읽고, 기준과 다른 점은 협찬 카드가 있을 때만 읽는다', () => {
+  const read = (more: object) => parseReply({ say: '네', next: [], ...more })!;
+  expect(read({ keep: { kind: 'rule', text: ' 식품은\n안 받아요 ', link: '링크' } }).keep).toEqual({ kind: 'rule', text: '식품은 안 받아요', link: undefined });
+  expect(read({ keep: { kind: 'ref', text: '첫 장면', link: 'https://a.b' } }).keep).toMatchObject({ link: 'https://a.b' });
+  expect([read({ keep: { kind: '모름', text: '글' } }).keep, read({ keep: { kind: 'fact' } }).keep, read({}).keep]).toEqual([undefined, undefined, undefined]);
+  expect(read({ against: ['35만 원이에요'] }).against).toBeUndefined();
+  expect(read({ against: ['35만 원이에요'], deal: { brand: '소소리', stage: '제안' } }).against).toEqual(['35만 원이에요']);
 });
 
 test('답의 틀린 칸은 버리고 말이 없으면 받지 않는다', () => {

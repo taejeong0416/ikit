@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ArrowUp, Check, ChevronRight, CircleHelp } from 'lucide-react-native';
+import { ArrowUp, Check, ChevronRight, CircleAlert, CircleHelp } from 'lucide-react-native';
 
 import Assistant from '../components/Assistant';
 import Button from '../components/Button';
@@ -14,7 +14,9 @@ import { COVERS } from '../data/covers';
 import { toDeal, type Found } from '../data/deals';
 import { chooseTopic, editScript, opening, originalOf, refOf, type Line, type Reply, type Script, type Subject } from '../data/dialogs';
 import { BEST, feeOf } from '../data/example';
+import { keepIn, loadMemory, saveMemory, type Keep } from '../data/memory';
 import { totalSeconds } from '../data/shoot';
+import { loadWritings, pastOf } from '../data/writings';
 import { useKeyboardInset } from '../editor/useKeyboardInset';
 import { colors, disabledOpacity, fonts, fontSize, hand, hitArea, outline, size, space } from '../theme';
 
@@ -28,8 +30,8 @@ type Props = {
   typing?: boolean;
   desk: Desk;
   onWrite: (writing: Writing) => void;
-  // 협찬에서 연 대화가 아니면 dealId가 null이다
-  onSendReply: (dealId: string | null, text: string) => void;
+  // 협찬에서 연 대화가 아니면 dealId가 null이다. wrote는 고치기 전에 AI가 쓴 답장이다
+  onSendReply: (dealId: string | null, text: string, wrote: string) => void;
   onShoot: (script: Script) => void;
   // original은 붙여 넣은 글
   onAddDeal: (deal: Found, original: string) => void;
@@ -38,6 +40,7 @@ type Props = {
 
 // 붙여 넣은 제안이 길면 말풍선에는 앞부분만 보여 준다
 const SHOWN_CHARS = 240;
+const KEEP_AS: Record<Keep['kind'], string> = { fact: '나에 대해', rule: '협찬 기준', ref: '레퍼런스' };
 const shorten = (text: string) => (text.length > SHOWN_CHARS ? `${text.slice(0, SHOWN_CHARS)}…` : text);
 
 export default function AssistantScreen(props: Props) {
@@ -75,7 +78,8 @@ export default function AssistantScreen(props: Props) {
       const { draft: letter, topics, script, rows, deal } = asked.answer;
       // 카드와 그 안의 버튼이 키보드에 가리지 않게 한다
       if (letter ?? topics ?? script ?? rows ?? deal) Keyboard.dismiss();
-      setLines([...before, { me: text, auto }, { reply: asked.answer }]);
+      const used = letter === undefined ? 0 : pastOf(loadWritings(), 'reply').length;
+      setLines([...before, { me: text, auto }, { reply: { ...asked.answer, used } }]);
     } else if (auto) setFailed(asked.error);
     else {
       setLines(before);
@@ -98,6 +102,15 @@ export default function AssistantScreen(props: Props) {
   const say = (text: string) => {
     if (!thinking) ask(text, lines);
   };
+  const keep = (one: Keep) => {
+    const next = keepIn(loadMemory(), one);
+    if (!next) {
+      toast('더 적을 자리가 없어요. 비서의 기억에서 다른 것을 지워 주세요.');
+      return;
+    }
+    saveMemory(next);
+    setLines((old) => old.map((line) => ('reply' in line && line.reply.keep === one ? { reply: { ...line.reply, kept: true } } : line)));
+  };
   const change = (part: Partial<Reply>) =>
     setLines((old) => old.map((line, i) => (i === lastAt && 'reply' in line ? { reply: { ...line.reply, ...part } } : line)));
 
@@ -108,7 +121,7 @@ export default function AssistantScreen(props: Props) {
     say(text);
   };
 
-  const dealCard = (found: Found, original: string) => {
+  const dealCard = (found: Found, original: string, against: string[] = []) => {
     const deal = toDeal(found);
     return (
       <View style={[kit.card, styles.card]}>
@@ -117,6 +130,12 @@ export default function AssistantScreen(props: Props) {
         <Body style={kit.strong}>{deal.due}</Body>
         {deal.facts.map((text) => (
           <CheckLine key={text} icon={Check}>
+            {text}
+          </CheckLine>
+        ))}
+        {against.length > 0 && <Text style={[kit.strong, styles.asks]}>내 기준과 달라요</Text>}
+        {against.map((text) => (
+          <CheckLine key={text} icon={CircleAlert}>
             {text}
           </CheckLine>
         ))}
@@ -135,10 +154,10 @@ export default function AssistantScreen(props: Props) {
 
   const card = (reply: Reply, at: number) => {
     const active = at === lastAt;
-    const { draft: letter, script, topics, rows, deal } = reply;
+    const { draft: letter, wrote, used = 0, script, topics, rows, deal, against, keep: noted, kept } = reply;
     return (
       <>
-        {deal && dealCard(deal, originalOf(lines, at))}
+        {deal && dealCard(deal, originalOf(lines, at), against)}
         {rows && (
           <View style={[kit.card, styles.card, styles.rows]}>
             {rows.map(({ name, note, value }) => (
@@ -154,7 +173,8 @@ export default function AssistantScreen(props: Props) {
         )}
         {letter !== undefined && (
           <View style={[kit.card, styles.card]}>
-            <Text style={kit.sub}>AI가 쓴 답장</Text>
+            <Text style={kit.sub}>{wrote === undefined ? 'AI가 쓴 답장' : '내가 고친 답장'}</Text>
+            {used > 0 && <Body style={kit.sub}>{`전에 고친 답장 ${used}개를 참고했어요`}</Body>}
             <Body>{letter}</Body>
             {active && (
               <View style={styles.two}>
@@ -162,11 +182,11 @@ export default function AssistantScreen(props: Props) {
                   label="고치기"
                   kind="secondary"
                   onPress={() =>
-                    onWrite({ title: '답장', placeholder: '보낼 답장을 입력해요', text: letter, onDone: (text) => change({ draft: text }) })
+                    onWrite({ title: '답장', placeholder: '보낼 답장을 입력해요', text: letter, onDone: (text) => change({ draft: text, wrote: wrote ?? letter }) })
                   }
                 />
                 <View style={styles.fill}>
-                  <Button label={own ? '답장 공유하기' : '답장 보내기'} onPress={() => onSendReply(subject.kind === 'deal' ? subject.id : null, letter)} />
+                  <Button label={own ? '답장 공유하기' : '답장 보내기'} onPress={() => onSendReply(subject.kind === 'deal' ? subject.id : null, letter, wrote ?? letter)} />
                 </View>
               </View>
             )}
@@ -200,6 +220,17 @@ export default function AssistantScreen(props: Props) {
                 <View style={styles.fill}>
                   <Button label="이걸로 찍기" onPress={() => onShoot(script)} />
                 </View>
+              </View>
+            )}
+          </View>
+        )}
+        {noted && (
+          <View style={[kit.card, styles.card]}>
+            <Text style={kit.sub}>{kept ? '기억했어요. 비서의 기억에서 고칠 수 있어요' : `기억해 둘까요? ${KEEP_AS[noted.kind]}에 적어요`}</Text>
+            <Body style={kit.strong}>{noted.text}</Body>
+            {!kept && (
+              <View style={styles.add}>
+                <Button label="기억하기" kind="secondary" onPress={() => keep(noted)} />
               </View>
             )}
           </View>

@@ -1,6 +1,7 @@
 import type { Found } from './deals';
 import { BEST, feeOf, POSTS, type Deal } from './example';
 import { readPost, tagNote, tagOf, type Posted } from './insights';
+import type { Keep } from './memory';
 import type { Scene } from './shoot';
 
 export type Mood = 'smile' | 'write' | 'think' | 'idea' | 'happy' | 'worry' | 'sleep';
@@ -14,12 +15,21 @@ export type Reply = {
   mood: Mood;
   say: string;
   draft?: string;
+  // 고치기 전에 AI가 쓴 답장
+  wrote?: string;
+  // 답장을 쓸 때 참고한 고친 글의 수
+  used?: number;
   topics?: Topic[];
   script?: Script;
   // 여러 건을 한 줄씩 나눈 답
   rows?: Row[];
   // 붙여 넣은 글에서 찾은 협찬
   deal?: Found;
+  // 붙여 넣은 협찬이 내 기준과 다른 점
+  against?: string[];
+  // 기억할지 묻는 것
+  keep?: Keep;
+  kept?: boolean;
   // 이어서 할 수 있는 말
   next: string[];
 };

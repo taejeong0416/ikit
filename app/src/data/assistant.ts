@@ -5,6 +5,7 @@ import { postOf, type Line, type Mood, type Reply, type Subject } from './dialog
 import { dateFrom, type Deal } from './example';
 import { groupOf, usualOf, type Metric, type Posted } from './insights';
 import { dayKey, type Plan } from './plans';
+import type { Keep } from './memory';
 import { askRelay } from './relay';
 import type { Shoot } from './shoot';
 
@@ -43,6 +44,8 @@ function dealInfo(deal: Deal, done: boolean, now: Date) {
     ...reelGuide,
     // 답장을 보냈거나 완성본을 만들었는지
     done,
+    // 안 하기로 한 이유
+    dropped: deal.dropped,
   };
 }
 
@@ -97,6 +100,15 @@ export function assistantInput(desk: Desk, subject: Subject, lines: Line[], requ
 const objects = (value: unknown) =>
   Array.isArray(value) ? (value.filter((one) => typeof one === 'object' && one !== null) as Record<string, unknown>[]) : [];
 
+const KEEPS: Keep['kind'][] = ['fact', 'rule', 'ref'];
+function parseKeep(value: unknown): Keep | undefined {
+  const keep = value as Record<string, unknown> | null | undefined;
+  const kind = KEEPS.find((one) => one === keep?.kind);
+  const text = textOr(keep?.text)?.replace(/\s+/g, ' ');
+  const link = textOr(keep?.link);
+  return kind && text ? { kind, text, link: link && /^https?:\/\//.test(link) ? link : undefined } : undefined;
+}
+
 export function parseReply(value: unknown): Reply | null {
   const answer = value as Record<string, unknown> | null;
   const say = textOr(answer?.say);
@@ -116,6 +128,8 @@ export function parseReply(value: unknown): Reply | null {
     const seconds = typeof one.seconds === 'number' && one.seconds >= 1 ? Math.min(60, Math.round(one.seconds)) : 3;
     return [{ title: textOr(one.title) ?? line, seconds, guide: textOr(one.guide) ?? '원하는 대로', line }];
   });
+  const deal = parseFound(answer.deal) ?? undefined;
+  const against = textsOf(answer.against);
   return {
     mood: MOODS.find((mood) => mood === answer.mood) ?? 'smile',
     say,
@@ -123,7 +137,9 @@ export function parseReply(value: unknown): Reply | null {
     topics: topics.length > 0 ? topics : undefined,
     script: scenes.length > 0 ? { topic: textOr(script?.topic) ?? scenes[0].title, scenes } : undefined,
     rows: rows.length > 0 ? rows : undefined,
-    deal: parseFound(answer.deal) ?? undefined,
+    deal,
+    against: deal && against.length > 0 ? against : undefined,
+    keep: parseKeep(answer.keep),
     next: textsOf(answer.next).slice(0, 3),
   };
 }

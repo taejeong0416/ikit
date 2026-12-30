@@ -15,7 +15,7 @@ import { ToastProvider, useToast } from './src/components/Toast';
 import TextSheet from './src/components/editor/TextSheet';
 import { useAccount, type Account } from './src/data/account';
 import { COVERS } from './src/data/covers';
-import { listSaved, moveOn, newDeal, saveDeals, toDeal, type Found, type SavedDeal } from './src/data/deals';
+import { listSaved, moveOn, newDeal, pastPay, saveDeals, toDeal, type Found, type SavedDeal } from './src/data/deals';
 import { WHY, type Script, type Subject } from './src/data/dialogs';
 import { BEST, DEALS, POSTS, type Deal } from './src/data/example';
 import { addExampleReels } from './src/data/exampleReels';
@@ -37,12 +37,13 @@ import {
 import { dealChecks, firstSuggestions, isLeft, suggest, type Suggestion } from './src/data/suggestions';
 import { useExample } from './src/data/useExample';
 import { useReplies } from './src/data/useReplies';
+import { keepWriting } from './src/data/writings';
 import { createProject, freeName, newId, type Media, type Project } from './src/editor/project';
 import { deleteReel, listReels, loadReel, reelFile, saveReel, type ReelSummary } from './src/editor/store';
 import { importText, useVideoImport } from './src/editor/useVideoImport';
 import AssistantScreen, { type Writing } from './src/screens/AssistantScreen';
 import CreateScreen, { NewReelScreen } from './src/screens/CreateScreen';
-import DealScreen from './src/screens/DealScreen';
+import DealScreen, { DropScreen } from './src/screens/DealScreen';
 import DealsScreen, { AddDealScreen } from './src/screens/DealsScreen';
 import EditorScreen from './src/screens/EditorScreen';
 import HomeScreen from './src/screens/HomeScreen';
@@ -50,7 +51,8 @@ import IncomeScreen from './src/screens/IncomeScreen';
 import LegalScreen from './src/screens/LegalScreen';
 import { LicenseScreen, LicensesScreen } from './src/screens/LicensesScreen';
 import LoginScreen from './src/screens/LoginScreen';
-import MyScreen, { MemoryScreen, PayScreen, StorageScreen } from './src/screens/MyScreen';
+import MemoryScreen, { WritingsScreen } from './src/screens/MemoryScreen';
+import MyScreen, { PayScreen, StorageScreen } from './src/screens/MyScreen';
 import PublishScreen from './src/screens/PublishScreen';
 import ShootScreen from './src/screens/ShootScreen';
 import SignupScreen from './src/screens/SignupScreen';
@@ -65,9 +67,9 @@ LogBox.ignoreAllLogs();
 // 탭 위에 쌓이는 화면. 뒤로 가면 맨 위의 것부터 닫힌다
 type Page =
   | { kind: 'chat'; subject: Subject; said?: string; typing?: boolean }
-  | { kind: 'deal' | 'shoot' | 'publish' | 'reel'; id: string }
+  | { kind: 'deal' | 'drop' | 'shoot' | 'publish' | 'reel'; id: string }
   | { kind: 'income' | 'talk' | 'new' | 'addDeal' }
-  | { kind: 'my' | 'memory' | 'pay' | 'storage' | 'terms' | 'privacy' | 'licenses' }
+  | { kind: 'my' | 'memory' | 'writings' | 'pay' | 'storage' | 'terms' | 'privacy' | 'licenses' }
   | { kind: 'license'; license: License };
 
 const readWorks = () => ({ reels: listReels(), shoots: listShoots() });
@@ -128,7 +130,8 @@ function Main({ account, onImporting, onErased }: MainProps) {
 
   // 직접 넣은 협찬을 앞에 둔다
   const own = saved.map((one) => toDeal(one));
-  const deals = example ? [...own, ...DEALS] : own;
+  const allDeals = example ? [...own, ...DEALS] : own;
+  const deals = allDeals.filter(({ dropped }) => dropped === undefined);
   // 예시를 꺼도 예시 협찬으로 만든 릴스는 남으므로 모두에서 찾는다
   const dealOf = (id: string | null) => [...own, ...DEALS].find((deal) => deal.id === id) ?? null;
   const changeSaved = (next: SavedDeal[]) => {
@@ -216,7 +219,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
   const plan = () => push({ kind: 'chat', subject: { kind: 'plan' } });
   const addDeal = (found: Found, original: string) => {
     const id = newId('d');
-    changeSaved([{ ...found, id, original, sent: null }, ...saved]);
+    changeSaved([{ ...found, id, original, sent: null, dropped: null }, ...saved]);
     toast('협찬과 달력에 넣었어요.');
     go('deals', { kind: 'deal', id });
   };
@@ -231,7 +234,25 @@ function Main({ account, onImporting, onErased }: MainProps) {
     toast('협찬과 달력에 넣었어요.');
     go('deals', { kind: 'deal', id: deal.id });
   };
-  const sendReply = async (dealId: string | null, text: string) => {
+  const drop = (id: string, why: string) => {
+    const sent = sentOf(id) !== null;
+    changeDeal(id, (one) => ({ ...one, dropped: why }));
+    go('deals');
+    if (sent) {
+      toast('안 하기로 한 협찬으로 옮겼어요.');
+      return;
+    }
+    dialog({
+      title: '거절하는 답장도 쓸까요?',
+      body: '협찬은 안 하기로 한 것으로 옮겨 뒀어요.',
+      close: '괜찮아요',
+      action: {
+        label: '답장 쓰기',
+        onPress: () => push({ kind: 'chat', subject: { kind: 'deal', id }, said: '이 제안을 거절하는 답장을 써 줘' }),
+      },
+    });
+  };
+  const sendReply = async (dealId: string | null, text: string, wrote: string) => {
     if (dealId && !dealOf(dealId)?.own) {
       replies.edit(dealId, text);
       replies.send(dealId);
@@ -240,16 +261,20 @@ function Main({ account, onImporting, onErased }: MainProps) {
       return;
     }
     await Share.share({ message: text });
-    if (!dealId) return;
+    if (!dealId) {
+      keepWriting({ kind: 'reply', of: newId('w'), to: '답장', ai: wrote, mine: text });
+      return;
+    }
     // 안드로이드는 실제로 보냈는지 알려 주지 않는다
     dialog({
       title: '답장을 보냈나요?',
-      body: '보냈으면 답을 기다리는 협찬으로 옮겨 둘게요.',
+      body: dealOf(dealId)?.dropped ? '보냈으면 보낸 답장을 함께 남겨 둘게요.' : '보냈으면 답을 기다리는 협찬으로 옮겨 둘게요.',
       close: '아직이요',
       action: {
         label: '보냈어요',
         onPress: () => {
           changeDeal(dealId, (one) => ({ ...one, sent: text }));
+          keepWriting({ kind: 'reply', of: dealId, to: dealOf(dealId)!.brand, ai: wrote, mine: text });
           setPages([]);
         },
       },
@@ -311,15 +336,19 @@ function Main({ account, onImporting, onErased }: MainProps) {
             cover={coverOf(deal.id)}
             checks={checks[deal.id] ?? []}
             finished={finished.includes(deal.id)}
+            past={pastPay(deal, allDeals)}
             onReply={() => reply(deal.id)}
             onEdit={() => editDeal(deal.id)}
             onNext={deal.own ? () => changeDeal(deal.id, moveOn) : undefined}
+            onDrop={deal.own ? () => push({ kind: 'drop', id: deal.id }) : undefined}
+            onUndrop={deal.own ? () => changeDeal(deal.id, (one) => ({ ...one, dropped: null })) : undefined}
             onChange={deal.own ? () => setTyped(saved.find(({ id }) => id === deal.id)!) : undefined}
             onBack={back}
           />
         )
       );
     }
+    if (page?.kind === 'drop') return <DropScreen sent={sentOf(page.id) !== null} onPick={(why) => drop(page.id, why)} onBack={back} />;
     if (page?.kind === 'shoot') {
       const shoot = shoots.find(({ id }) => id === page.id);
       return (
@@ -376,7 +405,10 @@ function Main({ account, onImporting, onErased }: MainProps) {
         />
       );
     }
-    if (page?.kind === 'memory') return <MemoryScreen onWrite={setWriting} onBack={back} />;
+    if (page?.kind === 'memory') {
+      return <MemoryScreen onWrite={setWriting} onOpenWritings={() => push({ kind: 'writings' })} onBack={back} />;
+    }
+    if (page?.kind === 'writings') return <WritingsScreen onBack={back} />;
     if (page?.kind === 'pay') return <PayScreen onBack={back} />;
     if (page?.kind === 'storage') {
       return (
@@ -401,7 +433,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
         <AssistantScreen
           key={pages.length}
           {...page}
-          desk={{ deals, isDone, posts: example ? POSTS : [], plans: listPlans(), shoots, reels }}
+          desk={{ deals: allDeals, isDone, posts: example ? POSTS : [], plans: listPlans(), shoots, reels }}
           onWrite={setWriting}
           onSendReply={sendReply}
           onShoot={startShoot}
@@ -484,6 +516,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
       return (
         <DealsScreen
           deals={deals}
+          dropped={allDeals.filter(({ dropped }) => dropped !== undefined)}
           isDone={isDone}
           coverOf={coverOf}
           leftOf={leftOf}

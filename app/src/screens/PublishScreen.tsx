@@ -9,6 +9,7 @@ import type { Deal } from '../data/example';
 import { skip, unskip } from '../data/guide';
 import { countWord, isLeft, publishChecks } from '../data/suggestions';
 import { writeCaption } from '../data/writer';
+import { keepWriting, loadWritings, pastOf } from '../data/writings';
 import type { Project } from '../editor/project';
 import { hand, space } from '../theme';
 import type { Writing } from './AssistantScreen';
@@ -25,8 +26,9 @@ type Props = {
 export default function PublishScreen({ project, cover, deal, onSave, onWrite, onBack }: Props) {
   const toast = useToast();
   const [caption, setCaption] = useState('');
-  // 고치지 않은 AI의 캡션인지
-  const [byAi, setByAi] = useState(false);
+  // AI가 쓴 캡션과 그때 참고한 고친 글의 수
+  const [wrote, setWrote] = useState({ text: '', used: 0 });
+  const byAi = caption !== '' && caption === wrote.text;
   const [asking, setAsking] = useState(false);
   const open = useRef(true);
   const ask = async () => {
@@ -39,7 +41,7 @@ export default function PublishScreen({ project, cover, deal, onSave, onWrite, o
       return;
     }
     setCaption(asked.answer);
-    setByAi(true);
+    setWrote({ text: asked.answer, used: pastOf(loadWritings(), 'caption').length });
   };
   useEffect(() => {
     open.current = true;
@@ -50,11 +52,14 @@ export default function PublishScreen({ project, cover, deal, onSave, onWrite, o
   }, []);
   const checks = deal?.reelGuide ? publishChecks(deal.reelGuide, project, caption) : [];
   const left = checks.filter(isLeft);
-  const change = (text: string) => {
-    setCaption(text);
-    setByAi(false);
+  const share = async () => {
+    await Share.share({ message: caption });
+    // 예시 협찬의 릴스에서 고친 글은 쌓지 않는다
+    if (wrote.text !== '' && (!deal || deal.own)) {
+      keepWriting({ kind: 'caption', of: project.id, to: project.name, ai: wrote.text, mine: caption });
+    }
   };
-  const write = () => onWrite({ title: '캡션', placeholder: '릴스에 붙일 글을 적어요', text: caption, onDone: change });
+  const write = () => onWrite({ title: '캡션', placeholder: '릴스에 붙일 글을 적어요', text: caption, onDone: setCaption });
 
   return (
     <Screen
@@ -64,7 +69,7 @@ export default function PublishScreen({ project, cover, deal, onSave, onWrite, o
         caption === '' ? (
           <Button label="직접 적기" disabled={asking} onPress={write} />
         ) : (
-          <Button label="캡션 공유하기" disabled={asking} onPress={() => Share.share({ message: caption })} />
+          <Button label="캡션 공유하기" disabled={asking} onPress={share} />
         )
       }
     >
@@ -80,6 +85,7 @@ export default function PublishScreen({ project, cover, deal, onSave, onWrite, o
       >
         {byAi ? 'AI가 쓴 캡션' : '캡션'}
       </Section>
+      {byAi && wrote.used > 0 && <Body style={kit.sub}>{`전에 고친 캡션 ${wrote.used}개를 참고했어요`}</Body>}
       <View style={styles.post}>
         <Pic cover={cover} style={styles.cover} />
         <Body style={styles.fill}>{caption !== '' ? caption : asking ? '영상의 자막을 읽고 있어요.' : '아직 적은 캡션이 없어요.'}</Body>

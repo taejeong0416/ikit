@@ -3,19 +3,18 @@ import { AppState, Image, Linking, StyleSheet, Switch, Text, View } from 'react-
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getRecordingPermissionsAsync } from 'expo-audio';
 import { getPermissionsAsync } from 'expo-media-library';
-import { Check, Plus, UserRound } from 'lucide-react-native';
+import { Check, UserRound } from 'lucide-react-native';
 
 import Button from '../components/Button';
 import { useDialog } from '../components/Dialog';
-import { Body, kit, Pic, Row, RowIcon, Screen, Section, TrashButton } from '../components/kit';
+import { Body, kit, Pic, Row, Screen, Section, TrashButton } from '../components/kit';
 import { useToast } from '../components/Toast';
 import { COVERS } from '../data/covers';
 import { BEST, ME } from '../data/example';
-import { factsOf, loadMemory, putFact, saveMemory, type Memory, type Pay } from '../data/memory';
+import { linesOf, loadMemory, saveMemory, type Memory, type Pay } from '../data/memory';
 import { eraseAll, eraseModel, sizeText, usedBytes, workBytes } from '../data/storage';
 import { rateText } from '../data/tax';
 import { colors, fonts, fontSize, size, space } from '../theme';
-import type { Writing } from './AssistantScreen';
 
 const { version } = (require('../../app.json') as { expo: { version: string } }).expo;
 
@@ -74,8 +73,13 @@ function usePermissions() {
 const PAY_NAME: Record<Pay, string> = { withheld: '세금 떼고 받기', invoice: '세금계산서' };
 
 function memoryText(memory: Memory) {
-  const facts = factsOf(memory);
-  const parts = [memory.tone && `말투: ${memory.tone}`, facts.length > 0 && `나에 대해: ${facts.join(', ')}`].filter(Boolean);
+  const [facts, rules] = [linesOf(memory, 'facts'), linesOf(memory, 'rules')];
+  const parts = [
+    memory.tone && `말투: ${memory.tone}`,
+    facts.length > 0 && `나에 대해: ${facts.join(', ')}`,
+    rules.length > 0 && `협찬 기준: ${rules.join(', ')}`,
+    memory.refs.length > 0 && `레퍼런스 ${memory.refs.length}개`,
+  ].filter(Boolean);
   return parts.length > 0 ? parts.join('\n') : '말투와 자주 묻는 것을 알려 주면 글이 나와 비슷해져요';
 }
 
@@ -134,61 +138,6 @@ export default function MyScreen({ example, onExample, onConnect, onOpen, onLogO
       <Row title="로그아웃" onPress={logOut} />
       <Row title="탈퇴하기" onPress={quit} />
       <Text style={[kit.sub, styles.version]}>{`I-KIT ${version}`}</Text>
-      <View style={{ height: insets.bottom }} />
-    </Screen>
-  );
-}
-
-// 댓글에서 자주 묻는 것
-const ASKED = [
-  { title: '키와 사이즈', placeholder: '예: 키는 162cm이고 상의는 55를 입어요' },
-  { title: '촬영 장비', placeholder: '예: 휴대폰과 삼각대로 찍어요' },
-  { title: '자주 쓰는 제품', placeholder: '예: 쿠션은 21호를 써요' },
-];
-
-export function MemoryScreen({ onWrite, onBack }: { onWrite: (writing: Writing) => void; onBack: () => void }) {
-  const insets = useSafeAreaInsets();
-  const toast = useToast();
-  const [memory, setMemory] = useState(loadMemory);
-  const facts = factsOf(memory);
-  const change = (next: Memory | null) => {
-    if (!next) {
-      toast('더 적을 자리가 없어요. 다른 것을 줄이거나 지워 주세요.');
-      return;
-    }
-    saveMemory(next);
-    setMemory(loadMemory());
-  };
-  const writeTone = () =>
-    onWrite({ title: '말투', placeholder: '예: 친구에게 말하듯 짧게, 느낌표는 안 써요', text: memory.tone ?? '', onDone: (tone) => change({ ...memory, tone }) });
-  const writeFact = (at: number, title = '나에 대해', placeholder = '예: 강아지 두 마리와 살아요') =>
-    onWrite({ title, placeholder, text: facts[at] ?? '', onDone: (text) => change(putFact(memory, at, text)) });
-  const plus = <RowIcon icon={Plus} />;
-  return (
-    <Screen onBack={onBack} headline={'비서가 이것을\n기억하고 써요'}>
-      <Section>말투</Section>
-      {memory.tone ? (
-        <Row title={memory.tone} onPress={writeTone} end={<TrashButton name="말투" onPress={() => change({ ...memory, tone: null })} />} />
-      ) : (
-        <Row left={plus} title="말투 적기" sub="적지 않으면 영상의 자막을 보고 맞춰요" onPress={writeTone} />
-      )}
-      <Section>나에 대해</Section>
-      {facts.map((fact, i) => (
-        <Row
-          key={`${i}${fact}`}
-          title={fact}
-          onPress={() => writeFact(i)}
-          end={<TrashButton name={fact} onPress={() => change(putFact(memory, i, null))} />}
-        />
-      ))}
-      {facts.length === 0 ? (
-        ASKED.map(({ title, placeholder }) => (
-          <Row key={title} left={plus} title={title} sub={placeholder} onPress={() => writeFact(0, title, placeholder)} />
-        ))
-      ) : (
-        <Row left={plus} title="더 적기" onPress={() => writeFact(facts.length)} />
-      )}
-      <Body style={[kit.sub, styles.note]}>휴대폰에만 저장하고, AI에게 글을 부탁할 때 함께 보내요. 브랜드에 보내는 답장은 말투와 상관없이 존댓말로 써요.</Body>
       <View style={{ height: insets.bottom }} />
     </Screen>
   );

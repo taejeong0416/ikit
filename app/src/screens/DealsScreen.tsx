@@ -18,6 +18,8 @@ import { colors, fonts, fontSize, hand, hitArea, size, space } from '../theme';
 type AddProps = { onPaste: () => void; onType: () => void; onConnect: () => void };
 type Props = {
   deals: Deal[];
+  // 안 하기로 한 협찬
+  dropped: Deal[];
   isDone: (dealId: string) => boolean;
   // 편집을 시작한 릴스의 표지와 남은 조건
   coverOf: (dealId: string) => string | undefined;
@@ -140,7 +142,7 @@ function Calendar({ deals, isDone, onOpenDeal, day, onDay }: Props & { day: Date
 
 // 덩어리마다 나타나게 Screen 안에 바로 편다
 function dealList(props: Props) {
-  const { deals, isDone, coverOf, leftOf, connected, onOpenDeal, onOpenIncome, add } = props;
+  const { deals, dropped, isDone, coverOf, leftOf, connected, onOpenDeal, onOpenIncome, add } = props;
   const offers = deals.filter((deal) => deal.stage === '제안');
   // 답할 날이 가까운 것부터
   const waiting = offers.filter((deal) => !isDone(deal.id)).sort((a, b) => (a.replyIn ?? Infinity) - (b.replyIn ?? Infinity));
@@ -160,6 +162,7 @@ function dealList(props: Props) {
     ['방문할 곳', deals.filter((deal) => deal.stage === '방문')],
     ['입금을 기다리는 중', deals.filter((deal) => deal.stage === '게시')],
     ['끝난 협찬', deals.filter((deal) => deal.stage === '정산')],
+    ['안 하기로 한 협찬', dropped],
   ];
   return (
     <>
@@ -208,7 +211,7 @@ function dealList(props: Props) {
                 <Row
                   key={deal.id}
                   title={deal.brand}
-                  sub={deal.stage === '제안' ? '답장을 보냈어요' : deal.due}
+                  sub={deal.dropped ?? (deal.stage === '제안' ? '답장을 보냈어요' : deal.due)}
                   right={feeOf(deal)}
                   onPress={() => onOpenDeal(deal.id)}
                 />
@@ -221,11 +224,12 @@ function dealList(props: Props) {
 }
 
 export default function DealsScreen(props: Props) {
-  const { deals, isDone, day, onDay, onAdd, add } = props;
+  const { deals, dropped, isDone, day, onDay, onAdd, add } = props;
+  const empty = deals.length === 0 && dropped.length === 0;
   const toReply = deals.filter((deal) => deal.stage === '제안' && !isDone(deal.id)).length;
   const headline = () => {
     if (day) return undefined;
-    if (deals.length === 0) return '받은 제안을\n모아 둘까요?';
+    if (empty) return '받은 제안을\n모아 둘까요?';
     if (toReply > 0) return `답장할 제안이\n${countWord(toReply)} 개 있어요`;
     return deals.some(({ stage }) => stage === '제안') ? '답장을 모두\n보냈어요' : '답장할 제안이\n없어요';
   };
@@ -259,7 +263,7 @@ export default function DealsScreen(props: Props) {
         </View>
       }
     >
-      {day ? <Calendar {...props} day={day} /> : deals.length > 0 ? dealList(props) : (
+      {day ? <Calendar {...props} day={day} /> : !empty ? dealList(props) : (
         <View style={styles.ways}>
           <Connect onPress={add.onConnect} />
           <AddWays {...add} />

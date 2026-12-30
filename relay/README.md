@@ -13,7 +13,7 @@
 | `GET /health` | 서버가 떠 있는지 알려 준다 |
 
 - `POST` 요청은 `Authorization: Bearer <RELAY_KEY>`가 맞아야 받는다. 본문은 64KB까지, 동시 요청은 두 개까지 받는다.
-- 편집기 채팅을 뺀 요청에는 앱에 적은 비서의 기억(말투, 나에 대한 사실)이 `me`로 함께 온다. 적은 것이 없으면 오지 않는다.
+- 편집기 채팅을 뺀 요청에는 비서의 기억이 `me`로 함께 온다. 말투와 나에 대한 사실은 모두에, 고쳐서 보낸 글은 비서와 캡션에, 협찬 기준과 레퍼런스의 메모는 비서에만 온다. 적거나 쌓은 것이 없으면 오지 않는다.
 - Claude Code는 도구 없이 실행하고, 답은 prompt.mjs에 요청마다 정한 형식으로만 받는다.
 
 ## 환경 변수
@@ -49,4 +49,4 @@ ikit.168.138.36.235.sslip.io {
 - 서버 검사: `node --test relay/server.test.mjs`
 - 이 PC의 구독으로 실제 요청 시험: `node relay/try.mjs`
 - 서버의 구독으로 실제 요청 시험: `/opt/ikit`에서 `docker compose exec relay node try.mjs`
-- 한 가지만 시험할 때는 끝에 `chat`, `assistant`, `caption`, `replies` 가운데 하나를 붙인다
+- 한 가지만 시험할 때는 끝에 `chat`, `assistant`, `caption`, `replies`, `이력` 가운데 하나를 붙인다

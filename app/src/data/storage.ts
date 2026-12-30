@@ -2,7 +2,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 
 // 앱이 폰에 저장하는 것 전부. 새 파일을 저장하기 시작하면 여기에 더한다
 const FOLDERS = ['reels', 'models'];
-const FILES = ['deals', 'plans', 'memory'].flatMap((name) => [`${name}.json`, `${name}-next.json`]);
+const FILES = ['deals', 'plans', 'memory', 'writings'].flatMap((name) => [`${name}.json`, `${name}-next.json`]);
 const MARKERS = ['example.txt', 'example-made.txt'];
 
 function bytesOf(...path: string[]) {

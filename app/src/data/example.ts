@@ -37,6 +37,8 @@ export type Deal = {
   feeUnknown?: boolean;
   // 예시가 아니라 직접 넣은 협찬
   own?: boolean;
+  // 안 하기로 한 이유
+  dropped?: string;
 };
 
 export const DEALS: Deal[] = [

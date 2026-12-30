@@ -21,7 +21,7 @@ jest.mock('expo-file-system', () => {
   return { Paths: { document: 'doc' }, File: Entry, Directory: Entry };
 });
 
-const SAVED = ['reels', 'models', 'deals.json', 'plans.json', 'plans-next.json', 'memory.json', 'example.txt', 'example-made.txt'];
+const SAVED = ['reels', 'models', 'deals.json', 'plans.json', 'plans-next.json', 'memory.json', 'writings.json', 'example.txt', 'example-made.txt'];
 
 beforeEach(() => {
   mockDisk.clear();
