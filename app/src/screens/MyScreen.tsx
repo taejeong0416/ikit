@@ -169,7 +169,7 @@ export default function MyScreen({ connection, onRetry, example, onExample, noti
         sub={
           notices.blocked
             ? '휴대폰 설정에서 알림이 꺼져 있어 알려 줄 수 없어요. 누르면 설정을 열어요'
-            : '답장과 게시 마감, 방문하는 날, 늦어진 입금을 알려 줘요'
+            : '답장과 게시 마감, 방문, 늦어진 입금을 알려 줘요'
         }
         value={notices.on}
         onChange={notices.blocked ? () => Linking.openSettings() : notices.turn}

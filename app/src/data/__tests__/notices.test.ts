@@ -12,6 +12,7 @@ jest.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Path
 jest.mock('expo-notifications', () => ({
   AndroidImportance: { HIGH: 6 },
   SchedulableTriggerInputTypes: { DATE: 'date' },
+  setNotificationHandler: jest.fn(),
   setNotificationChannelAsync: jest.fn(async () => null),
   cancelAllScheduledNotificationsAsync: jest.fn(async () => {
     mockBooked.length = 0;

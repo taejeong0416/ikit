@@ -12,6 +12,7 @@ import {
   SchedulableTriggerInputTypes,
   scheduleNotificationAsync,
   setNotificationChannelAsync,
+  setNotificationHandler,
   type NotificationResponse,
 } from 'expo-notifications';
 
@@ -19,6 +20,10 @@ import type { useDialog } from '../components/Dialog';
 import { toSchedule, type Choice, type Notice, type NoticeOpen } from './notices';
 
 const CHANNEL = 'deadlines';
+// 앱을 보고 있을 때도 알림을 띄운다
+setNotificationHandler({
+  handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
+});
 // 협찬을 적던 창이 닫힌 뒤에 묻는다. 아이폰은 닫히는 Modal 위에 새 Modal을 띄우지 못한다
 const ASK_MS = 600;
 
