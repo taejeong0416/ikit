@@ -8,9 +8,17 @@
 @font-face { font-family: Pretendard; font-weight: 600; src: url(../../app/assets/fonts/Pretendard-SemiBold.otf) }
 @font-face { font-family: Wanted; font-weight: 700; src: url(../../app/assets/fonts/WantedSans-Bold.otf) }
 * { box-sizing: border-box; margin: 0; padding: 0 }
-body { --gap: 40px; min-width: 1600px; background: #F4F4F5; color: #111113; font: 400 15px/1.45 Pretendard, sans-serif; word-break: keep-all; padding: 56px 48px 72px; display: grid; grid-template-columns: repeat(8, 1fr); gap: 72px var(--gap) }
-h2 { font: 700 34px/1.2 Wanted, Pretendard, sans-serif; letter-spacing: -.02em; margin-bottom: 20px }
-.row { display: grid; gap: var(--gap) }
+html { scrollbar-width: none; background: #F4F4F5 }
+body { --gap: 40px; position: relative; color: #111113; font: 400 15px/1.45 Pretendard, sans-serif; word-break: keep-all; cursor: grab; user-select: none }
+body:active { cursor: grabbing }
+main { position: absolute; left: 2000px; top: 2000px; width: 7040px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 160px; transform-origin: 0 0 }
+section { width: calc(var(--n) * 320px - var(--gap)) }
+nav { position: fixed; z-index: 1; left: 16px; top: 16px; max-width: calc(100vw - 32px); display: flex; flex-wrap: wrap; padding: 4px; background: #FFF; border: 1px solid #D4D4D8; border-radius: 12px; cursor: default }
+nav button { padding: 7px 11px; border: 0; border-radius: 8px; background: none; color: #111113; font: 600 14px/1.4 Pretendard, sans-serif; cursor: pointer }
+nav button:hover { background: #F4F4F5 }
+.help { position: fixed; z-index: 1; right: 16px; bottom: 16px; padding: 6px 12px; background: #FFF; border: 1px solid #D4D4D8; border-radius: 12px; color: #606067; font-size: 13px; pointer-events: none }
+h2 { font: 700 34px/1.2 Wanted, Pretendard, sans-serif; letter-spacing: -.02em; margin-bottom: 20px; white-space: nowrap; transform: scale(var(--title, 1)); transform-origin: 0 100% }
+.row { display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: var(--gap) }
 article { position: relative; min-width: 0 }
 article img { display: block; width: 100%; aspect-ratio: 9 / 20; border-radius: 20px; border: 1px solid #D4D4D8 }
 .how { color: #606067; font-size: 14px; margin-bottom: 8px; white-space: nowrap }
@@ -20,7 +28,10 @@ h3 { font-size: 19px; font-weight: 600; line-height: 1.3; margin: 14px 0 4px }
 li { list-style: none; color: #3F3F46 }
 li + li { margin-top: 3px }
 </style>
-<section style="grid-column:span 6"><h2>시작과 홈</h2><div class="row" style="grid-template-columns:repeat(6,1fr)">
+<nav><button>전체</button></nav>
+<p class="help">끌면 이동, 휠로 확대와 축소, 화면을 더블클릭하면 크게, 0이나 Esc로 전체</p>
+<main>
+<section style="--n:6"><h2>시작과 홈</h2><div class="row">
 <article class=""><p class="how">앱을 켜면</p><img src="이미지/스플래시.jpg" alt="스플래시 화면" draggable="false"><h3>스플래시</h3><ul><li>1초 남짓 나왔다가 로그인이나 홈으로 이어진다</li><li>누르면 건너뛴다</li></ul></article>
 <article class="next"><p class="how">로그인하지 않았으면</p><img src="이미지/로그인.jpg" alt="로그인 화면" draggable="false"><h3>로그인</h3><ul><li>카카오나 구글을 누르면 브라우저에서 로그인하고 돌아온다</li><li>애플은 준비 중이라고 알린다</li></ul></article>
 <article class="next"><p class="how">처음 로그인하면</p><img src="이미지/가입.jpg" alt="가입 화면" draggable="false"><h3>가입</h3><ul><li>생년월일을 적고 약관에 동의한다</li><li>만 14세가 안 되면 가입할 수 없다고 알리고 계정을 지우게 한다</li></ul></article>
@@ -28,14 +39,13 @@ li + li { margin-top: 3px }
 <article class="next"><p class="how">아래 입력창</p><img src="이미지/비서와의-대화.jpg" alt="비서와의 대화 화면" draggable="false"><h3>비서와의 대화</h3><ul><li>답장, 주제, 대본, 협찬 정리를 말로 부탁한다</li><li>모든 탭의 입력창에서 열린다</li></ul></article>
 <article class="next"><p class="how">오래갈 말을 하면</p><img src="이미지/기억에-적기.jpg" alt="기억에 적기 화면" draggable="false"><h3>기억에 적기</h3><ul><li>나에 대한 사실, 협찬 기준, 레퍼런스를 묻지 않고 적는다</li><li>답 아래의 줄을 누르면 그 문서가 열린다</li></ul></article>
 </div></section>
-<i></i>
-<section style="grid-column:span 4"><h2>만들기</h2><div class="row" style="grid-template-columns:repeat(4,1fr)">
+<section style="--n:4"><h2>만들기</h2><div class="row">
 <article class=""><p class="how">만들기 탭</p><img src="이미지/만들기.jpg" alt="만들기 화면" draggable="false"><h3>만들기</h3><ul><li>마감이 가까운 릴스를 크게 보여 준다</li><li>만들던 릴스와 대본을 모아 둔다</li></ul></article>
 <article class="next"><p class="how">새 릴스</p><img src="이미지/새-릴스.jpg" alt="새 릴스 화면" draggable="false"><h3>새 릴스</h3><ul><li>찍어 둔 영상으로 시작한다</li><li>비서와 주제부터 정한다</li></ul></article>
 <article class="next"><p class="how">비서와 주제부터 정하기</p><img src="이미지/주제-고르기.jpg" alt="주제 고르기 화면" draggable="false"><h3>주제 고르기</h3><ul><li>잘된 릴스를 근거로 주제를 고른다</li><li>고른 주제로 대본을 쓴다</li></ul></article>
 <article class="next"><p class="how">대본의 이걸로 찍기</p><img src="이미지/영상-모으기.jpg" alt="영상 모으기 화면" draggable="false"><h3>영상 모으기</h3><ul><li>장면별 찍는 법과 할 말을 보여 준다</li><li>영상을 넣으면 편집으로 간다</li></ul></article>
 </div></section>
-<section style="grid-column:span 8"><h2>편집</h2><div class="row" style="grid-template-columns:repeat(8,1fr)">
+<section style="--n:7"><h2>편집</h2><div class="row">
 <article class=""><p class="how">이어서 편집</p><img src="이미지/편집.jpg" alt="편집 화면" draggable="false"><h3>편집</h3><ul><li>장면을 보면서 순서를 바꾸고 더한다</li><li>비서 버튼을 누르면 채팅으로 고친다</li></ul></article>
 <article class=""><p class="how">도구의 컷</p><img src="이미지/컷.jpg" alt="컷 화면" draggable="false"><h3>컷</h3><ul><li>길이 자르기, 나누기, 지우기</li><li>속도, 소리, 교체, 앞뒤 컷으로 가기</li></ul></article>
 <article class=""><p class="how">도구의 자막</p><img src="이미지/자막.jpg" alt="자막 화면" draggable="false"><h3>자막</h3><ul><li>직접 쓰기, 자동 자막</li><li>문구, 강조, 모양, 시간</li><li>문구 창에서 이어 고치고 나누고 합친다</li></ul></article>
@@ -44,30 +54,29 @@ li + li { margin-top: 3px }
 <article class=""><p class="how">도구의 화면</p><img src="이미지/화면.jpg" alt="화면 화면" draggable="false"><h3>화면</h3><ul><li>비율, 필터, 보정, 커버</li></ul></article>
 <article class=""><p class="how">편집의 비서 버튼</p><img src="이미지/채팅으로-편집.jpg" alt="채팅으로 편집 화면" draggable="false"><h3>채팅으로 편집</h3><ul><li>바꾸고 싶은 것을 말로 적는다</li><li>예: 자막 전부 조금 위로</li></ul></article>
 </div></section>
-<section style="grid-column:span 4"><h2>제목 넣기</h2><div class="row" style="grid-template-columns:repeat(4,1fr)">
+<section style="--n:4"><h2>제목 넣기</h2><div class="row">
 <article class=""><p class="how">꾸미기의 제목</p><img src="이미지/제목-목록.jpg" alt="제목 목록 화면" draggable="false"><h3>제목 목록</h3><ul><li>영상에 나올 모양 그대로 보고 고른다</li><li>모두 열 가지다</li></ul></article>
 <article class="next"><p class="how">목록을 밀면</p><img src="이미지/제목-더-보기.jpg" alt="제목 목록 아래 화면" draggable="false"><h3>제목 목록 아래</h3><ul><li>메모 목록, 대화 말풍선, 펜 말풍선</li><li>위의 칩으로 제목, 목록, 말을 고른다</li></ul></article>
 <article class="next"><p class="how">하나를 누르면</p><img src="이미지/제목.jpg" alt="넣은 제목 화면" draggable="false"><h3>넣은 제목</h3><ul><li>재생선 자리에 한 덩어리로 들어간다</li><li>끌어서 옮기고 두 손가락으로 키운다</li></ul></article>
 <article class="next"><p class="how">문구</p><img src="이미지/제목-문구.jpg" alt="제목 문구 화면" draggable="false"><h3>제목 문구</h3><ul><li>글을 바꿔도 줄의 모양은 남는다</li><li>줄을 비우면 그 줄이 빠진다</li></ul></article>
 </div></section>
-<section style="grid-column:span 4"><h2>스티커 넣기</h2><div class="row" style="grid-template-columns:repeat(4,1fr)">
+<section style="--n:4"><h2>스티커 넣기</h2><div class="row">
 <article class=""><p class="how">꾸미기의 스티커</p><img src="이미지/스티커-목록.jpg" alt="스티커 목록 화면" draggable="false"><h3>스티커 목록</h3><ul><li>아홉 가지 재질의 입체 스티커 33개</li><li>이름, 쓰임, 초성으로 찾는다</li></ul></article>
 <article class="next"><p class="how">목록을 밀면</p><img src="이미지/스티커-더-보기.jpg" alt="스티커 목록 아래 화면" draggable="false"><h3>스티커 목록 아래</h3><ul><li>물건 3개, 도형 25개, 이모지 60개</li><li>도형은 넣은 뒤에 색을 바꾼다</li></ul></article>
 <article class="next"><p class="how">하나를 누르면</p><img src="이미지/스티커.jpg" alt="넣은 스티커 화면" draggable="false"><h3>넣은 스티커</h3><ul><li>재생선 자리에 3초 동안 나온다</li><li>타임라인에서 길이를 바꾼다</li></ul></article>
 <article class="next"><p class="how">움직임</p><img src="이미지/움직임.jpg" alt="움직임 화면" draggable="false"><h3>움직임</h3><ul><li>움직이는 견본 아홉 가지에서 고른다</li><li>나오는 동안 되풀이해 움직인다</li></ul></article>
 </div></section>
-<section style="grid-column:span 3"><h2>자막과 소리의 소스</h2><div class="row" style="grid-template-columns:repeat(3,1fr)">
+<section style="--n:3"><h2>자막과 소리의 소스</h2><div class="row">
 <article class=""><p class="how">자막의 모양</p><img src="이미지/자막-모양.jpg" alt="자막 모양 화면" draggable="false"><h3>자막 모양</h3><ul><li>스타일 열다섯 가지</li><li>꾸미기의 텍스트에도 쓴다</li></ul></article>
 <article class=""><p class="how">자막 모양의 글꼴</p><img src="이미지/글꼴.jpg" alt="글꼴 화면" draggable="false"><h3>글꼴</h3><ul><li>글꼴 열세 가지를 견본으로 보고 고른다</li></ul></article>
 <article class=""><p class="how">소리의 효과음</p><img src="이미지/효과음-목록.jpg" alt="효과음 목록 화면" draggable="false"><h3>효과음 목록</h3><ul><li>들어 보고 더하기로 넣는다</li><li>여섯 분류의 40개</li></ul></article>
 </div></section>
-<section style="grid-column:span 3"><h2>완성과 게시 준비</h2><div class="row" style="grid-template-columns:repeat(3,1fr)">
+<section style="--n:3"><h2>완성과 게시 준비</h2><div class="row">
 <article class=""><p class="how">편집의 내보내기</p><img src="이미지/내보내기.jpg" alt="내보내기 화면" draggable="false"><h3>내보내기</h3><ul><li>영상을 만들어 갤러리에 저장한다</li><li>공유하기, 커버 이미지 저장</li></ul></article>
 <article class="next"><p class="how">갤러리에 저장</p><img src="이미지/완성.jpg" alt="완성 화면" draggable="false"><h3>완성</h3><ul><li>완성한 릴스를 되풀이해 보여 준다</li></ul></article>
 <article class="next"><p class="how">올릴 준비하기</p><img src="이미지/올릴-준비.jpg" alt="올릴 준비 화면" draggable="false"><h3>올릴 준비</h3><ul><li>AI가 캡션을 쓰고 전에 고친 버릇을 따른다</li><li>협찬 조건과 광고 표시를 확인한다</li><li>캡션을 공유해 인스타그램에 붙여 넣는다</li><li>공유하고 돌아오면 올렸는지 묻는다</li></ul></article>
 </div></section>
-<i></i>
-<section style="grid-column:span 7"><h2>분석</h2><div class="row" style="grid-template-columns:repeat(7,1fr)">
+<section style="--n:7"><h2>분석</h2><div class="row">
 <article class=""><p class="how">분석 탭</p><img src="이미지/분석.jpg" alt="분석 화면" draggable="false"><h3>분석</h3><ul><li>잘된 릴스의 공통점을 알려 준다</li><li>평소와 뚜렷하게 다른 릴스에만 배수를 붙인다</li><li>당겨서 새로 받는다</li></ul></article>
 <article class="next"><p class="how">내 릴스</p><img src="이미지/릴스-상세.jpg" alt="릴스 상세 화면" draggable="false"><h3>릴스 상세</h3><ul><li>3초 넘게 본 비율, 시청 시간, 저장, 공유를 평소와 비교한다</li></ul></article>
 <article class="next"><p class="how">왜 그런지 물어보기</p><img src="이미지/이유-묻기.jpg" alt="이유 묻기 화면" draggable="false"><h3>이유 묻기</h3><ul><li>비서가 숫자를 근거로 이유를 짐작한다</li></ul></article>
@@ -76,7 +85,7 @@ li + li { margin-top: 3px }
 <article class=""><p class="how">자료를 받지 못하면</p><img src="이미지/불러오지-못했을-때.jpg" alt="불러오지 못했을 때 화면" draggable="false"><h3>불러오지 못했을 때</h3><ul><li>이유를 적고 다시 시도하게 한다</li><li>받아 둔 자료가 있으면 받은 때와 함께 먼저 보여 준다</li><li>연결이 끊겼으면 다시 연결하게 한다</li></ul></article>
 <article class=""><p class="how">개인 계정을 연결하면</p><img src="이미지/프로페셔널-계정-안내.jpg" alt="프로페셔널 계정 안내 화면" draggable="false"><h3>프로페셔널 계정 안내</h3><ul><li>계정을 바꾸는 순서를 적는다</li></ul></article>
 </div></section>
-<section style="grid-column:span 8"><h2>협찬</h2><div class="row" style="grid-template-columns:repeat(8,1fr)">
+<section style="--n:8"><h2>협찬</h2><div class="row">
 <article class=""><p class="how">협찬 탭</p><img src="이미지/협찬-목록.jpg" alt="협찬 목록 화면" draggable="false"><h3>협찬 목록</h3><ul><li>답할 제안과 만드는 중인 협찬을 나눠 본다</li><li>제안마다 기한과 들어온 곳을 적는다</li><li>받을 돈의 합계를 보여 준다</li></ul></article>
 <article class="next"><p class="how">답할 제안</p><img src="이미지/제안-상세.jpg" alt="제안 상세 화면" draggable="false"><h3>제안 상세</h3><ul><li>받은 글에서 확인한 조건을 정리한다</li><li>빠진 조건을 찾아 준다</li><li>비슷한 협찬에서 정한 금액을 보여 준다</li><li>앱 밖에서 답장했으면 이미 답장했다고 표시한다</li></ul></article>
 <article class="next"><p class="how">비서와 답장 쓰기</p><img src="이미지/답장-쓰기.jpg" alt="답장 쓰기 화면" draggable="false"><h3>답장 쓰기</h3><ul><li>AI가 답장을 쓴다</li><li>전에 고쳐 보낸 글의 버릇을 따르고, 참고한 줄을 적는다</li><li>수락, 거절, 더 짧게로 바꾼다</li><li>공유하고 돌아오면 보냈는지 묻는다</li></ul></article>
@@ -93,7 +102,7 @@ li + li { margin-top: 3px }
 <article class=""><p class="how">날짜가 있는 협찬을 처음 넣으면</p><img src="이미지/알림-묻기.jpg" alt="알림 묻기 화면" draggable="false"><h3>알림 묻기</h3><ul><li>마감 전에 알려 줄지 묻는다</li><li>괜찮아요를 누르면 다시 묻지 않는다</li><li>알려 주세요를 누르면 휴대폰의 권한을 묻는다</li></ul></article>
 <article class=""><p class="how">제안 상세의 안 할래요</p><img src="이미지/안-하기로-하기.jpg" alt="안 하기로 하기 화면" draggable="false"><h3>안 하기로 하기</h3><ul><li>이유를 하나 고르면 목록 맨 아래로 옮긴다</li><li>다음 제안을 볼 때 비서가 참고한다</li></ul></article>
 </div></section>
-<section style="grid-column:span 8"><h2>마이페이지와 정보</h2><div class="row" style="grid-template-columns:repeat(8,1fr)">
+<section style="--n:7"><h2>마이페이지와 정보</h2><div class="row">
 <article class=""><p class="how">홈의 오른쪽 위</p><img src="이미지/마이페이지.jpg" alt="마이페이지 화면" draggable="false"><h3>마이페이지</h3><ul><li>맨 위에 연결한 인스타그램 계정이 나온다</li><li>비서와 앱 설정, 약관을 모아 둔다</li><li>맨 아래에서 로그아웃하거나 탈퇴한다</li><li>예시와 마감 알림을 켜고 끈다</li></ul></article>
 <article class="next"><p class="how">비서의 기억</p><img src="이미지/비서의-기억.jpg" alt="비서의 기억 화면" draggable="false"><h3>비서의 기억</h3><ul><li>나에 대해, 협찬 기준, 레퍼런스, 글 버릇, 브랜드를 문서로 모은다</li><li>최근에 고친 것을 보고 되돌린다</li></ul></article>
 <article class="next"><p class="how">비서의 기억의 한 줄</p><img src="이미지/기억-문서.jpg" alt="기억 문서 화면" draggable="false"><h3>기억 문서</h3><ul><li>줄마다 무엇을 보고 적었는지 나온다</li><li>누르면 고치고, 휴지통으로 지운다</li><li>참고하는 보낸 글도 여기에서 지운다</li></ul></article>
@@ -104,4 +113,63 @@ li + li { margin-top: 3px }
 <article style="grid-column-start:1"><p class="how">마이페이지의 오픈소스 라이선스</p><img src="이미지/오픈소스-라이선스.jpg" alt="오픈소스 라이선스 화면" draggable="false"><h3>오픈소스 라이선스</h3><ul><li>앱에 넣은 글꼴과 코드의 목록이다</li><li>인터넷이 없어도 볼 수 있다</li></ul></article>
 <article class=""><p class="how">목록에서 한 줄을 누르면</p><img src="이미지/라이선스-원문.jpg" alt="라이선스 원문 화면" draggable="false"><h3>라이선스 원문</h3><ul><li>저작권 표시와 라이선스 본문을 원문 그대로 보여 준다</li></ul></article>
 </div></section>
+</main>
+<script>
+const EDGE = 2000, TOP = 64, PAD = 28
+const board = document.querySelector('main'), nav = document.querySelector('nav')
+let scale = 1, drag = null
+
+// 캔버스의 (x, y)를 창의 (cx, cy)에 맞춤
+function show(next, x, y, cx, cy) {
+  scale = Math.min(4, Math.max(.05, next))
+  board.style.transform = `scale(${scale})`
+  board.style.setProperty('--title', Math.min(3, Math.max(1, .6 / scale)))
+  document.body.style.width = board.offsetWidth * scale + EDGE * 2 + 'px'
+  document.body.style.height = board.offsetHeight * scale + EDGE * 2 + 'px'
+  scrollTo(x * scale + EDGE - cx, y * scale + EDGE - cy)
+}
+function zoom(ratio, cx = innerWidth / 2, cy = innerHeight / 2) {
+  show(scale * ratio, (scrollX + cx - EDGE) / scale, (scrollY + cy - EDGE) / scale, cx, cy)
+}
+function fit(el) {
+  const r = el.getBoundingClientRect(), w = innerWidth - PAD * 2, h = innerHeight - TOP - PAD * 2
+  show(Math.min(w * scale / r.width, h * scale / r.height),
+    (r.left + r.width / 2 + scrollX - EDGE) / scale, (r.top + r.height / 2 + scrollY - EDGE) / scale,
+    innerWidth / 2, TOP + PAD + h / 2)
+}
+
+nav.firstChild.onclick = () => fit(board)
+for (const section of document.querySelectorAll('section')) {
+  const button = document.createElement('button')
+  button.textContent = section.querySelector('h2').textContent
+  button.onclick = () => fit(section)
+  nav.append(button)
+}
+addEventListener('wheel', e => {
+  e.preventDefault()
+  zoom(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015)), e.clientX, e.clientY)
+}, { passive: false })
+addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse' && e.button === 0 && !nav.contains(e.target)) drag = e
+})
+addEventListener('pointermove', e => {
+  if (!drag) return
+  if (!(e.buttons & 1)) return drag = null
+  scrollBy(drag.clientX - e.clientX, drag.clientY - e.clientY)
+  drag = e
+})
+addEventListener('pointerup', () => drag = null)
+addEventListener('dblclick', e => {
+  const article = e.target.closest('article')
+  if (article) fit(article.querySelector('img'))
+})
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return
+  if (e.key === '0' || e.key === 'Escape') fit(board)
+  if (e.key === '+' || e.key === '=') zoom(1.25)
+  if (e.key === '-') zoom(.8)
+})
+history.scrollRestoration = 'manual'
+addEventListener('load', () => fit(board))
+</script>
 </html>
