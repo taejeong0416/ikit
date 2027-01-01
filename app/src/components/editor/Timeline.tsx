@@ -14,6 +14,7 @@ import {
 import { AndroidHaptics, performAndroidHapticsAsync, selectionAsync } from 'expo-haptics';
 import { Blend, Flag, Plus, VolumeX } from 'lucide-react-native';
 
+import { artOf } from '../../editor/artStickers';
 import { anchorRange, OVERLAY_NAME, type Overlay } from '../../editor/overlays';
 import { SOUND_NAME, soundRanges } from '../../editor/sounds';
 import {
@@ -92,7 +93,8 @@ type Touches = readonly { pageX: number; pageY: number }[];
 const fingerGap = ([a, b]: Touches) => Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY);
 
 const titleOf = ({ content }: Overlay) => {
-  if (content.kind === 'text' || content.kind === 'emoji') return content.text;
+  if ('text' in content) return content.text;
+  if (content.kind === 'art') return artOf(content.name).label;
   return OVERLAY_NAME[content.kind];
 };
 

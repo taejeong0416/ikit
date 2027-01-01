@@ -1,3 +1,4 @@
+import { addOverlay } from '../overlays';
 import { addCaption, createProject } from '../project';
 import { parse, serialize } from '../store';
 
@@ -32,6 +33,13 @@ test('속도와 전환, 얹은 요소, 소리, 가이드 체크가 없던 릴스
   const clips = project.clips.map(({ id, mediaId, start, end, muted }) => ({ id, mediaId, start, end, muted }));
   const saved = parse(JSON.stringify({ version: 1, updatedAt: 5, project: { ...rest, media, clips } }));
   expect(saved?.project).toEqual(project);
+});
+
+test('움직임 없이 저장된 얹은 요소는 움직이지 않는다', () => {
+  const { project: placed } = addOverlay(project, 1, { kind: 'emoji', text: '🎁' });
+  const { loop: _l, ...old } = placed.overlays[0];
+  const saved = parse(JSON.stringify({ version: 1, updatedAt: 5, project: { ...placed, overlays: [old] } }));
+  expect(saved?.project).toEqual(placed);
 });
 
 test.each([['{"version":1'], ['{}'], ['null'], ['{"version":2}'], ['{"version":1,"project":{"clips":[]}}']])(

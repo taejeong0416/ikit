@@ -24,6 +24,7 @@ import Rail from '../components/editor/Rail';
 import RecordPanel from '../components/editor/RecordPanel';
 import SoundSheet from '../components/editor/SoundSheet';
 import StickerSheet from '../components/editor/StickerSheet';
+import TitleSheet from '../components/editor/TitleSheet';
 import ToolBar, { toolsOf, type ToolKey } from '../components/editor/ToolBar';
 import TextSheet from '../components/editor/TextSheet';
 import { ITEM_WIDTH } from '../components/editor/ToolItem';
@@ -187,6 +188,7 @@ export default function EditorScreen({ initial, deal, onExported, onBack }: Prop
   const [writing, setWriting] = useState<Writing | null>(null);
   const [panel, setPanel] = useState<PanelKey | null>(null);
   const [stickerOpen, setStickerOpen] = useState(false);
+  const [titleOpen, setTitleOpen] = useState(false);
   const [soundSheet, setSoundSheet] = useState<'music' | 'effect' | null>(null);
   const [autoOpen, setAutoOpen] = useState(false);
   // 이보다 오래 쉬는 곳을 찾고, 그중 지우지 않기로 한 곳을 뺀다
@@ -610,8 +612,8 @@ export default function EditorScreen({ initial, deal, onExported, onBack }: Prop
     else togglePlay();
   };
 
-  const add = (content: Content) => {
-    const added = addOverlay(project, timeRef.current, content);
+  const add = (content: Content, rotation?: number) => {
+    const added = addOverlay(project, timeRef.current, content, rotation);
     commit(added.project);
     choose({ type: 'overlay', id: added.id });
     moveTo(timeForSelection(anchorRange(added.project, added.project.overlays.at(-1)!), timeRef.current));
@@ -866,7 +868,8 @@ export default function EditorScreen({ initial, deal, onExported, onBack }: Prop
     if (!writing) return;
     closeWriting();
     if (writing.kind === 'text') {
-      const trimmed = text.trim();
+      // 제목은 앞줄을 비우면 그 줄의 모양을 뺀다
+      const trimmed = text.trim() === '' ? '' : overlay?.content.kind === 'title' ? text.trimEnd() : text.trim();
       if (writing.id === null) {
         if (trimmed !== '') add({ kind: 'text', text: trimmed, ...TEXT_DEFAULTS });
       } else if (trimmed !== '') commit(editContent(project, writing.id, { text: trimmed }));
@@ -901,6 +904,7 @@ export default function EditorScreen({ initial, deal, onExported, onBack }: Prop
     if (tool === 'autoCaption') return setAutoOpen(true);
     if (tool === 'addText') return setWriting({ kind: 'text', id: null, text: '', version: 0 });
     if (tool === 'addSticker') return setStickerOpen(true);
+    if (tool === 'addTitle') return setTitleOpen(true);
     if (tool === 'addPhoto') return void addPhoto();
     if (tool === 'addBlur') return add({ kind: 'blur', shape: 'circle' });
     if (tool === 'addMusic') return setSoundSheet('music');
@@ -968,7 +972,7 @@ export default function EditorScreen({ initial, deal, onExported, onBack }: Prop
     }
     if (selection.type === 'overlay') {
       const { content } = project.overlays.find((o) => o.id === id)!;
-      if (tool === 'text' && content.kind === 'text') setWriting({ kind: 'text', id, text: content.text, version: 0 });
+      if (tool === 'text' && (content.kind === 'text' || content.kind === 'title')) setWriting({ kind: 'text', id, text: content.text, version: 0 });
       if (tool === 'raise') commit(raiseOverlay(project, id));
       if (tool === 'duplicate') {
         const copied = duplicateOverlay(project, id);
@@ -1168,6 +1172,7 @@ export default function EditorScreen({ initial, deal, onExported, onBack }: Prop
     } else if (renaming) setRenaming(false);
     else if (writing) closeWriting();
     else if (stickerOpen) setStickerOpen(false);
+    else if (titleOpen) setTitleOpen(false);
     else if (soundSheet) setSoundSheet(null);
     else if (autoOpen) setAutoOpen(false);
     else if (captionsOpen) setCaptionsOpen(false);
@@ -1661,7 +1666,7 @@ export default function EditorScreen({ initial, deal, onExported, onBack }: Prop
 
       {writing && (
         <TextSheet
-          title={writing.kind === 'text' ? '텍스트' : captionOrder > 0 ? `자막 ${captionOrder}/${inOrder.length}` : '새 자막'}
+          title={writing.kind === 'text' ? OVERLAY_NAME[overlay?.content.kind ?? 'text'] : captionOrder > 0 ? `자막 ${captionOrder}/${inOrder.length}` : '새 자막'}
           placeholder={writing.kind === 'text' ? '화면에 놓을 글을 입력해요' : '자막 문구를 입력해요'}
           multiline
           initialText={writing.text}
@@ -1691,6 +1696,16 @@ export default function EditorScreen({ initial, deal, onExported, onBack }: Prop
             add(content);
           }}
           onClose={() => setStickerOpen(false)}
+        />
+      )}
+      {titleOpen && fontMgr && (
+        <TitleSheet
+          fontMgr={fontMgr}
+          onPick={({ design, sample, rotation }) => {
+            setTitleOpen(false);
+            add({ kind: 'title', design, text: sample }, rotation);
+          }}
+          onClose={() => setTitleOpen(false)}
         />
       )}
       {soundSheet && (

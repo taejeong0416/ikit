@@ -1,10 +1,23 @@
-export type FontKey = 'pretendard' | 'wanted' | 'blackHan' | 'bagel' | 'doHyeon' | 'jua' | 'pen' | 'gaegu' | 'batang';
+export type FontKey =
+  | 'pretendard'
+  | 'wanted'
+  | 'blackHan'
+  | 'bagel'
+  | 'doHyeon'
+  | 'jua'
+  | 'pen'
+  | 'gaegu'
+  | 'batang'
+  | 'myeongjo'
+  | 'dokdo'
+  | 'dongle'
+  | 'cormorant';
 
 export const DEFAULT_FONT: FontKey = 'pretendard';
 
 // 모두 앱에 넣을 수 있는 OFL 글꼴. family는 Skia와 화면 글자가 함께 쓰는 이름이고,
 // grow는 같은 크기에서 작아 보이는 글꼴을 키우는 배율
-type TextFont = { key: FontKey; label: string; family: string; grow?: number; module: number };
+type TextFont = { key: FontKey; label: string; family: string; grow?: number; backup?: string; sample?: string; module: number };
 export const TEXT_FONTS: TextFont[] = [
   {
     key: 'pretendard',
@@ -61,9 +74,52 @@ export const TEXT_FONTS: TextFont[] = [
     family: 'GowunBatang',
     module: require('@expo-google-fonts/gowun-batang/400Regular/GowunBatang_400Regular.ttf'),
   },
+  {
+    key: 'myeongjo',
+    label: '명조',
+    family: 'NanumMyeongjo',
+    module: require('@expo-google-fonts/nanum-myeongjo/400Regular/NanumMyeongjo_400Regular.ttf'),
+  },
+  {
+    key: 'dokdo',
+    label: '독도',
+    family: 'Dokdo',
+    grow: 1.3,
+    module: require('@expo-google-fonts/dokdo/400Regular/Dokdo_400Regular.ttf'),
+  },
+  {
+    key: 'dongle',
+    label: '동글',
+    family: 'Dongle-Bold',
+    grow: 1.5,
+    module: require('@expo-google-fonts/dongle/700Bold/Dongle_700Bold.ttf'),
+  },
+  {
+    key: 'cormorant',
+    label: '영문 세리프',
+    family: 'CormorantGaramond-Medium',
+    grow: 1.15,
+    // 영문 글꼴에 없는 한글은 명조로 쓴다
+    backup: 'NanumMyeongjo',
+    sample: 'Aa',
+    module: require('@expo-google-fonts/cormorant-garamond/500Medium/CormorantGaramond_500Medium.ttf'),
+  },
 ];
 
+// 제목에만 쓰는 가는 글꼴
+export const TITLE_FONTS = [
+  { key: 'pretendard400', family: 'Pretendard-Title', module: require('../../assets/fonts/Pretendard-Regular.otf') },
+  { key: 'pretendard600', family: 'Pretendard-TitleSemi', module: require('../../assets/fonts/Pretendard-SemiBold.otf') },
+] as const;
+export type TitleFontKey = FontKey | (typeof TITLE_FONTS)[number]['key'];
+
 export const fontOf = (key: FontKey) => TEXT_FONTS.find((font) => font.key === key)!;
+export function familiesOf(key: TitleFontKey): string[] {
+  const thin = TITLE_FONTS.find((font) => font.key === key);
+  if (thin) return [thin.family];
+  const { family, backup } = fontOf(key as FontKey);
+  return backup ? [family, backup] : [family];
+}
 
 export const TEXT_COLORS: { value: string; label: string }[] = [
   { value: '#FFFFFF', label: '흰색' },

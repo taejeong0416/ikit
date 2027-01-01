@@ -15,6 +15,7 @@ import {
   Gauge,
   GalleryHorizontal,
   Grid3x3,
+  Heading,
   ImageIcon,
   Mic,
   Move,
@@ -36,6 +37,7 @@ import {
   TrendingUp,
   Type,
   Volume1,
+  Waves,
   WandSparkles,
   ZoomIn,
   type LucideIcon,
@@ -54,6 +56,7 @@ export type ToolKey =
   | 'cutEnd'
   | 'silence'
   | 'addText'
+  | 'addTitle'
   | 'addSticker'
   | 'addPhoto'
   | 'addBlur'
@@ -149,12 +152,13 @@ export function toolsOf({ project, selection, can, onTool, onPanel }: Options) {
 
   const overlay = ({ kind }: Content) =>
     some([
-      kind === 'text' && tool('text', '문구', Pencil),
+      (kind === 'text' || kind === 'title') && tool('text', '문구', Pencil),
       kind === 'text' && panel('style', '스타일', Type),
       kind === 'text' && panel('font', '글꼴', ALargeSmall),
       (kind === 'text' || kind === 'sticker') && panel('color', '색', Palette),
       kind === 'blur' && panel('shape', '모양', Grid3x3),
       panel('place', '크기', Move),
+      kind !== 'blur' && panel('loop', '움직임', Waves),
       kind !== 'blur' && panel('appear', '나타나기', Sparkles),
       tool('duplicate', '복제', Copy),
       kind !== 'blur' && tool('raise', '맨 위로', BringToFront, project.overlays.length === 1),
@@ -162,6 +166,7 @@ export function toolsOf({ project, selection, can, onTool, onPanel }: Options) {
     ]);
 
   const deco = [
+    tool('addTitle', '제목', Heading),
     tool('addText', '텍스트', Type),
     tool('addSticker', '스티커', Star),
     tool('addPhoto', '사진', ImageIcon),

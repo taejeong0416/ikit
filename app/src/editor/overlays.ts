@@ -10,6 +10,7 @@ import {
   type Spot,
 } from './project';
 import type { LabelStyle } from './labels';
+import type { OverlayLoop } from './loops';
 import { DEFAULT_FONT, type FontKey } from './textFonts';
 
 // duration은 타임라인의 길이(초)
@@ -19,14 +20,17 @@ export type OverlayMotion = 'none' | 'fade' | 'pop' | 'rise';
 export type BlurShape = 'circle' | 'square' | 'wide';
 export type Content =
   | { kind: 'text'; text: string; font: FontKey; color: string; style: LabelStyle }
+  // 줄마다 모양이 정해진 제목
+  | { kind: 'title'; design: string; text: string }
   | { kind: 'sticker'; name: string; color: string }
+  | { kind: 'art'; name: string }
   | { kind: 'emoji'; text: string }
   // aspect는 가로를 세로로 나눈 값
   | { kind: 'photo'; file: string; aspect: number }
   | { kind: 'blur'; shape: BlurShape };
 // x와 y는 화면 안의 가운데 위치(0-1), rotation은 도
 export type Place = { x: number; y: number; scale: number; rotation: number };
-export type Overlay = Anchor & Place & { motion: OverlayMotion; content: Content };
+export type Overlay = Anchor & Place & { motion: OverlayMotion; loop: OverlayLoop; content: Content };
 
 export const MIN_OVERLAY_SECONDS = 0.3;
 const NEW_OVERLAY_SECONDS = 3;
@@ -35,7 +39,9 @@ export const TEXT_DEFAULTS = { font: DEFAULT_FONT, color: '#FFFFFF', style: 'sha
 
 export const OVERLAY_NAME: Record<Content['kind'], string> = {
   text: '텍스트',
+  title: '제목',
   sticker: '스티커',
+  art: '스티커',
   emoji: '이모지',
   photo: '사진',
   blur: '모자이크',
@@ -76,14 +82,15 @@ export function trimAnchor<T extends Anchor>(project: Project, item: T, edge: Ed
   return { ...item, ...spotAt(project, next.start), duration: next.end - next.start };
 }
 
-export function addOverlay(project: Project, time: number, content: Content): { project: Project; id: string } {
+export function addOverlay(project: Project, time: number, content: Content, rotation = 0): { project: Project; id: string } {
   const overlay: Overlay = {
     ...newAnchor(project, time, 'o'),
     x: 0.5,
-    y: content.kind === 'text' ? 0.3 : 0.45,
+    y: content.kind === 'text' || content.kind === 'title' ? 0.3 : 0.45,
     scale: 1,
-    rotation: 0,
+    rotation,
     motion: 'none',
+    loop: 'none',
     content,
   };
   return { project: { ...project, overlays: [...project.overlays, overlay] }, id: overlay.id };

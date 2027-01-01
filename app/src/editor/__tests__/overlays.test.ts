@@ -1,3 +1,4 @@
+import { LOOPS, poseAt } from '../loops';
 import {
   addOverlay,
   anchorRange,
@@ -68,4 +69,23 @@ test('나타날 때 흐리게 시작하고, 가운데에서는 그대로이고, 
   expect(motionAt('fade', 2.9, 0.1).alpha).toBeLessThan(1);
   expect(motionAt('rise', 0, 3).dy).toBeGreaterThan(0);
   expect(motionAt('pop', 0, 3).scale).toBeLessThan(1);
+});
+
+test('움직임은 한 바퀴를 돌면 처음 모양으로 이어진다', () => {
+  expect(LOOPS).toHaveLength(10);
+  for (const { value, seconds } of LOOPS) {
+    const [first, last] = [poseAt(value, 0), poseAt(value, seconds - 1e-6)];
+    for (const key of ['dx', 'dy', 'sx', 'sy', 'turn'] as const) expect(last[key]).toBeCloseTo(first[key], 3);
+    expect(Math.abs(last.rotation - first.rotation) % 360).toBeCloseTo(value === 'spin' ? 360 : 0, 2);
+    expect(poseAt(value, seconds * 2.3)).toEqual(
+      Object.fromEntries(Object.entries(poseAt(value, seconds * 0.3)).map(([k, v]) => [k, expect.closeTo(v, 5)])),
+    );
+  }
+});
+
+test('고른 움직임만 요소를 움직인다', () => {
+  expect(poseAt('none', 0.7)).toEqual({ dx: 0, dy: 0, sx: 1, sy: 1, rotation: 0, turn: 0 });
+  expect(poseAt('float', 1.2).dy).toBeCloseTo(-0.12);
+  expect(poseAt('spin', 1).rotation).toBeCloseTo(90);
+  expect(poseAt('twist', 1.2).turn).toBeCloseTo(50);
 });

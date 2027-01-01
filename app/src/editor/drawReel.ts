@@ -1,6 +1,8 @@
 import type { FrameDrawer, VideoFrame } from '@azzapp/react-native-skia-video';
 import {
   ClipOp,
+  FilterMode,
+  MipmapMode,
   Skia,
   TileMode,
   type SkCanvas,
@@ -11,9 +13,12 @@ import {
   type SkTypefaceFontProvider,
 } from 'react-native-skia';
 
+import { artOf } from './artStickers';
 import { CAPTION_FONT_SIZE, CAPTION_PADDING, CAPTION_WIDTH, captionFrame } from './caption';
 import { isPlain, lookMatrix } from './color';
 import { drawLabel, fillPaint, makeLabel, makeParagraph, strokePaint, type Label } from './drawLabel';
+import { drawTitle, makeTitle, type Title } from './drawTitle';
+import { poseAt } from './loops';
 import { anchorRange, motionAt, type BlurShape, type Content, type Overlay } from './overlays';
 import {
   captionRanges,
@@ -32,6 +37,9 @@ const TEXT_SIZE = 88;
 const EMOJI_SIZE = 220;
 const STICKER_SIZE = 280;
 const PHOTO_WIDTH = 520;
+const ART_HEIGHT = { 입체: 320, 물건: 520 };
+// 옆으로 도는 요소를 보는 거리. 요소의 폭을 1로 본다
+const TURN_DISTANCE = 3.6;
 const BLUR_SIZE: Record<BlurShape, { width: number; height: number }> = {
   circle: { width: 340, height: 340 },
   square: { width: 340, height: 340 },
@@ -43,8 +51,9 @@ const BACKDROP_BLUR = 48;
 // 움직임이 끝날 때까지 커지는 비율
 const MOTION_ZOOM = 0.18;
 
-// 파일 이름으로 찾는 사진
+// 파일 이름으로 찾는 사진과 artKey로 찾는 스티커
 export type ReelImages = Record<string, SkImage | null>;
+export const artKey = (name: string) => `art:${name}`;
 export type ReelAssets = { fontMgr: SkTypefaceFontProvider; images: ReelImages };
 
 type CaptionDraw = Label & { id: string; start: number; end: number; position: CaptionPosition };
@@ -65,6 +74,7 @@ export type OverlayDraw = {
   width: number;
   height: number;
   label: Label | null;
+  title: Title | null;
   image: SkImage | null;
   path: SkPath | null;
   paint: SkPaint;
@@ -79,12 +89,21 @@ export type ReelScene = {
 };
 
 function overlayParts(content: Content, { fontMgr, images }: ReelAssets) {
-  const none = { label: null, image: null, path: null, paint: fillPaint('#000000') };
+  const none = { label: null, title: null, image: null, path: null, paint: fillPaint('#000000') };
   switch (content.kind) {
     case 'text': {
       const label = makeLabel(content.text, { ...content, fontSize: TEXT_SIZE }, fontMgr);
       const size = { width: label.width + 2 * CAPTION_PADDING, height: label.height + 2 * CAPTION_PADDING };
       return { ...none, ...size, label };
+    }
+    case 'title': {
+      const title = makeTitle(content.design, content.text, fontMgr);
+      return { ...none, width: title.width, height: title.height, title };
+    }
+    case 'art': {
+      const { group, aspect } = artOf(content.name);
+      const height = ART_HEIGHT[group];
+      return { ...none, width: height * aspect, height, image: images[artKey(content.name)] ?? null };
     }
     case 'emoji': {
       const look = { fontSize: EMOJI_SIZE, color: '#000000', font: null };
@@ -221,9 +240,10 @@ function drawOverlay(
   fade: SkPaint,
 ) {
   'worklet';
-  const { overlay, label, image, path, paint } = item;
+  const { overlay, label, title, image, path, paint } = item;
   const { content } = overlay;
   const motion = motionAt(overlay.motion, time - item.start, item.end - time);
+  const pose = poseAt(overlay.loop, time - item.start);
   const area = { x: -item.width / 2, y: -item.height / 2, width: item.width, height: item.height };
   canvas.save();
   if (motion.alpha < 1) {
@@ -233,6 +253,14 @@ function drawOverlay(
   canvas.translate(overlay.x * width, (overlay.y + motion.dy) * height);
   canvas.rotate(overlay.rotation, 0, 0);
   canvas.scale(overlay.scale * motion.scale, overlay.scale * motion.scale);
+  canvas.translate(pose.dx * item.width, pose.dy * item.height);
+  canvas.rotate(pose.rotation, 0, 0);
+  canvas.scale(pose.sx, pose.sy);
+  if (pose.turn !== 0) {
+    const turn = (pose.turn * Math.PI) / 180;
+    const depth = Math.sin(turn) / (TURN_DISTANCE * item.width);
+    canvas.concat([Math.cos(turn), 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, depth, 0, 0, 1]);
+  }
   if (content.kind === 'blur') {
     const r = content.shape === 'circle' ? item.width / 2 : BLUR_RADIUS;
     canvas.clipRRect({ rect: area, rx: r, ry: r }, ClipOp.Intersect, true);
@@ -240,8 +268,10 @@ function drawOverlay(
     canvas.restore();
   }
   if (label) drawLabel(canvas, label, -CAPTION_WIDTH / 2, -label.height / 2);
+  if (title) drawTitle(canvas, title);
   if (image) {
-    canvas.drawImageRect(image, { x: 0, y: 0, width: image.width(), height: image.height() }, area, paint);
+    const whole = { x: 0, y: 0, width: image.width(), height: image.height() };
+    canvas.drawImageRectOptions(image, whole, area, FilterMode.Linear, MipmapMode.Linear, paint);
   }
   if (path) {
     canvas.translate(area.x, area.y);

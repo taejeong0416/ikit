@@ -1,5 +1,5 @@
 // scripts/make-sounds.py로 합성한 효과음
-export const EFFECT_GROUPS = ['전환', '포인트', '알림', '긴장', '재미'] as const;
+export const EFFECT_GROUPS = ['전환', '포인트', '알림', '긴장', '재미', '만지기'] as const;
 
 export const EFFECTS = [
   { key: 'whoosh', label: '휙', group: '전환', tags: ['지나가기', '바람', '장면 바꾸기'], asset: require('../../assets/sounds/whoosh.m4a') },
@@ -34,5 +34,13 @@ export const EFFECTS = [
   { key: 'blip', label: '뿅', group: '재미', tags: ['게임', '등장', '사라짐'], asset: require('../../assets/sounds/blip.m4a') },
   { key: 'firework', label: '폭죽', group: '재미', tags: ['축하', '파티', '이벤트'], asset: require('../../assets/sounds/firework.m4a') },
   { key: 'sad', label: '빠밤', group: '재미', tags: ['슬픔', '실패', '트롬본', '망함'], asset: require('../../assets/sounds/sad.m4a') },
+  { key: 'tap', label: '손끝 톡', group: '만지기', tags: ['두드리기', '터치', '탭'], asset: require('../../assets/sounds/tap.m4a') },
+  { key: 'squish', label: '말랑 누르기', group: '만지기', tags: ['젤리', '쿠션', '스티커'], asset: require('../../assets/sounds/squish.m4a') },
+  { key: 'jelly', label: '젤리 흔들림', group: '만지기', tags: ['말랑', '탱글', '스티커'], asset: require('../../assets/sounds/jelly.m4a') },
+  { key: 'balloon', label: '풍선 문지르기', group: '만지기', tags: ['은박', '뽀득', '스티커'], asset: require('../../assets/sounds/balloon.m4a') },
+  { key: 'peel', label: '스티커 떼기', group: '만지기', tags: ['테이프', '붙이기', '포장'], asset: require('../../assets/sounds/peel.m4a') },
+  { key: 'snap', label: '똑딱 단추', group: '만지기', tags: ['가방', '파우치', '닫기'], asset: require('../../assets/sounds/snap.m4a') },
+  { key: 'mist', label: '미스트 뿌리기', group: '만지기', tags: ['스프레이', '향수', '화장품'], asset: require('../../assets/sounds/mist.m4a') },
+  { key: 'zipper', label: '지퍼 열기', group: '만지기', tags: ['가방', '파우치', '옷'], asset: require('../../assets/sounds/zipper.m4a') },
 ] as const;
 export type Effect = (typeof EFFECTS)[number];

@@ -10,7 +10,7 @@ const squeeze = (text: string) => text.replace(/\s/g, '');
 export function checkGuide(guide: Guide, project: Project): { phrases: GuideCheck[]; banned: GuideCheck[] } {
   const shown = new Set(captionRanges(project).map((range) => range.id));
   const captions = project.captions.filter((c) => shown.has(c.id)).map((c) => c.text);
-  const texts = project.overlays.flatMap(({ content }) => (content.kind === 'text' ? [content.text] : []));
+  const texts = project.overlays.flatMap(({ content }) => ('text' in content && content.kind !== 'emoji' ? [content.text] : []));
   const all = [...captions, ...texts].map(squeeze);
   const check = (text: string) => ({ text, found: all.some((line) => line.includes(squeeze(text))) });
   return { phrases: guide.phrases.map(check), banned: guide.banned.map(check) };

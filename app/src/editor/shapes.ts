@@ -122,3 +122,75 @@ export function handRing({ x, y, width, height }: Area, seed: number): string {
   });
   return `M${at(points[0])} ${curves.join(' ')}`;
 }
+
+// 붓펜으로 두른 듯 울퉁불퉁한 말풍선
+export function penCloud({ x, y, width, height }: Area, seed: number): string {
+  const random = randomOf(seed);
+  const [a, b] = [random() * 7, random() * 7];
+  const count = 28;
+  const points = Array.from({ length: count }, (_, i): Point => {
+    const angle = (i / count) * Math.PI * 2;
+    const reach = 1 + 0.035 * Math.sin(angle * 3 + a) + 0.025 * Math.sin(angle * 5 + b);
+    const side = (value: number) => Math.sign(value) * Math.abs(value) ** 0.62 * reach;
+    return [x + width / 2 + (side(Math.cos(angle)) * width) / 2, y + height / 2 + (side(Math.sin(angle)) * height) / 2];
+  });
+  const middle = (i: number): Point => {
+    const [from, to] = [points[i % count], points[(i + 1) % count]];
+    return [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
+  };
+  return `M${at(middle(0))} ${points.map((_, i) => `Q${at(points[(i + 1) % count])} ${at(middle(i + 1))}`).join(' ')} Z`;
+}
+
+// 작은 꼬리가 한쪽 아래에 달린 둥근 대화 말풍선
+export function chatBubble({ x, y, width, height }: Area, mine: boolean): string {
+  const r = height / 2;
+  const right = x + width;
+  const middle = y + r;
+  const pill = `M${at([x + r, y])} H${(right - r).toFixed(1)} A${r} ${r} 0 0 1 ${at([right - r, y + height])} H${(x + r).toFixed(1)} A${r} ${r} 0 0 1 ${at([x + r, y])} Z`;
+  const [edge, inward] = mine ? [right, -1] : [x, 1];
+  const tail: Point[] = [
+    [edge + inward * r * 0.86, middle + r * 0.71],
+    [edge + inward * r * 0.05, middle + r * 1.24],
+    [edge + inward * r * 0.21, middle + r * 0.12],
+  ];
+  return `${pill} ${polygon(mine ? tail.reverse() : tail)}`;
+}
+
+// 뾰족한 끝이 points개인 별
+export const star = (cx: number, cy: number, r: number, inner: number, points = 5, turn = 0) =>
+  polygon(
+    Array.from({ length: points * 2 }, (_, i): Point => {
+      const angle = (i * Math.PI) / points - Math.PI / 2 + turn;
+      const reach = i % 2 === 0 ? r : r * inner;
+      return [cx + Math.cos(angle) * reach, cy + Math.sin(angle) * reach];
+    }),
+  );
+
+// 바깥으로 풀리는 소용돌이
+export const spiral = (cx: number, cy: number, size: number) =>
+  `M${Array.from({ length: 91 }, (_, i) => {
+    const angle = (i / 90) * Math.PI * 3.2;
+    const reach = (0.9 + angle * 0.72) * size;
+    return at([cx + Math.cos(angle) * reach, cy + Math.sin(angle) * reach]);
+  }).join(' L')}`;
+
+// 하트 잎 네 장을 붙인 클로버의 잎 하나. 둘레를 돌며 네 번 그린다
+export function clover(cx: number, cy: number, size: number, turn: number): string {
+  const leaf: Point[][] = [
+    [[0, -0.8]],
+    [[-2.6, -3.4], [-5.4, -5.6], [-3.6, -8.4]],
+    [[-2.4, -10], [-0.6, -9.2], [0, -7.8]],
+    [[0.6, -9.2], [2.4, -10], [3.6, -8.4]],
+    [[5.4, -5.6], [2.6, -3.4], [0, -0.8]],
+  ];
+  return [0, 1, 2, 3]
+    .map((i) => {
+      const angle = turn + (i * Math.PI) / 2;
+      const move = ([x, y]: Point): Point => [
+        cx + (x * Math.cos(angle) - y * Math.sin(angle)) * size,
+        cy + (x * Math.sin(angle) + y * Math.cos(angle)) * size,
+      ];
+      return leaf.map((points, k) => `${k === 0 ? 'M' : 'C'}${points.map((p) => at(move(p))).join(' ')}`).join(' ');
+    })
+    .join(' ');
+}

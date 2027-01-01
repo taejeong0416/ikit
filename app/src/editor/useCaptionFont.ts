@@ -3,7 +3,7 @@ import { Asset } from 'expo-asset';
 import { loadAsync } from 'expo-font';
 import { Skia, type SkTypefaceFontProvider } from 'react-native-skia';
 
-import { TEXT_FONTS } from './textFonts';
+import { TEXT_FONTS, TITLE_FONTS } from './textFonts';
 
 async function load(): Promise<SkTypefaceFontProvider> {
   const fontMgr = Skia.TypefaceFontProvider.Make();
@@ -13,7 +13,7 @@ async function load(): Promise<SkTypefaceFontProvider> {
   );
   await Promise.all([
     screenFonts,
-    ...TEXT_FONTS.map(async ({ family, module }) => {
+    ...[...TEXT_FONTS, ...TITLE_FONTS].map(async ({ family, module }) => {
       const asset = Asset.fromModule(module);
       await asset.downloadAsync();
       const typeface = Skia.Typeface.MakeFromData(await Skia.Data.fromURI(asset.localUri ?? asset.uri));

@@ -17,6 +17,10 @@ const FONTS = [
   ['Nanum Pen Script', 'nanum-pen-script'],
   ['Gaegu', 'gaegu'],
   ['Gowun Batang', 'gowun-batang'],
+  ['Nanum Myeongjo', 'nanum-myeongjo'],
+  ['Dokdo', 'dokdo'],
+  ['Dongle', 'dongle'],
+  ['Cormorant Garamond', 'cormorant-garamond'],
 ];
 
 const APACHE = [

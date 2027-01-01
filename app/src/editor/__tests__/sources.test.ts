@@ -1,7 +1,9 @@
+import { ART_GROUPS, ART_STICKERS } from '../artStickers';
 import { EFFECT_GROUPS, EFFECTS } from '../effects';
 import { initialsOf, searchSources } from '../sources';
 import { EMOJIS, STICKER_GROUPS, STICKERS } from '../stickers';
 import { TEXT_FONTS } from '../textFonts';
+import { TITLE_GROUPS, TITLES } from '../titles';
 
 const items = [
   { label: '두둥', group: '긴장', tags: ['등장', '반전'] },
@@ -51,10 +53,10 @@ describe('소스 검색', () => {
 });
 
 describe('소스 목록', () => {
-  test('효과음 32개는 이름이 겹치지 않고 모두 분류가 있다', () => {
-    expect(EFFECTS).toHaveLength(32);
-    expect(new Set(EFFECTS.map((effect) => effect.key)).size).toBe(32);
-    expect(new Set(EFFECTS.map((effect) => effect.label)).size).toBe(32);
+  test('효과음 40개는 이름이 겹치지 않고 모두 분류가 있다', () => {
+    expect(EFFECTS).toHaveLength(40);
+    expect(new Set(EFFECTS.map((effect) => effect.key)).size).toBe(40);
+    expect(new Set(EFFECTS.map((effect) => effect.label)).size).toBe(40);
     for (const effect of EFFECTS) expect(EFFECT_GROUPS).toContain(effect.group);
   });
 
@@ -77,8 +79,26 @@ describe('소스 목록', () => {
     for (const emoji of EMOJIS) expect(emoji.label).toMatch(/[가-힣]/);
   });
 
-  test('글꼴은 아홉 가지다', () => {
-    expect(TEXT_FONTS).toHaveLength(9);
-    expect(new Set(TEXT_FONTS.map((font) => font.key)).size).toBe(9);
+  test('글꼴은 열세 가지다', () => {
+    expect(TEXT_FONTS).toHaveLength(13);
+    expect(new Set(TEXT_FONTS.map((font) => font.key)).size).toBe(13);
+  });
+
+  test('그림 스티커 36개는 이름이 겹치지 않고 모두 분류와 파일이 있다', () => {
+    expect(ART_STICKERS).toHaveLength(36);
+    expect(new Set(ART_STICKERS.map((sticker) => sticker.art)).size).toBe(36);
+    expect(new Set(ART_STICKERS.map((sticker) => sticker.label)).size).toBe(36);
+    for (const sticker of ART_STICKERS) {
+      expect(ART_GROUPS).toContain(sticker.group);
+      expect(sticker.asset).toBeTruthy();
+    }
+    expect(searchSources(ART_STICKERS, 'ㅎㅌ', null).map((sticker) => sticker.art)).toContain('heart-silver');
+  });
+
+  test('제목 열 가지는 이름이 겹치지 않고 모두 분류가 있다', () => {
+    expect(TITLES).toHaveLength(10);
+    expect(new Set(TITLES.map((title) => title.design)).size).toBe(10);
+    expect(new Set(TITLES.map((title) => title.label)).size).toBe(10);
+    for (const title of TITLES) expect(TITLE_GROUPS).toContain(title.group);
   });
 });

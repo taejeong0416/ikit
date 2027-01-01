@@ -52,6 +52,7 @@ import { TRANSITION_SECONDS, TRANSITIONS } from '../../editor/transition';
 import { colors, disabledOpacity, fonts, fontSize, hitArea, radius, size, space } from '../../theme';
 import FilterStrip from './FilterStrip';
 import LabelStrip from './LabelStrip';
+import LoopStrip from './LoopStrip';
 import Slider from './Slider';
 import ToolItem, { ICON_SIZE } from './ToolItem';
 
@@ -70,6 +71,7 @@ export type PanelKey =
   | 'size'
   | 'position'
   | 'appear'
+  | 'loop'
   | 'shape'
   | 'volume'
   | 'fade';
@@ -89,6 +91,7 @@ const TITLE: Record<PanelKey, string> = {
   size: '크기',
   position: '위치',
   appear: '나타나기',
+  loop: '움직임',
   shape: '모양',
   volume: '소리 크기',
   fade: '서서히',
@@ -371,9 +374,9 @@ export default function Panel(props: Props) {
     );
   const fontRow = (current: string, pick: (font: FontKey) => void) => (
     <Row>
-      {TEXT_FONTS.map(({ key, label, family }) => (
+      {TEXT_FONTS.map(({ key, label, family, sample = '가나' }) => (
         <ToolItem key={key} label={label} selected={key === current} onPress={() => pick(key)}>
-          <Text style={[styles.sample, { fontFamily: family }]}>가나</Text>
+          <Text style={[styles.sample, { fontFamily: family }]}>{sample}</Text>
         </ToolItem>
       ))}
     </Row>
@@ -579,6 +582,15 @@ export default function Panel(props: Props) {
             ),
           )}
         </Row>
+      );
+    }
+    if (panel === 'loop') {
+      return (
+        <LoopStrip
+          selected={current.loop}
+          art={content?.kind === 'art' ? content.name : undefined}
+          onPick={(loop) => edit.apply((p) => updateOverlay(p, id, (o) => ({ ...o, loop })))}
+        />
       );
     }
     if (content?.kind === 'text') {

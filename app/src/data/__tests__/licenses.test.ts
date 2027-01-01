@@ -18,8 +18,8 @@ test('앱에 넣은 패키지가 모두 목록에 있다. 실패하면 릴리스
   expect(missing).toEqual([]);
 });
 
-test('편집기 글꼴 아홉 가지에 저작권 표시와 OFL 본문이 있다', () => {
-  expect(fonts.flatMap(({ names }) => names)).toHaveLength(9);
+test('편집기 글꼴 열세 가지에 저작권 표시와 OFL 본문이 있다', () => {
+  expect(fonts.flatMap(({ names }) => names)).toHaveLength(13);
   for (const { text } of fonts) {
     expect(text).toMatch(/copyright/i);
     expect(text).toContain('SIL OPEN FONT LICENSE');

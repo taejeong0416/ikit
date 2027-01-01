@@ -21,12 +21,13 @@ import {
   handLine,
   handRing,
   markerBand,
+  penCloud,
   seedOf,
   tape,
   tornPaper,
   type Area,
 } from './shapes';
-import { contrastOf, fontOf, type FontKey } from './textFonts';
+import { contrastOf, familiesOf, fontOf, type FontKey } from './textFonts';
 
 export type LabelLook = {
   style: LabelStyle;
@@ -39,8 +40,8 @@ export type LabelLook = {
   accent?: string;
 };
 
-type Shape = { path: SkPath; paint: SkPaint; dx: number; dy: number };
-type Layer = { paragraph: SkParagraph; dx: number; dy: number };
+export type Shape = { path: SkPath; paint: SkPaint; dx: number; dy: number };
+export type Layer = { paragraph: SkParagraph; dx: number; dy: number };
 // 왼쪽 위를 문단의 자리에 맞추고 under, layers, over 순서로 그린다
 export type Label = { under: Shape[]; layers: Layer[]; over: Shape[]; width: number; height: number };
 
@@ -50,7 +51,7 @@ const BOX_RADIUS = 12;
 const BOX_OPACITY = 0.6;
 // 줄마다 바탕을 까는 스타일의 줄 높이
 const LINED = 1.42;
-const LINED_STYLES: LabelStyle[] = ['invert', 'paper', 'torn', 'tape'];
+const LINED_STYLES: LabelStyle[] = ['invert', 'paper', 'torn', 'tape', 'block'];
 const BIG = 1.3;
 // 단어 둘레에 덧그리는 강조가 윗줄과 아랫줄에 닿지 않는 줄 높이
 const ROOMY = 1.36;
@@ -79,11 +80,47 @@ function shadowPaint(opacity: number, blur: number): SkPaint {
   return paint;
 }
 
+const CRAYON = `
+uniform float size;
+uniform float3 color;
+float hash(float2 p) {
+  return fract(sin(dot(p, float2(12.99, 78.23))) * 43758.5);
+}
+float cloud(float2 p) {
+  float2 i = floor(p);
+  float2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + float2(1, 0)), f.x), mix(hash(i + float2(0, 1)), hash(i + 1.0), f.x), f.y);
+}
+half4 main(float2 at) {
+  float2 p = at / size;
+  float grain = cloud(p * float2(30, 40)) * 0.65 + cloud(p * float2(66, 84)) * 0.35;
+  float alpha = 1.0 - 0.9 * smoothstep(0.66, 0.8, grain);
+  return half4(half3(color * alpha), half(alpha));
+}`;
+const crayonEffect = Skia.RuntimeEffect.Make(CRAYON)!;
+
+// 글자 결이 글자를 따라 움직이게 글자의 좌표로 그린다
+export function crayonPaint(color: string, fontSize: number, width = 0): SkPaint {
+  const paint = width > 0 ? strokePaint(color, width) : fillPaint(color);
+  const [r, g, b] = Skia.Color(color);
+  paint.setShader(crayonEffect.makeShader([fontSize, r, g, b]));
+  // 가장자리를 거칠게 한다
+  if (width > 0) paint.setPathEffect(Skia.PathEffect.MakeDiscrete(fontSize * 0.07, fontSize * 0.022, 3));
+  return paint;
+}
+
+export function blurStroke(color: string, width: number, blur: number): SkPaint {
+  const paint = strokePaint(color, width);
+  paint.setMaskFilter(Skia.MaskFilter.MakeBlur(BlurStyle.Normal, blur, true));
+  return paint;
+}
+
 type TextLook = { fontSize: number; color: string; font: FontKey | null; lineHeight?: number };
 // 강조한 단어에 따로 입히는 모양. gap은 앞뒤 빈칸을 넓히는 거리
 type MarkLook = { marks: number[]; color: string; scale: number; gap: number };
 // plain과 plainMark는 테두리와 그림자 없이 자리만 차지하게 둔다
-type Ink = { stroke?: number; shadow?: boolean; plain?: boolean; plainMark?: boolean };
+type Ink = { stroke?: number; blur?: number; crayon?: boolean; shadow?: boolean; plain?: boolean; plainMark?: boolean };
 
 // 끄는 동안 같은 글을 다시 배치하지 않는다
 const MAX_PARAGRAPHS = 200;
@@ -110,14 +147,16 @@ export function makeParagraph(
       color: Skia.Color(hidden ? 'transparent' : color),
       letterSpacing: gap,
       fontSize: look.fontSize * (font?.grow ?? 1) * scale,
-      fontFamilies: font ? [font.family] : [],
+      fontFamilies: look.font ? familiesOf(look.font) : [],
       shadows:
         ink.shadow && !plain
           ? [{ color: Skia.Color('rgba(0, 0, 0, 0.7)'), offset: { x: 0, y: 3 }, blurRadius: 14 }]
           : [],
       ...(look.lineHeight && { heightMultiplier: look.lineHeight, halfLeading: true }),
     };
-    if (ink.stroke && !hidden) builder.pushStyle(style, strokePaint(color, ink.stroke));
+    if (ink.crayon && !hidden) builder.pushStyle(style, crayonPaint(color, look.fontSize, ink.stroke));
+    else if (ink.blur && ink.stroke && !hidden) builder.pushStyle(style, blurStroke(color, ink.stroke, ink.blur));
+    else if (ink.stroke && !hidden) builder.pushStyle(style, strokePaint(color, ink.stroke));
     else builder.pushStyle(style);
     builder.addText(part).pop();
   };
@@ -159,11 +198,11 @@ const grow = ({ x, y, width, height }: Area, h: number, v: number): Area => ({
   height: height + 2 * v,
 });
 
-const pathOf = (svg: string) => Skia.Path.MakeFromSVGString(svg)!;
+export const pathOf = (svg: string) => Skia.Path.MakeFromSVGString(svg)!;
 const roundPath = ({ x, y, width, height }: Area, r: number) =>
   Skia.Path.RRect({ rect: { x, y, width, height }, rx: r, ry: r });
 
-const shape = (path: SkPath, paint: SkPaint, dx = 0, dy = 0): Shape => ({ path, paint, dx, dy });
+export const shape = (path: SkPath, paint: SkPaint, dx = 0, dy = 0): Shape => ({ path, paint, dx, dy });
 const withShadow = (path: SkPath, paint: SkPaint, size: number) => [
   shape(path, shadowPaint(0.34, size * 0.1), 0, size * 0.07),
   shape(path, paint),
@@ -192,6 +231,17 @@ function backdrop({ style, color, fontSize }: LabelLook, paragraph: SkParagraph,
       return [shape(roundPath(block, BOX_RADIUS), fillPaint(contrastOf(color), BOX_OPACITY))];
     case 'bubble':
       return withShadow(pathOf(bubble(block)), fillPaint(color), fontSize);
+    case 'pen':
+      return [
+        shape(pathOf(penCloud(grow(block, fontSize * 0.3, 0), seed)), fillPaint(color)),
+        ...(contrastOf(color) === INK
+          ? [shape(pathOf(penCloud(grow(block, fontSize * 0.3, 0), seed)), strokePaint(INK, fontSize * 0.05))]
+          : []),
+      ];
+    case 'block':
+      return perLine(fontSize * 0.04, ({ x, y, width, height }) => [
+        shape(Skia.Path.Rect({ x, y, width, height }), fillPaint(color)),
+      ]);
     case 'invert':
       // 줄끼리 이어 붙인다
       return perLine(-2, (line) => [shape(roundPath(line, fontSize * 0.22), fillPaint(color))]);
@@ -271,7 +321,7 @@ export function makeLabel(text: string, look: LabelLook, fontMgr: SkTypefaceFont
   const display = toDisplayText(text);
   const seed = seedOf(text);
   const marks = look.marks ?? [];
-  const onFill = LINED_STYLES.includes(style) || style === 'bubble';
+  const onFill = LINED_STYLES.includes(style) || style === 'bubble' || style === 'pen';
   const base: TextLook = {
     fontSize,
     font,
@@ -288,7 +338,11 @@ export function makeLabel(text: string, look: LabelLook, fontMgr: SkTypefaceFont
   const gap = emphasis === 'cutout' ? 0.16 : emphasis === 'marker' || emphasis === 'ring' ? 0.1 : 0;
   const mark: MarkLook | null = marks.length > 0 ? { marks, color: inked, scale, gap: gap * fontSize } : null;
 
-  const fill = makeParagraph(display, base, fontMgr, mark, { shadow: style === 'shadow', plainMark: covered });
+  const fill = makeParagraph(display, base, fontMgr, mark, {
+    shadow: style === 'shadow',
+    crayon: style === 'crayon',
+    plainMark: covered,
+  });
   const outline = (stroke: string, width: number, shift = 0, down = shift, only: Ink = {}): Layer => {
     const ink = { plainMark: covered, ...only, stroke: fontSize * width };
     const marking = mark && { ...mark, color: stroke };
@@ -296,6 +350,15 @@ export function makeLabel(text: string, look: LabelLook, fontMgr: SkTypefaceFont
   };
   const layers: Layer[] = [];
   if (style === 'outline') layers.push(outline(contrastOf(color), 0.16));
+  if (style === 'thin') layers.push(outline(contrastOf(color), 0.07));
+  if (style === 'glow') {
+    const light = contrastOf(color) === INK ? color : PAPER;
+    layers.push(outline(light, 0.2, 0, 0, { blur: fontSize * 0.08 }), outline(contrastOf(color), 0.05));
+  }
+  if (style === 'crayon') {
+    const ink = { crayon: true, stroke: fontSize * 0.03, plainMark: covered };
+    layers.push({ paragraph: makeParagraph(display, base, fontMgr, mark, ink), dx: 0, dy: 0 });
+  }
   if (style === 'sticker') {
     // 흰 테두리에 묻히는 밝은 글자에만 가는 먹선을 두른다
     const only = { plain: contrastOf(base.color) !== INK, plainMark: covered || contrastOf(inked) !== INK };
@@ -323,7 +386,7 @@ export function makeLabel(text: string, look: LabelLook, fontMgr: SkTypefaceFont
   };
 }
 
-function drawShapes(canvas: SkCanvas, shapes: Shape[]) {
+export function drawShapes(canvas: SkCanvas, shapes: Shape[]) {
   'worklet';
   for (const { path, paint, dx, dy } of shapes) {
     canvas.translate(dx, dy);

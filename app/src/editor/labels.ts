@@ -8,7 +8,12 @@ export type LabelStyle =
   | 'sticker'
   | 'tape'
   | 'bubble'
-  | 'pop';
+  | 'pop'
+  | 'thin'
+  | 'glow'
+  | 'crayon'
+  | 'block'
+  | 'pen';
 export type Emphasis = 'color' | 'big' | 'marker' | 'underline' | 'cutout' | 'ring' | 'dots';
 
 // emphasis는 스타일을 고를 때 함께 정하는 강조 모양
@@ -23,6 +28,11 @@ export const LABEL_STYLES: { value: LabelStyle; label: string; emphasis: Emphasi
   { value: 'tape', label: '테이프', emphasis: 'marker' },
   { value: 'bubble', label: '말풍선', emphasis: 'marker' },
   { value: 'pop', label: '입체', emphasis: 'big' },
+  { value: 'thin', label: '가는 선', emphasis: 'color' },
+  { value: 'glow', label: '빛', emphasis: 'color' },
+  { value: 'crayon', label: '크레용', emphasis: 'color' },
+  { value: 'block', label: '각진 바탕', emphasis: 'marker' },
+  { value: 'pen', label: '펜 말풍선', emphasis: 'marker' },
 ];
 export const styleOf = (value: LabelStyle) => LABEL_STYLES.find((style) => style.value === value)!;
 

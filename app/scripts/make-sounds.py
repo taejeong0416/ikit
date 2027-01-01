@@ -280,6 +280,106 @@ def sad():
     return room(mix(2.4, *notes), 0.6, 0.15)
 
 
+def reson(x, *modes):
+    """물체가 울리는 소리. modes는 (높이, 줄어드는 시간, 크기)"""
+    out = np.zeros(len(x))
+    for freq, seconds, gain in modes:
+        r = np.exp(-1 / (RATE * seconds))
+        y = lfilter([1 - r], [1, -2 * r * np.cos(2 * np.pi * freq / RATE), r * r], x)
+        out += gain * y / (np.abs(y).max() + 1e-9)
+    return out
+
+
+def hit(seconds, ms=2):
+    x = np.zeros(int(RATE * seconds))
+    n = int(RATE * ms / 1000)
+    x[:n] = rng.standard_normal(n) * np.hanning(2 * n)[n:]
+    return x
+
+
+def grains(seconds, rate, low, high, shape, size=0.006):
+    """작은 알갱이가 부딪히는 소리. rate는 초당 개수, shape는 시간에 따른 빈도와 세기"""
+    out = np.zeros(int(RATE * seconds))
+    for at in np.sort(rng.random(int(rate * seconds))) * seconds:
+        k = shape(at / seconds)
+        if rng.random() > k:
+            continue
+        grain = noise(size, low, high) * decay(size, 4 / size)
+        i = int(at * RATE)
+        grain = grain[: len(out) - i]
+        out[i : i + len(grain)] += grain * k * rng.random() ** 1.5
+    return out
+
+
+def tap():
+    knock = reson(hit(0.16, 3), (210, 0.02, 1), (540, 0.012, 0.6), (1250, 0.006, 0.35))
+    return mix(0.16, (0, knock, 1), (0, noise(0.03, 1500, 6000) * decay(0.03, 200), 0.25))
+
+
+def squish():
+    s = 0.2
+    x = t(s)
+    wet = band(rng.standard_normal(len(x)), 500, 2600) * np.exp(-(((x - 0.03) / 0.025) ** 2))
+    body = sine(260 + 520 * (x / s) ** 0.6, s) * np.sin(np.pi * np.minimum(1, x / s)) ** 0.6 * decay(s, 7)
+    return mix(s, (0, body, 1), (0, wet, 0.3))
+
+
+def jelly():
+    s = 0.55
+    x = t(s)
+    freq = 330 * (1 + 0.22 * np.sin(2 * np.pi * 13 * x) * np.exp(-x * 7))
+    return (sine(freq, s) + 0.35 * sine(2 * freq, s)) * decay(s, 7.5) * env(s, 0.004, 0.05)
+
+
+def balloon():
+    # 풍선을 손으로 문지를 때처럼 붙었다 떨어지기를 되풀이한다
+    s = 0.4
+    x = t(s)
+    freq = 620 + 260 * np.sin(np.pi * x / s) + 40 * np.sin(2 * np.pi * 17 * x)
+    saw = 2 * ((np.cumsum(freq) / RATE) % 1) - 1
+    return band(np.tanh(1.5 * saw), 500, 3200) * (0.5 + 0.5 * np.sin(2 * np.pi * 8 * x - 1.2)) ** 0.8 * env(s, 0.02, 0.08)
+
+
+def peel():
+    s = 0.42
+    x = t(s) / s
+    tear = grains(s, 1500, 900, 6000, lambda p: 0.25 + 0.75 * p, 0.005)
+    lift = noise(s, 700, 3500) * (0.2 + 0.8 * x**2)
+    pull = (tear / tear.std() + 0.5 * lift / lift.std()) * env(s, 0.02, 0.015)
+    return mix(s + 0.08, (0, pull, 1), (s - 0.02, reson(hit(0.1), (420, 0.012, 1), (980, 0.008, 0.5)), 0.8))
+
+
+def snap():
+    first = reson(hit(0.05, 1), (2300, 0.005, 1), (5200, 0.003, 0.5))
+    second = reson(hit(0.1, 1.5), (1350, 0.011, 1), (3100, 0.007, 0.7), (420, 0.012, 0.5))
+    return mix(0.14, (0, first, 0.55), (0.032, second, 1))
+
+
+def mist():
+    def puff(s=0.3):
+        x = t(s)
+        return noise(s, 3200, 12000) * np.minimum(1, x / 0.012) * np.exp(-np.maximum(0, x - 0.09) * 22)
+    press = reson(hit(0.05, 1), (1900, 0.004, 1), (3300, 0.003, 0.6))
+    return mix(0.82, (0, press, 0.3), (0.012, puff(), 1), (0.38, press, 0.25), (0.392, puff(), 0.9))
+
+
+def zipper():
+    s = 0.58
+    x = t(s) / s
+    teeth = np.zeros(int(RATE * s))
+    at = 0.0
+    while at < s - 0.01:
+        p = at / s
+        tooth = reson(hit(0.012, 0.7), (1500 + 1900 * p, 0.0016, 1), (4200 + 1400 * p, 0.0011, 0.8))
+        i = int(at * RATE)
+        tooth = tooth[: len(teeth) - i]
+        teeth[i : i + len(tooth)] += tooth * (0.5 + 0.5 * rng.random())
+        at += 1 / (70 + 150 * np.sin(np.pi * min(1, p * 1.1)) ** 0.8)
+    slide = noise(s, 1800, 7000) * np.sin(np.pi * x) ** 0.6
+    pull = (teeth / teeth.std() + 0.35 * slide / slide.std()) * env(s, 0.01, 0.02)
+    return mix(s + 0.07, (0, pull, 1), (s - 0.01, reson(hit(0.07), (900, 0.01, 1), (2600, 0.006, 0.6)), 0.7))
+
+
 def k_weighted(sound):
     """사람 귀가 크게 듣는 대역에 무게를 둔다(ITU-R BS.1770)"""
     k = np.tan(np.pi * 1681.97 / RATE)
@@ -302,7 +402,8 @@ def loudness(sound):
     return -0.691 + 10 * np.log10(np.convolve(power, np.ones(width) / width, "valid").max())
 
 SOUNDS = [pop, click, whoosh, swish, ding, dingdong, sparkle, correct, wrong, boom, dudung, shutter, typing, countdown, riser,
-          bubble, pong, boing, blip, twinkle, tada, notify, coin, page, scratch, glitch, heartbeat, tick, beep, bass, firework, sad]
+          bubble, pong, boing, blip, twinkle, tada, notify, coin, page, scratch, glitch, heartbeat, tick, beep, bass, firework, sad,
+          tap, squish, jelly, balloon, peel, snap, mist, zipper]
 
 LOUDNESS = -11
 OUT.mkdir(parents=True, exist_ok=True)
