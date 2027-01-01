@@ -1,9 +1,14 @@
-"""앱에 넣는 효과음을 합성해 assets/sounds에 m4a로 저장한다. numpy와 ffmpeg가 필요하다."""
+"""앱에 넣는 효과음을 합성하거나 CC0 음원에서 받아 assets/sounds에 m4a로 저장한다. numpy, scipy, ffmpeg가 필요하다."""
 import subprocess
+import tempfile
 import wave
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import quote
+from urllib.request import urlopen
 
 import numpy as np
+from scipy.ndimage import maximum_filter1d, uniform_filter1d
 from scipy.signal import fftconvolve, lfilter
 
 RATE = 44100
@@ -405,21 +410,127 @@ SOUNDS = [pop, click, whoosh, swish, ding, dingdong, sparkle, correct, wrong, bo
           bubble, pong, boing, blip, twinkle, tada, notify, coin, page, scratch, glitch, heartbeat, tick, beep, bass, firework, sad,
           tap, squish, jelly, balloon, peel, snap, mist, zipper]
 
+# CC0와 퍼블릭 도메인 음원만 모은 저장소
+SOURCE = "https://raw.githubusercontent.com/Robj1925/free-sfx-library/813cc8a0956de622a273504a2d173e1462894e3b/sounds/"
+KIT = "soundkit/sfx/"
+MOTION = "barty-motion-graphics/"
+MIXED = "lavender-cc0-sounds/"
+SHOP = MIXED + "BB_Retail Therapy Sample Pack/"
+SLIME = MIXED + "40-cc0-water-splash-slime-sfx/"
+WHISTLE = MIXED + "bb - Slide Whistle (Aug 2021)/"
+CUTTER = MIXED + "Micro Pack - Paper Cutter/"
+OPEN = {
+    "swish2": MOTION + "transition/fs-786514-swoosh-v2.ogg",
+    "riser": KIT + "cinematic-tension-riser.wav",
+    "riser2": KIT + "abstract-movement-riser.wav",
+    "bubble": KIT + "bubble-1-2.wav",
+    "rewind": KIT + "record-rewind-whoosh.wav",
+    "glitch": KIT + "glitch-transition-fx.wav",
+    "cloth": "jinglescript-sfx/cloth-1.wav",
+    "flap": KIT + "fast-cloth-whoosh.wav",
+    "pop2": KIT + "crisp-mouth-pop.wav",
+    "pong": KIT + "low-bubble-pop.wav",
+    "pong2": MOTION + "pop/fs-447910-plop.ogg",
+    "click": KIT + "standard-mouse-click.wav",
+    "shutter2": KIT + "camera-shutter-snap.wav",
+    "typing": MOTION + "typing/fs-447909-keyboard-typing.ogg",
+    "typing2": KIT + "mechanical-keyboard-keystroke.wav",
+    "fingersnap": KIT + "finger-snap.wav",
+    "rip": KIT + "paper-rip.wav",
+    "crumple": KIT + "paper-crumple.wav",
+    "cut": CUTTER + "Cut Paper 8.wav",
+    "pen": MIXED + "bb - Books Paper Writing (Jan 2021)/Fine Felt Tip Scribbles 1.wav",
+    "waterdrop": KIT + "waterdrop-ui-click.wav",
+    "ding2": KIT + "glass-ding.wav",
+    "ding3": KIT + "microwave-ding.wav",
+    "ding4": MIXED + "100-CC0-SFX/bell_02.ogg",
+    "dingdong2": MOTION + "ui-blip/kenney-digital-twotone1.ogg",
+    "notify2": KIT + "bright-notification-chime.wav",
+    "correct2": KIT + "confirm-ui-chime.wav",
+    "correct3": KIT + "glockenspiel-success-chime.wav",
+    "wrong": KIT + "wrong-answer-buzzer.wav",
+    "dudung2": MOTION + "impact/fs-222517-dramatic-hit.ogg",
+    "dudung3": "sfx-kit/cinematic-hits/cinematic-drum-big.wav",
+    "bass2": "sfx-kit/booms-and-bass/bass-808-medium.wav",
+    "tick2": MOTION + "tick/fs384187.ogg",
+    "drumroll": KIT + "snare-drumroll.wav",
+    "sparkle2": KIT + "sparkle-1.wav",
+    "sparkle3": KIT + "cartoon-wink-sparkle.wav",
+    "sparkle4": KIT + "achievement-sparkle.wav",
+    "tada2": KIT + "brass-fanfare-stinger.wav",
+    "boing2": "sfx-kit/bounce-spin-zoom/move-spring.wav",
+    "blip2": KIT + "cartoon-pop-up-appearance.wav",
+    "blip3": KIT + "cute-pop-up-zip.wav",
+    "firework2": KIT + "party-popper-pop-with-air-rush.wav",
+    "sad2": WHISTLE + "Wobble Fall.wav",
+    "rimshot": KIT + "bah-dum-tss-sting.wav",
+    "clap": KIT + "crowd-clapping.wav",
+    "cork": KIT + "champagne-cork-pop.wav",
+    "whistleup": WHISTLE + "Fast Rise.wav",
+    "whistledown": WHISTLE + "Fast Drop.wav",
+    "tap2": KIT + "soft-ui-tap.wav",
+    "squish2": SLIME + "slime_01.ogg",
+    "squish3": SLIME + "slime_06.ogg",
+    "squish4": MIXED + "80-CC0-RPG-SFX/creature_slime_03.ogg",
+    "jelly2": SLIME + "slime_12.ogg",
+    "jelly3": MIXED + "80-CC0-RPG-SFX/creature_slime_01.ogg",
+    "balloon": MIXED + "100-CC0-wood-metal-SFX/wood_squeak_01.ogg",
+    "peel2": MIXED + "Micro Pack - CaptSubtle - Melon/Peel Sticker 2.wav",
+    "snap2": KIT + "small-padlock-opening.wav",
+    "snap3": MIXED + "bb - Pill Bottles (Jun 2021)/Cap Click 1.wav",
+    "zipper": "sfx-kit/everyday-props/props-zip.wav",
+    "lid": SHOP + "Cork Lid 1.wav",
+    "case": SHOP + "Plastic Case 2.wav",
+    "wrap": SHOP + "Crinkle Plastic 5.wav",
+    "glass": "jinglescript-sfx/glass-clink.wav",
+}
+
 LOUDNESS = -11
-OUT.mkdir(parents=True, exist_ok=True)
-for make in SOUNDS:
-    sound = make()
-    edge = int(RATE * 0.003)
-    sound[:edge] *= np.linspace(0, 1, edge)
-    sound[-edge:] *= np.linspace(1, 0, edge)
-    # 귀로 듣는 크기를 맞추되 가장 큰 값이 넘치지 않게 한다
-    gain = min(0.7 / np.abs(sound).max(), 10 ** ((LOUDNESS - loudness(sound)) / 20))
-    pcm = (sound * gain * 32767).astype("<i2")
-    path = OUT / f"{make.__name__}.wav"
+PEAK = 0.7
+
+
+def save(name, sound, *codec):
+    path = OUT / f"{name}.wav"
     with wave.open(str(path), "wb") as f:
         f.setnchannels(1)
         f.setsampwidth(2)
         f.setframerate(RATE)
-        f.writeframes(pcm.tobytes())
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-c:a", "aac", "-b:a", "96k", path.with_suffix(".m4a")], check=True)
+        f.writeframes((sound * 32767).astype("<i2").tobytes())
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-c:a", "aac", *codec, path.with_suffix(".m4a")], check=True)
     path.unlink()
+
+
+def download(name, folder):
+    raw = Path(folder) / f"{name}{Path(OPEN[name]).suffix}"
+    with urlopen(SOURCE + quote(OPEN[name]), timeout=60) as response:
+        raw.write_bytes(response.read())
+    command = ["ffmpeg", "-v", "error", "-i", raw, "-ac", "1", "-ar", str(RATE), "-f", "f32le", "-"]
+    sound = np.frombuffer(subprocess.run(command, capture_output=True, check=True).stdout, "<f4").astype(float)
+    # 앞뒤의 조용한 구간 제외
+    heard = np.flatnonzero(np.abs(sound) > np.abs(sound).max() * 0.01)
+    sound = sound[max(0, heard[0] - int(RATE * 0.005)) : heard[-1] + int(RATE * 0.03)].copy()
+    edge = min(int(RATE * 0.02), len(sound) // 4)
+    sound[-edge:] *= np.linspace(1, 0, edge)
+    # 순간만 튀어 작게 들리는 녹음은 튀는 곳을 누르고 키운다
+    width = int(RATE * 0.002)
+    for _ in range(6):
+        sound *= min(10 ** ((LOUDNESS - loudness(sound)) / 20), PEAK / np.abs(sound).max() * 10 ** (4 / 20))
+        sound /= np.maximum(1, uniform_filter1d(maximum_filter1d(np.abs(sound), 2 * width + 1), width) / PEAK)
+    # 기본 coder는 짧은 소리의 최대값을 1보다 크게 만든다
+    save(name, sound, "-b:a", "128k", "-aac_coder", "fast")
+
+
+OUT.mkdir(parents=True, exist_ok=True)
+for make in SOUNDS:
+    # 난수 순서가 바뀌지 않게 받은 소리로 바꾼 것도 만든다
+    sound = make()
+    if make.__name__ in OPEN:
+        continue
+    edge = int(RATE * 0.003)
+    sound[:edge] *= np.linspace(0, 1, edge)
+    sound[-edge:] *= np.linspace(1, 0, edge)
+    # 귀로 듣는 크기를 맞추되 가장 큰 값이 넘치지 않게 한다
+    save(make.__name__, sound * min(PEAK / np.abs(sound).max(), 10 ** ((LOUDNESS - loudness(sound)) / 20)), "-b:a", "96k")
+
+with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(8) as pool:
+    list(pool.map(lambda name: download(name, folder), OPEN))

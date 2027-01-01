@@ -54,10 +54,10 @@ describe('소스 검색', () => {
 });
 
 describe('소스 목록', () => {
-  test('효과음 40개는 이름이 겹치지 않고 모두 분류가 있다', () => {
-    expect(EFFECTS).toHaveLength(40);
-    expect(new Set(EFFECTS.map((effect) => effect.key)).size).toBe(40);
-    expect(new Set(EFFECTS.map((effect) => effect.label)).size).toBe(40);
+  test('효과음 94개는 이름이 겹치지 않고 모두 분류가 있다', () => {
+    expect(EFFECTS).toHaveLength(94);
+    expect(new Set(EFFECTS.map((effect) => effect.key)).size).toBe(94);
+    expect(new Set(EFFECTS.map((effect) => effect.label)).size).toBe(94);
     for (const effect of EFFECTS) expect(EFFECT_GROUPS).toContain(effect.group);
   });
 
