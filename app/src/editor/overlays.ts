@@ -1,5 +1,6 @@
 import {
   clipIndexAt,
+  clipRanges,
   newId,
   sourceTime,
   spotTime,
@@ -12,9 +13,10 @@ import {
 import type { LabelStyle } from './labels';
 import type { OverlayLoop } from './loops';
 import { DEFAULT_FONT, type FontKey } from './textFonts';
+import { isTag, type Put } from './titles';
 
-// duration은 타임라인의 길이(초)
-export type Anchor = Spot & { id: string; duration: number };
+// duration은 타임라인의 길이(초). whole이면 컷이 바뀌어도 영상의 처음부터 끝까지 나온다
+export type Anchor = Spot & { id: string; duration: number; whole?: boolean };
 
 export type OverlayMotion = 'none' | 'fade' | 'pop' | 'rise';
 export type BlurShape = 'circle' | 'square' | 'wide';
@@ -46,11 +48,14 @@ export const OVERLAY_NAME: Record<Content['kind'], string> = {
   photo: '사진',
   blur: '모자이크',
 };
+export const overlayName = (content: Content) =>
+  content.kind === 'title' && isTag(content.design) ? '이름표' : OVERLAY_NAME[content.kind];
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
 
 export function anchorRange(project: Project, anchor: Anchor): Range {
   const total = totalDuration(project);
+  if (anchor.whole) return { id: anchor.id, start: 0, end: total };
   const start = Math.min(spotTime(project, anchor), total - MIN_OVERLAY_SECONDS);
   return { id: anchor.id, start, end: Math.min(start + anchor.duration, total) };
 }
@@ -67,6 +72,7 @@ export function newAnchor(project: Project, time: number, prefix: string, second
 }
 
 export function moveAnchor<T extends Anchor>(project: Project, item: T, delta: number): T {
+  if (item.whole) return item;
   const range = anchorRange(project, item);
   const length = range.end - range.start;
   const start = clamp(range.start + delta, 0, totalDuration(project) - length);
@@ -79,14 +85,18 @@ export function trimAnchor<T extends Anchor>(project: Project, item: T, edge: Ed
     edge === 'start'
       ? { start: clamp(start + delta, 0, end - MIN_OVERLAY_SECONDS), end }
       : { start, end: clamp(end + delta, start + MIN_OVERLAY_SECONDS, totalDuration(project)) };
-  return { ...item, ...spotAt(project, next.start), duration: next.end - next.start };
+  const whole = item.whole && next.start === start && next.end === end;
+  return { ...item, ...spotAt(project, next.start), duration: next.end - next.start, ...(item.whole && { whole }) };
 }
 
-export function addOverlay(project: Project, time: number, content: Content, rotation = 0): { project: Project; id: string } {
+export function addOverlay(project: Project, time: number, content: Content, put: Put = {}): { project: Project; id: string } {
+  const { x = 0.5, rotation = 0, toCut, whole } = put;
+  const rest = toCut ? clipRanges(project)[clipIndexAt(project, time)].end - time : 0;
   const overlay: Overlay = {
-    ...newAnchor(project, time, 'o'),
-    x: 0.5,
-    y: content.kind === 'text' || content.kind === 'title' ? 0.3 : 0.45,
+    ...newAnchor(project, whole ? 0 : time, 'o', whole ? Infinity : Math.max(rest, NEW_OVERLAY_SECONDS)),
+    ...(whole && { whole }),
+    x,
+    y: put.y ?? (content.kind === 'text' || content.kind === 'title' ? 0.3 : 0.45),
     scale: 1,
     rotation,
     motion: 'none',

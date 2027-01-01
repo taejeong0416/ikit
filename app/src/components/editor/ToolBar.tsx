@@ -32,6 +32,7 @@ import {
   Timer,
   SplitSquareHorizontal,
   Star,
+  Tag,
   SunMedium,
   Trash2,
   TrendingUp,
@@ -57,6 +58,7 @@ export type ToolKey =
   | 'silence'
   | 'addText'
   | 'addTitle'
+  | 'addTag'
   | 'addSticker'
   | 'addPhoto'
   | 'addBlur'
@@ -167,6 +169,7 @@ export function toolsOf({ project, selection, can, onTool, onPanel }: Options) {
 
   const deco = [
     tool('addTitle', '제목', Heading),
+    tool('addTag', '이름표', Tag),
     tool('addText', '텍스트', Type),
     tool('addSticker', '스티커', Star),
     tool('addPhoto', '사진', ImageIcon),

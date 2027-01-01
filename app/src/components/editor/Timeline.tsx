@@ -15,7 +15,7 @@ import { AndroidHaptics, performAndroidHapticsAsync, selectionAsync } from 'expo
 import { Blend, Flag, Plus, VolumeX } from 'lucide-react-native';
 
 import { artOf } from '../../editor/artStickers';
-import { anchorRange, OVERLAY_NAME, type Overlay } from '../../editor/overlays';
+import { anchorRange, overlayName, type Overlay } from '../../editor/overlays';
 import { SOUND_NAME, soundRanges } from '../../editor/sounds';
 import {
   captionRanges,
@@ -95,7 +95,7 @@ const fingerGap = ([a, b]: Touches) => Math.hypot(a.pageX - b.pageX, a.pageY - b
 const titleOf = ({ content }: Overlay) => {
   if ('text' in content) return content.text;
   if (content.kind === 'art') return artOf(content.name).label;
-  return OVERLAY_NAME[content.kind];
+  return overlayName(content);
 };
 
 type SlideProps = {
@@ -508,7 +508,7 @@ export default function Timeline(props: Props) {
                     style={[styles.placed, place]}
                     onPress={() => onSelect({ type: 'overlay', id: overlay.id }, range)}
                     accessibilityRole="button"
-                    accessibilityLabel={`${OVERLAY_NAME[overlay.content.kind]} ${titleOf(overlay)}`}
+                    accessibilityLabel={`${overlayName(overlay.content)} ${titleOf(overlay)}`}
                   >
                     {block}
                   </Pressable>

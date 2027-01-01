@@ -1,3 +1,4 @@
+import { TAGS } from './tags';
 import type { TitleFontKey } from './textFonts';
 
 // 아래에서 위로 쌓는 글자 둘레의 선. 길이는 모두 화면 폭을 100으로 본 값이고, blur가 있으면 번지게 그린다
@@ -24,18 +25,23 @@ export type LineLook = {
   back?: { kind: 'block' | 'mine' | 'yours' | 'inkPen' | 'paperPen'; color: string; height: number; padding: number };
   numbered?: boolean;
 };
+// 처음 넣을 때의 자리와 길이. toCut은 재생선이 놓인 컷의 끝까지, whole은 영상 전체
+export type Put = { x?: number; y?: number; rotation?: number; toCut?: boolean; whole?: boolean };
 export const TITLE_GROUPS = ['제목', '목록', '말'] as const;
 export type TitleDesign = {
   design: string;
   label: string;
-  group: (typeof TITLE_GROUPS)[number];
+  group: string;
   tags: string[];
   sample: string;
   // 줄마다의 모양. 줄이 더 많으면 마지막 모양을 되풀이한다
   looks: LineLook[];
   // 이 차례부터 나오는 줄의 뒤에 까는 반투명한 종이
   sheetFrom?: number;
+  // 모든 줄을 함께 감싸는 바탕. side와 edge는 글 옆과 위아래의 여백
+  box?: { color: string; opacity?: number; side: number; edge: number; round?: boolean };
   rotation?: number;
+  put?: Put;
 };
 
 const INK = '#17181A';
@@ -263,7 +269,8 @@ export const TITLES: TitleDesign[] = [
   },
 ];
 
-export const titleOf = (design: string) => TITLES.find((title) => title.design === design) ?? TITLES[0];
+export const isTag = (design: string) => TAGS.some((tag) => tag.design === design);
+export const titleOf = (design: string) => [...TITLES, ...TAGS].find((title) => title.design === design) ?? TITLES[0];
 
 // y는 첫 줄의 위를 0으로 본 줄의 가운데
 export type TitleLine = { text: string; look: LineLook; index: number; y: number };

@@ -386,11 +386,14 @@ export function placeClip(project: Project, id: string, index: number): Project 
 
 export function deleteClip(project: Project, id: string): Project {
   if (project.clips.length <= 1) return project;
+  const clips = project.clips.filter((clip) => clip.id !== id);
+  // 영상 전체에 나오는 요소는 남은 첫 컷에 다시 붙인다
+  const first = { clipId: clips[0].id, at: clips[0].start };
   return {
     ...project,
-    clips: project.clips.filter((clip) => clip.id !== id),
+    clips,
     captions: project.captions.filter((caption) => caption.clipId !== id),
-    overlays: project.overlays.filter((overlay) => overlay.clipId !== id),
+    overlays: project.overlays.flatMap((o) => (o.clipId !== id ? [o] : o.whole ? [{ ...o, ...first }] : [])),
     sounds: project.sounds.filter((sound) => sound.clipId !== id),
     cover: project.cover?.clipId === id ? null : project.cover,
   };

@@ -207,7 +207,7 @@ export function makeTitle(design: string, text: string, fontMgr: SkTypefaceFontP
 
   const { lines, height } = layoutTitle(design, text);
   const parts = lines.map((line) => lineOf(line, fontMgr));
-  const { sheetFrom } = titleOf(design);
+  const { sheetFrom, box } = titleOf(design);
   const listed = sheetFrom === undefined ? [] : lines.filter(({ index }) => index >= sheetFrom);
   const sheet = listed.map(({ y, look }) => [y - look.height / 2, y + look.height / 2]);
   const top = Math.min(...sheet.flat()) * UNIT;
@@ -220,12 +220,25 @@ export function makeTitle(design: string, text: string, fontMgr: SkTypefaceFontP
   const middle = ((height + extra.below - extra.above) * UNIT) / 2;
   const move = (shapes: Shape[]) => shapes.map((item) => ({ ...item, dy: item.dy - middle }));
   const paper = sheet.length > 0 ? [shape(Skia.Path.Rect({ x: -42.4 * UNIT, y: top, width: 84.8 * UNIT, height: bottom - top }), fillPaint('#FFFFFF', 0.72))] : [];
+  const reach = Math.max(0, ...parts.map((part) => part.reach)) + (box?.side ?? 0) * UNIT;
+  const edge = box?.edge ?? 0;
+  const tall = (height + 2 * edge) * UNIT;
+  const round = box?.round ? tall / 2 : 0;
+  const wrap =
+    box && parts.length > 0
+      ? [
+          shape(
+            Skia.Path.RRect({ rect: { x: -reach, y: -edge * UNIT, width: 2 * reach, height: tall }, rx: round, ry: round }),
+            fillPaint(box.color, box.opacity),
+          ),
+        ]
+      : [];
   const title = {
-    under: move([...extra.under, ...paper, ...parts.flatMap(({ back }) => back)]),
+    under: move([...extra.under, ...wrap, ...paper, ...parts.flatMap(({ back }) => back)]),
     lines: parts.map(({ line }) => ({ ...line, y: line.y - middle })),
     over: move(extra.over),
-    width: 2 * (Math.max(0, ...parts.map(({ reach }) => reach), paper.length > 0 ? 42.4 * UNIT : 0) + FRAME * UNIT),
-    height: (height + extra.above + extra.below + 2 * FRAME) * UNIT,
+    width: 2 * (Math.max(reach, paper.length > 0 ? 42.4 * UNIT : 0) + FRAME * UNIT),
+    height: (height + extra.above + extra.below + 2 * (edge + FRAME)) * UNIT,
   };
   if (made.size >= MAX_TITLES) made.clear();
   made.set(key, title);

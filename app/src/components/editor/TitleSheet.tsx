@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Canvas, createPicture, Picture, type SkTypefaceFontProvider } from 'react-native-skia';
 
 import { drawTitle, makeTitle } from '../../editor/drawTitle';
+import { TAG_GROUPS, TAGS } from '../../editor/tags';
 import { TITLE_GROUPS, TITLES, type TitleDesign } from '../../editor/titles';
 import { colors, fonts, fontSize, radius, space } from '../../theme';
 import SourceSearch from './SourceSearch';
@@ -10,9 +11,15 @@ import SourceSearch from './SourceSearch';
 const TILE = { width: 160, height: 150 };
 const MARGIN = 12;
 
-type Props = { fontMgr: SkTypefaceFontProvider; onPick: (title: TitleDesign) => void; onClose: () => void };
+const SHEETS = {
+  title: { title: '제목', items: TITLES, groups: TITLE_GROUPS, largest: 0.24 },
+  tag: { title: '이름표', items: TAGS, groups: TAG_GROUPS, largest: 0.36 },
+};
+export type TitleSheetKind = keyof typeof SHEETS;
 
-function Preview({ design, sample, fontMgr }: { design: string; sample: string; fontMgr: SkTypefaceFontProvider }) {
+type Props = { kind: TitleSheetKind; fontMgr: SkTypefaceFontProvider; onPick: (title: TitleDesign) => void; onClose: () => void };
+
+function Preview({ design, sample, largest, fontMgr }: { design: string; sample: string; largest: number; fontMgr: SkTypefaceFontProvider }) {
   const picture = useMemo(
     () =>
       createPicture((canvas) => {
@@ -20,13 +27,13 @@ function Preview({ design, sample, fontMgr }: { design: string; sample: string; 
         const scale = Math.min(
           (TILE.width - 2 * MARGIN) / title.width,
           (TILE.height - 2 * MARGIN) / title.height,
-          0.24,
+          largest,
         );
         canvas.translate(TILE.width / 2, TILE.height / 2);
         canvas.scale(scale, scale);
         drawTitle(canvas, title);
       }),
-    [design, sample, fontMgr],
+    [design, sample, largest, fontMgr],
   );
   return (
     <Canvas style={TILE} pointerEvents="none">
@@ -36,9 +43,10 @@ function Preview({ design, sample, fontMgr }: { design: string; sample: string; 
 }
 
 // 영상에 나오는 모양 그대로 그린 견본으로 고른다
-export default function TitleSheet({ fontMgr, onPick, onClose }: Props) {
+export default function TitleSheet({ kind, fontMgr, onPick, onClose }: Props) {
+  const { largest, ...list } = SHEETS[kind];
   return (
-    <SourceSearch title="제목" items={TITLES} groups={TITLE_GROUPS} onClose={onClose}>
+    <SourceSearch {...list} onClose={onClose}>
       {(found) => (
         <View style={styles.grid}>
           {found.map((title) => (
@@ -50,7 +58,7 @@ export default function TitleSheet({ fontMgr, onPick, onClose }: Props) {
               accessibilityLabel={title.label}
             >
               <View style={styles.tile}>
-                <Preview design={title.design} sample={title.sample} fontMgr={fontMgr} />
+                <Preview design={title.design} sample={title.sample} largest={largest} fontMgr={fontMgr} />
               </View>
               <Text style={styles.label} numberOfLines={1}>
                 {title.label}
