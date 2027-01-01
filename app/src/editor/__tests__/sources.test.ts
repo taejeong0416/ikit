@@ -2,6 +2,7 @@ import { ART_GROUPS, ART_STICKERS } from '../artStickers';
 import { EFFECT_GROUPS, EFFECTS } from '../effects';
 import { initialsOf, searchSources } from '../sources';
 import { EMOJIS, STICKER_GROUPS, STICKERS } from '../stickers';
+import { TAG_GROUPS, TAGS } from '../tags';
 import { TEXT_FONTS } from '../textFonts';
 import { TITLE_GROUPS, TITLES } from '../titles';
 
@@ -100,5 +101,19 @@ describe('소스 목록', () => {
     expect(new Set(TITLES.map((title) => title.design)).size).toBe(10);
     expect(new Set(TITLES.map((title) => title.label)).size).toBe(10);
     for (const title of TITLES) expect(TITLE_GROUPS).toContain(title.group);
+  });
+
+  test('이름표 열다섯 가지는 제목과도 이름이 겹치지 않고 모두 분류가 있다', () => {
+    expect(TAGS).toHaveLength(15);
+    const all = [...TITLES, ...TAGS];
+    expect(new Set(all.map((title) => title.design)).size).toBe(all.length);
+    expect(new Set(TAGS.map((tag) => tag.label)).size).toBe(15);
+    for (const tag of TAGS) expect(TAG_GROUPS).toContain(tag.group);
+  });
+
+  test('광고 이름표는 공정위 지침이 인정하는 말로 영상 전체에 나온다', () => {
+    const ads = TAGS.filter((tag) => tag.group === '광고');
+    expect(ads.map((tag) => tag.sample)).toEqual(['광고', '상품 협찬']);
+    for (const ad of ads) expect(ad.put?.whole).toBe(true);
   });
 });

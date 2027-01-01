@@ -11,7 +11,7 @@ import {
   TEXT_DEFAULTS,
   trimAnchor,
 } from '../overlays';
-import { createProject, type Media } from '../project';
+import { createProject, deleteClip, placeClip, type Media } from '../project';
 
 const media = (id: string, duration: number): Media => ({
   id,
@@ -88,4 +88,40 @@ test('고른 움직임만 요소를 움직인다', () => {
   expect(poseAt('float', 1.2).dy).toBeCloseTo(-0.12);
   expect(poseAt('spin', 1).rotation).toBeCloseTo(90);
   expect(poseAt('twist', 1.2).turn).toBeCloseTo(50);
+});
+
+describe('영상 전체에 나오는 요소', () => {
+  const ad = { kind: 'title', design: 'adMark', text: '광고' } as const;
+  const made = addOverlay(base, 7, ad, { whole: true });
+  const spanIn = (now: typeof base) => {
+    const { start, end } = anchorRange(now, now.overlays[0]);
+    return [start, end];
+  };
+
+  test('재생선이 어디에 있든 처음부터 끝까지 나오고, 끌어도 그대로다', () => {
+    expect(spanIn(made.project)).toEqual([0, 10]);
+    expect(moveAnchor(made.project, made.project.overlays[0], 3)).toEqual(made.project.overlays[0]);
+  });
+
+  test('컷을 지우거나 옮겨도 남은 영상 전체에 나온다', () => {
+    const [first, second] = base.clips;
+    expect(spanIn(deleteClip(made.project, first.id))).toEqual([0, 6]);
+    expect(spanIn(deleteClip(made.project, second.id))).toEqual([0, 4]);
+    const left = deleteClip(made.project, first.id);
+    expect(left.overlays[0].clipId).toBe(second.id);
+    expect(spanIn(placeClip(made.project, first.id, 1))).toEqual([0, 10]);
+    expect(spanIn({ ...made.project, clips: [...base.clips, { ...second, id: 'more' }] })).toEqual([0, 16]);
+  });
+
+  test('길이를 자르면 자른 구간에만 나온다', () => {
+    const cut = trimAnchor(made.project, made.project.overlays[0], 'end', -4);
+    expect(spanOf(cut)).toEqual([0, 6]);
+    expect(anchorRange({ ...made.project, clips: [...base.clips, { ...base.clips[1], id: 'more' }] }, cut).end).toBe(6);
+  });
+});
+
+test('컷 끝까지 나오는 요소는 짧은 컷에서도 3초는 나온다', () => {
+  const put = { toCut: true };
+  expect(spanOf(addOverlay(base, 4.5, text, put).project.overlays[0])).toEqual([4.5, 10]);
+  expect(spanOf(addOverlay(base, 3, text, put).project.overlays[0])).toEqual([3, 6]);
 });
