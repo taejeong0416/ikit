@@ -16,6 +16,13 @@ export function offsetToTime(offset: number, total: number, scale: number) {
   return Math.min(Math.max(offset / scale, 0), total);
 }
 
+// 끄는 블록의 끝 가운데 하나가 붙을 자리에 가까우면 그만큼 더 옮긴다. at은 붙은 자리다
+export function snapShift(edges: number[], targets: number[], shift: number, reach: number) {
+  const gaps = edges.flatMap((edge) => targets.map((at) => ({ at, gap: at - edge - shift })));
+  const near = gaps.sort((a, b) => Math.abs(a.gap) - Math.abs(b.gap))[0];
+  return near && Math.abs(near.gap) <= reach ? { shift: shift + near.gap, at: near.at } : { shift, at: null };
+}
+
 // 겹치는 구간은 다른 줄에 놓는다. 구간마다 몇 번째 줄인지 돌려준다
 export function packRows(ranges: { start: number; end: number }[]): number[] {
   const ends: number[] = [];

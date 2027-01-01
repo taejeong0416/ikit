@@ -11,9 +11,9 @@ const MODE_OF: Record<NonNullable<Selection>['type'], Mode> = {
   sound: 'sound',
 };
 
-// 고른 것이 있으면 그것을 다듬는 화면을 보인다. 첫 화면에서는 컷을 골라도 머문다
+// 고른 것이 있으면 그것을 다듬는 화면을 보인다. 첫 화면과 화면 도구에서는 컷을 골라도 머문다
 export const modeOf = (tray: Tray, selection: Selection): Mode =>
-  !selection || (tray === 'home' && selection.type === 'clip') ? tray : MODE_OF[selection.type];
+  !selection || ((tray === 'home' || tray === 'screen') && selection.type === 'clip') ? tray : MODE_OF[selection.type];
 
 // 컷 화면의 컷과 자막 화면의 자막. 늘 고르고 있다
 const holds = (tray: Tray, selection: NonNullable<Selection>) =>

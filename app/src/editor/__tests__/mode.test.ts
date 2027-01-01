@@ -15,7 +15,8 @@ describe('modeOf', () => {
     expect(modeOf('home', pick('overlay'))).toBe('deco');
     expect(modeOf('deco', pick('sound'))).toBe('sound');
   });
-  test('첫 화면에서는 컷을 골라도 머문다', () => {
+  test('첫 화면과 화면 도구에서는 컷을 골라도 머문다', () => {
+    expect(modeOf('screen', pick('clip'))).toBe('screen');
     expect(modeOf('home', pick('clip'))).toBe('home');
   });
 });

@@ -8,6 +8,7 @@ import {
   tickStep,
   timeToOffset,
   packRows,
+  snapShift,
 } from '../timeline';
 
 test('타임라인 배율', () => {
@@ -64,4 +65,12 @@ test('packRows는 겹치는 구간만 다른 줄에 놓는다', () => {
   expect(packRows([range(0, 3), range(3, 5), range(2, 4)])).toEqual([0, 0, 1]);
   expect(packRows([range(4, 6), range(0, 5)])).toEqual([1, 0]);
   expect(packRows([])).toEqual([]);
+});
+
+test('끌던 블록은 가까운 자리에만 붙는다', () => {
+  // 1-2초 블록을 4초 경계로 끈다
+  expect(snapShift([1, 2], [0, 4, 10], 1.9, 0.15)).toEqual({ shift: 2, at: 4 });
+  expect(snapShift([1, 2], [0, 4, 10], 2.95, 0.15)).toEqual({ shift: 3, at: 4 });
+  expect(snapShift([1, 2], [0, 4, 10], 1.5, 0.15)).toEqual({ shift: 1.5, at: null });
+  expect(snapShift([1], [], 1, 0.15)).toEqual({ shift: 1, at: null });
 });

@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { ChevronLeft, Pencil, Redo2, Undo2, X, type LucideIcon } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, Pencil, Redo2, Undo2, X, type LucideIcon } from 'lucide-react-native';
 
 import { colors, disabledOpacity, fonts, fontSize, hand, hitArea, size, space } from '../../theme';
 import Press from '../Press';
@@ -78,6 +78,8 @@ export default function TopBar(props: Props) {
 type ToolProps = {
   title: string;
   sub?: string;
+  // 제목 양옆의 버튼으로 앞뒤 것으로 간다. 갈 곳이 없으면 null이다
+  steps?: { name: string; before: (() => void) | null; after: (() => void) | null };
   canUndo: boolean;
   canRedo: boolean;
   onUndo: () => void;
@@ -88,19 +90,26 @@ type ToolProps = {
 };
 
 // 첫 화면에서 연 도구 화면의 위쪽 줄
-export function ToolTopBar({ title, sub, canUndo, canRedo, onUndo, onRedo, onClose, onDone }: ToolProps) {
+export function ToolTopBar({ title, sub, steps, canUndo, canRedo, onUndo, onRedo, onClose, onDone }: ToolProps) {
+  const arrow = (label: string, icon: LucideIcon, go: (() => void) | null) => (
+    <Round icon={icon} label={label} disabled={!go} onPress={() => go?.()} />
+  );
   return (
     <View style={styles.bar}>
       <Round icon={X} label="닫기" onPress={onClose} />
-      <View style={styles.title}>
-        <Text style={styles.name} numberOfLines={1} accessibilityRole="header">
-          {title}
-        </Text>
-        {sub && (
-          <Text style={styles.sub} numberOfLines={1}>
-            {sub}
+      <View style={styles.middle}>
+        {steps && arrow(`이전 ${steps.name}`, ChevronLeft, steps.before)}
+        <View style={[styles.title, steps && styles.between]}>
+          <Text style={styles.name} numberOfLines={1} accessibilityRole="header">
+            {title}
           </Text>
-        )}
+          {sub && (
+            <Text style={styles.sub} numberOfLines={1}>
+              {sub}
+            </Text>
+          )}
+        </View>
+        {steps && arrow(`다음 ${steps.name}`, ChevronRight, steps.after)}
       </View>
       <View style={styles.steps}>
         <Round icon={Undo2} label="실행 취소" disabled={!canUndo} onPress={onUndo} />
@@ -130,6 +139,8 @@ const styles = StyleSheet.create({
   round: { ...hitArea, borderRadius: size.hit / 2 },
   dim: { opacity: disabledOpacity },
   title: { flex: 1, minHeight: size.hit, justifyContent: 'center', paddingLeft: space.xs },
+  middle: { flex: 1, flexDirection: 'row', alignItems: 'center' },
+  between: { alignItems: 'center', paddingLeft: 0 },
   line: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   name: { flexShrink: 1, color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.large },
   sub: { color: colors.sub, fontFamily: fonts.regular, fontSize: fontSize.small },

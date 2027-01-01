@@ -37,6 +37,7 @@ import {
   DEFAULT_FRAME,
   editCaption,
   SPEEDS,
+  toggleMute,
   updateClip,
   type CaptionPosition,
   type CaptionSize,
@@ -387,8 +388,15 @@ export default function Panel(props: Props) {
       updateClip(p, id, { frame: { ...p.clips.find((c) => c.id === id)!.frame, ...patch } });
 
     if (panel === 'volume') {
-      return volumeSlider(current.muted ? 0 : current.volume, (volume) => (p) =>
-        updateClip(p, id, { volume, muted: volume === 0 }),
+      return (
+        <>
+          <Row>
+            <Chip label="소리 끄기" selected={current.muted} onPress={() => edit.apply((p) => toggleMute(p, id))} />
+          </Row>
+          {volumeSlider(current.muted ? 0 : current.volume, (volume) => (p) =>
+            updateClip(p, id, { volume, muted: volume === 0 }),
+          )}
+        </>
       );
     }
     if (panel === 'speed') {

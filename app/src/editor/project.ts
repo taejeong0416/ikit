@@ -1,7 +1,7 @@
 import { DEFAULT_LOOK, type Look } from './color';
 import type { Overlay } from './overlays';
 import type { Sound } from './sounds';
-import { keepMarks, type Emphasis, type LabelStyle } from './labels';
+import { keepMarks, wordsOf, type Emphasis, type LabelStyle } from './labels';
 import { DEFAULT_FONT, type FontKey } from './textFonts';
 import { formatDay } from './timeline';
 import type { Transition } from './transition';
@@ -540,13 +540,17 @@ export function editCaption(
   };
 }
 
+// 잘려 나간 부분을 뺀 자막의 원본 구간
+const visibleSpan = (caption: Caption, clip: Clip) => ({
+  start: Math.max(caption.start, clip.start),
+  end: Math.min(caption.end, clip.end),
+});
+
 export function trimCaption(project: Project, id: string, edge: Edge, delta: number): Project {
   const caption = project.captions.find((c) => c.id === id);
   const clip = caption && project.clips.find((c) => c.id === caption.clipId);
   if (!caption || !clip) return project;
-  // 클립에서 잘려 나간 부분은 빼고 본다
-  const start = Math.max(caption.start, clip.start);
-  const end = Math.min(caption.end, clip.end);
+  const { start, end } = visibleSpan(caption, clip);
   const span = freeSpan(project, clip, (start + end) / 2, id);
   if (!span) return project;
   const min = MIN_CAPTION_SECONDS * clip.speed;
@@ -556,6 +560,65 @@ export function trimCaption(project: Project, id: string, edge: Edge, delta: num
       ? { start: clamp(start + moved, span.min, Math.max(span.min, end - min)), end }
       : { start, end: clamp(end + moved, Math.min(span.max, start + min), span.max) };
   return { ...project, captions: project.captions.map((c) => (c.id === id ? { ...c, ...next } : c)) };
+}
+
+// 커서와 가장 가까운 띄어쓰기에서 나누고, 시간은 글자 수에 맞춰 나눈다. 나눌 수 없으면 이유를 돌려준다
+export function splitCaption(
+  project: Project,
+  id: string,
+  text: string,
+  cursor: number,
+): { project: Project; text: string } | 'word' | 'short' {
+  const edited = editCaption(project, id, { text });
+  const caption = edited.captions.find((c) => c.id === id);
+  const clip = caption && edited.clips.find((c) => c.id === caption.clipId);
+  const gap = [...text.matchAll(/\s+/g)]
+    .map(({ index, 0: blank }) => ({ index, end: index + blank.length }))
+    .filter(({ index, end }) => text.slice(0, index).trim() !== '' && text.slice(end).trim() !== '')
+    .sort((a, b) => Math.abs(a.index - cursor) - Math.abs(b.index - cursor))[0];
+  if (!caption || !clip || !gap) return 'word';
+  const { start, end } = visibleSpan(caption, clip);
+  const min = MIN_CAPTION_SECONDS * clip.speed;
+  if (end - start < 2 * min) return 'short';
+  const left = text.slice(0, gap.index).trim();
+  const right = text.slice(gap.end).trim();
+  const at = clamp(start + ((end - start) * left.length) / (left.length + right.length), start + min, end - min);
+  const words = wordsOf(left).length;
+  const halves = [
+    { ...caption, text: left, start, end: at, marks: caption.marks.filter((mark) => mark < words) },
+    {
+      ...caption,
+      id: newId('t'),
+      text: right,
+      start: at,
+      end,
+      marks: caption.marks.filter((mark) => mark >= words).map((mark) => mark - words),
+    },
+  ];
+  return { project: { ...edited, captions: edited.captions.flatMap((c) => (c.id === id ? halves : [c])) }, text: left };
+}
+
+// 같은 컷의 다음 자막을 이어 붙인다. 모양은 앞 자막을 따르고, 이어 붙일 자막이 없으면 null이다
+export function joinCaption(project: Project, id: string, text: string): { project: Project; text: string } | null {
+  const edited = editCaption(project, id, { text });
+  const caption = edited.captions.find((c) => c.id === id);
+  const clip = caption && edited.clips.find((c) => c.id === caption.clipId);
+  if (!caption || !clip) return null;
+  const next = edited.captions
+    .filter((c) => c.clipId === clip.id && c.start >= caption.end && c.start < clip.end)
+    .sort((a, b) => a.start - b.start)[0];
+  if (!next) return null;
+  const words = wordsOf(caption.text).length;
+  const joined = {
+    ...caption,
+    text: `${caption.text} ${next.text}`,
+    end: next.end,
+    marks: [...caption.marks, ...next.marks.map((mark) => mark + words)],
+  };
+  return {
+    project: { ...edited, captions: edited.captions.filter((c) => c !== next).map((c) => (c.id === id ? joined : c)) },
+    text: joined.text,
+  };
 }
 
 export function applyLookToAll(project: Project, id: string): Project {

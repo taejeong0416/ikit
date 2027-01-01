@@ -1,8 +1,22 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ChevronLeft, ChevronRight, type LucideIcon } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, fonts, fontSize, hitArea, radius, size, space } from '../../theme';
+import { colors, disabledOpacity, fonts, fontSize, hitArea, radius, size, space } from '../../theme';
+import Button from '../Button';
+
+// 창을 닫지 않고 옆 글로 가거나 글을 나누고 합친다
+export type TextSteps = {
+  // 입력 칸의 글을 initialText로 바꿀 때마다 달라지는 값
+  version: number;
+  before: boolean;
+  after: boolean;
+  onStep: (step: -1 | 1, text: string) => void;
+  // 할 수 없으면 이유를 돌려준다
+  onSplit?: (text: string, cursor: number) => string | null;
+  onJoin?: (text: string) => string | null;
+};
 
 type Props = {
   title: string;
@@ -12,6 +26,7 @@ type Props = {
   initialText: string;
   // 뒤의 영상을 어둡게 가리지 않는다
   clear?: boolean;
+  steps?: TextSteps;
   onChange?: (text: string) => void;
   // 입력 칸 위 가장자리가 놓인 높이
   onTop?: (y: number) => void;
@@ -20,14 +35,32 @@ type Props = {
 };
 
 export default function TextSheet(props: Props) {
-  const { title, placeholder, multiline = false, initialText, clear = false, onChange, onTop, onDone, onClose } = props;
+  const { title, placeholder, multiline = false, initialText, clear = false, steps, onChange, onTop, onDone, onClose } = props;
   const insets = useSafeAreaInsets();
   const hiddenRef = useRef(() => {});
   const rootRef = useRef<ComponentRef<typeof View>>(null);
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const textRef = useRef(initialText);
+  const cursor = useRef(initialText.length);
+  const [reason, setReason] = useState<string | null>(null);
   const keyboardTop = useRef<number | null>(null);
   const [bottom, setBottom] = useState(0);
+
+  // 입력 칸을 다시 만들면 키보드가 닫히므로 글만 바꾼다. 한 번 그린 뒤에는 value를 비워 한글 조합을 막지 않는다
+  const version = steps?.version;
+  const [shown, setShown] = useState(version);
+  const [swap, setSwap] = useState<string>();
+  if (shown !== version) {
+    setShown(version);
+    setSwap(initialText);
+    setReason(null);
+  }
+  useEffect(() => {
+    if (swap === undefined) return;
+    textRef.current = swap;
+    cursor.current = swap.length;
+    setSwap(undefined);
+  }, [swap]);
 
   // 키보드 위 가장자리와 이 화면 아래 가장자리의 차이만큼 띄운다. 창이 줄어드는 기기에서는 0이다
   const place = useCallback(() => {
@@ -57,6 +90,19 @@ export default function TextSheet(props: Props) {
     };
   }, [place, initialText]);
 
+  const arrow = (label: string, Icon: LucideIcon, enabled: boolean, step: -1 | 1) => (
+    <Pressable
+      style={[hitArea, !enabled && styles.dim]}
+      onPress={() => steps?.onStep(step, textRef.current)}
+      disabled={!enabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !enabled }}
+    >
+      <Icon size={24} color={colors.text} />
+    </Pressable>
+  );
+
   return (
     <View ref={rootRef} style={[styles.root, clear && styles.clear]} onLayout={place}>
       <View
@@ -67,7 +113,9 @@ export default function TextSheet(props: Props) {
           <Pressable style={styles.close} onPress={onClose} accessibilityRole="button">
             <Text style={styles.closeText}>닫기</Text>
           </Pressable>
+          {steps && arrow('이전 자막', ChevronLeft, steps.before, -1)}
           <Text style={styles.title}>{title}</Text>
+          {steps && arrow('다음 자막', ChevronRight, steps.after, 1)}
           <Pressable
             style={styles.done}
             onPress={() => onDone(textRef.current)}
@@ -80,8 +128,13 @@ export default function TextSheet(props: Props) {
           ref={inputRef}
           style={[styles.input, multiline && styles.multiline, clear && styles.short]}
           defaultValue={initialText}
+          value={swap}
+          onSelectionChange={(e) => {
+            cursor.current = e.nativeEvent.selection.start;
+          }}
           onChangeText={(text) => {
             textRef.current = text;
+            setReason(null);
             onChange?.(text);
           }}
           autoFocus
@@ -92,6 +145,27 @@ export default function TextSheet(props: Props) {
           placeholderTextColor={colors.sub}
           accessibilityLabel={title}
         />
+        {steps?.onSplit && steps.onJoin && (
+          <View style={styles.cuts}>
+            <Button
+              label="커서에서 나누기"
+              kind="secondary"
+              small
+              onPress={() => setReason(steps.onSplit!(textRef.current, cursor.current))}
+            />
+            <Button
+              label="다음과 합치기"
+              kind="secondary"
+              small
+              onPress={() => setReason(steps.onJoin!(textRef.current))}
+            />
+          </View>
+        )}
+        {reason && (
+          <Text style={styles.reason} accessibilityLiveRegion="polite">
+            {reason}
+          </Text>
+        )}
       </View>
     </View>
   );
@@ -111,6 +185,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  dim: { opacity: disabledOpacity },
+  cuts: { flexDirection: 'row', gap: space.sm },
+  reason: { color: colors.warn, fontFamily: fonts.regular, fontSize: fontSize.body },
   title: { color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.large },
   close: { ...hitArea, paddingHorizontal: space.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line },
   closeText: { color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.body },

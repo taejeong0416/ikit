@@ -19,11 +19,13 @@ import {
   deleteClip,
   duplicateClip,
   editCaption,
+  joinCaption,
   mergeClip,
   moveClip,
   placeClip,
   replaceClip,
   sceneAt,
+  splitCaption,
   splitClip,
   timeForSelection,
   toggleMute,
@@ -412,4 +414,35 @@ test('재생선 자리에서 이전 자막과 다음 자막을 찾는다', () =>
   expect(captionBeside(project, 6, -1)?.id).toBe(first.id);
   expect(captionBeside(project, 8.5, -1)?.id).toBe(first.id);
   expect(captionBeside(project, 8.5, 1)).toBeUndefined();
+});
+
+describe('자막 나누기와 합치기', () => {
+  const made = withCaption(base, 1, '가나 다라 마바사아');
+  const marked = editCaption(made.project, made.id, { marks: [0, 2], style: 'paper' });
+
+  test('커서와 가까운 띄어쓰기에서 나누고 시간과 강조도 나눈다', () => {
+    const split = splitCaption(marked, made.id, '가나 다라 마바사아', 6);
+    if (typeof split === 'string') throw new Error(split);
+    expect(split.text).toBe('가나 다라');
+    expect(split.project.captions).toMatchObject([
+      { id: made.id, text: '가나 다라', marks: [0], style: 'paper', start: 1 },
+      { text: '마바사아', marks: [0], style: 'paper', end: 3 },
+    ]);
+    const [left, right] = split.project.captions;
+    expect(left.end).toBeCloseTo(1 + (2 * 5) / 9);
+    expect(right.start).toBe(left.end);
+    expect(joinCaption(split.project, made.id, split.text)!.project.captions).toEqual(marked.captions);
+  });
+
+  test('나눌 띄어쓰기가 없거나 너무 짧으면 이유를 알린다', () => {
+    expect(splitCaption(marked, made.id, '가나다', 1)).toBe('word');
+    const short = trimCaption(marked, made.id, 'end', -1.2);
+    expect(splitCaption(short, made.id, '가나 다라', 2)).toBe('short');
+  });
+
+  test('다른 컷의 자막과는 합치지 않는다', () => {
+    const second = withCaption(marked, 5, '다른 컷');
+    expect(joinCaption(second.project, made.id, '가나')).toBeNull();
+    expect(joinCaption(second.project, second.id, '다른 컷')).toBeNull();
+  });
 });

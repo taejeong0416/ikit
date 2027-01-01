@@ -1,4 +1,4 @@
-import { applyPinch, filmSize, hitBox, normalizeDegrees, pinchOf, SCALE_LIMIT, type Box } from '../geometry';
+import { applyPinch, filmSize, hitBox, normalizeDegrees, pinchOf, SCALE_LIMIT, underReels, type Box } from '../geometry';
 
 const box = (id: string, patch: Partial<Box> = {}): Box => ({
   id,
@@ -74,4 +74,17 @@ describe('손가락 조작', () => {
   test('각도는 -180에서 180 사이로 맞춘다', () => {
     expect([190, -190, 360, 180].map(normalizeDegrees)).toEqual([-170, 170, 0, 180]);
   });
+});
+
+test('릴스의 계정 이름과 버튼에 가리는 자리를 가린다', () => {
+  const canvas = { width: 1080, height: 1920 };
+  const under = (patch: Partial<Box>) => underReels(box('a', patch), canvas);
+  expect(under({ x: 540, y: 960 })).toBe(false);
+  expect(under({ x: 540, y: 280 })).toBe(true);
+  expect(under({ x: 540, y: 1450 })).toBe(true);
+  // 오른쪽 버튼은 아래쪽 절반에만 있다
+  expect(under({ x: 800, y: 600 })).toBe(false);
+  expect(under({ x: 800, y: 1100 })).toBe(true);
+  // 세우면 위아래로 길어진다
+  expect(under({ x: 540, y: 1300, rotation: 90 })).toBe(true);
 });

@@ -15,6 +15,22 @@ export function filmSize(aspect: number, window: { width: number; height: number
   return { width: Math.round(height * aspect), height: Math.round(height) };
 }
 
+// 9:16 릴스에서 계정 이름과 버튼이 덮는 자리. 화면 크기에 대한 비율이고, 공식 수치가 없어 잰 값 가운데 넉넉한 것을 쓴다
+export const REELS_COVER = { top: 250 / 1920, bottom: 450 / 1920, side: 140 / 1080, sideFrom: 1 / 2 };
+
+export function underReels({ x, y, width, height, scale, rotation }: Box, canvas: { width: number; height: number }) {
+  const angle = (rotation * Math.PI) / 180;
+  const [cos, sin] = [Math.abs(Math.cos(angle)), Math.abs(Math.sin(angle))];
+  const halfWidth = ((width * cos + height * sin) * scale) / 2;
+  const halfHeight = ((width * sin + height * cos) * scale) / 2;
+  const bottom = (y + halfHeight) / canvas.height;
+  return (
+    (y - halfHeight) / canvas.height < REELS_COVER.top ||
+    bottom > 1 - REELS_COVER.bottom ||
+    (bottom > REELS_COVER.sideFrom && (x + halfWidth) / canvas.width > 1 - REELS_COVER.side)
+  );
+}
+
 // 작은 요소도 손가락으로 고를 수 있게 넓히는 거리
 const REACH = 40;
 const SNAP_DISTANCE = 0.015;

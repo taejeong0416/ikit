@@ -2,6 +2,7 @@ import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Com
 import {
   Image,
   PanResponder,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,6 +11,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
+import { AndroidHaptics, performAndroidHapticsAsync, selectionAsync } from 'expo-haptics';
 import { Blend, Flag, Plus, VolumeX } from 'lucide-react-native';
 
 import { anchorRange, OVERLAY_NAME, type Overlay } from '../../editor/overlays';
@@ -31,6 +33,7 @@ import {
   formatTime,
   offsetToTime,
   packRows,
+  snapShift,
   tickStep,
   timeToOffset,
 } from '../../editor/timeline';
@@ -76,6 +79,14 @@ const MAX_ROWS = 2;
 const THUMB_WIDTH = 60;
 // 손을 뗀 뒤 관성 스크롤이 시작되는지 기다리는 시간
 const MOMENTUM_WAIT_MS = 120;
+// 컷 경계와 재생선에 붙는 거리(dp)
+const SNAP_REACH = 8;
+const HANDLE_REACH = 15;
+// 짧은 블록에서도 끌어 옮기게 손잡이가 덮지 않는 폭
+const GRAB_WIDTH = 24;
+
+const buzz = () =>
+  Platform.OS === 'android' ? performAndroidHapticsAsync(AndroidHaptics.Clock_Tick) : selectionAsync();
 
 type Touches = readonly { pageX: number; pageY: number }[];
 const fingerGap = ([a, b]: Touches) => Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY);
@@ -122,13 +133,15 @@ type HandleProps = {
   x: number;
   top: number;
   height: number;
+  // 손잡이를 블록 안쪽에서도 누를 수 있는 폭
+  inner: number;
   onStart: () => void;
   onMove: (edge: Edge, seconds: number) => void;
   onEnd: () => void;
 };
 
 function TrimHandle(props: HandleProps) {
-  const { edge, x, top, height } = props;
+  const { edge, x, top, height, inner } = props;
   const latest = useRef(props);
   useEffect(() => {
     latest.current = props;
@@ -147,7 +160,7 @@ function TrimHandle(props: HandleProps) {
   return (
     <View
       {...pan.panHandlers}
-      hitSlop={{ left: 15, right: 15 }}
+      hitSlop={edge === 'start' ? { left: HANDLE_REACH, right: inner } : { left: inner, right: HANDLE_REACH }}
       style={[styles.handle, styles[edge], { top, height, left: edge === 'start' ? x - HANDLE_WIDTH : x }]}
       accessibilityLabel={edge === 'start' ? '앞 자르기 손잡이' : '뒤 자르기 손잡이'}
       accessible
@@ -250,14 +263,40 @@ export default function Timeline(props: Props) {
     captions.find((range) => isSelected('caption', range.id)) ??
     overlays[overlayAt]?.range ??
     sounds[soundAt];
+  // 끌기 시작할 때의 블록과 붙을 자리
+  const grabbed = useRef<{ start: number; end: number; targets: number[] } | null>(null);
+  const snapRef = useRef<number | null>(null);
+  const [snapAt, setSnapAt] = useState<number | null>(null);
+  const markSnap = (at: number | null) => {
+    if (at !== null && at !== snapRef.current) buzz();
+    snapRef.current = at;
+    setSnapAt(at);
+  };
+  const snapped = (edges: ('start' | 'end')[], seconds: number) => {
+    const block = grabbed.current;
+    if (!block) return seconds;
+    const { shift, at } = snapShift(edges.map((edge) => block[edge]), block.targets, seconds, SNAP_REACH / scale);
+    markSnap(at);
+    return shift;
+  };
+  // 더 움직일 수 없어 붙지 못했으면 선을 보이지 않는다
+  const touches = (at: number) =>
+    trimTarget !== undefined && [trimTarget.start, trimTarget.end].some((edge) => Math.abs(edge - at) < 0.01);
   const dragging = {
     scale,
     onStart: () => {
       trimming.current = true;
+      // 컷을 자르면 경계가 함께 움직여 붙을 자리가 없다
+      grabbed.current =
+        trimTarget && !selectedClip
+          ? { start: trimTarget.start, end: trimTarget.end, targets: [0, ...clips.map(({ end }) => end), time] }
+          : null;
       onTrimStart();
     },
     onEnd: () => {
       trimming.current = false;
+      grabbed.current = null;
+      markSnap(null);
       onTrimEnd();
     },
   };
@@ -270,8 +309,12 @@ export default function Timeline(props: Props) {
     ...dragging,
     top: space.xs + RULER_HEIGHT + trackTop,
     height: (selectedClip ? CLIP_HEIGHT : size.hit) - 2 * space.xs,
-    onMove: onTrim,
+    inner: trimTarget
+      ? Math.max(0, Math.min(HANDLE_REACH, ((trimTarget.end - trimTarget.start) * scale - GRAB_WIDTH) / 2))
+      : 0,
+    onMove: (edge: Edge, seconds: number) => onTrim(edge, snapped([edge], seconds)),
   };
+  const slide = (seconds: number) => onSlide(snapped(['start', 'end'], seconds));
 
   const step = tickStep(scale);
   const ticks = Array.from({ length: Math.floor(total / step) + 1 }, (_, i) => i * step);
@@ -453,7 +496,7 @@ export default function Timeline(props: Props) {
                 };
                 return selected ? (
                   <View key={overlay.id} style={[styles.placed, place]}>
-                    <SlideBlock {...dragging} onMove={onSlide}>
+                    <SlideBlock {...dragging} onMove={slide}>
                       {block}
                     </SlideBlock>
                   </View>
@@ -490,7 +533,7 @@ export default function Timeline(props: Props) {
                 const place = { top: soundRows[i] * size.hit, left: range.start * scale, width: seconds * scale };
                 return selected ? (
                   <View key={sound.id} style={[styles.placed, place]}>
-                    <SlideBlock {...dragging} onMove={onSlide}>
+                    <SlideBlock {...dragging} onMove={slide}>
                       {block}
                     </SlideBlock>
                   </View>
@@ -508,6 +551,9 @@ export default function Timeline(props: Props) {
               })}
             </View>
 
+            {snapAt !== null && touches(snapAt) && (
+              <View style={[styles.snap, { left: lead + snapAt * scale - 1 }]} pointerEvents="none" />
+            )}
             {trimTarget && (
               <>
                 <TrimHandle
@@ -630,5 +676,6 @@ const styles = StyleSheet.create({
   start: { borderTopLeftRadius: radius.sm, borderBottomLeftRadius: radius.sm },
   end: { borderTopRightRadius: radius.sm, borderBottomRightRadius: radius.sm },
   grip: { width: 2, height: 16, backgroundColor: colors.bg },
+  snap: { position: 'absolute', top: RULER_HEIGHT, bottom: 0, width: 2, backgroundColor: colors.accent },
   playhead: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: colors.accent },
 });

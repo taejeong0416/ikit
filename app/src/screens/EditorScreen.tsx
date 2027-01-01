@@ -40,7 +40,7 @@ import { askChat } from '../editor/chatClient';
 import { applyEdits, captionIds, chatInput, isUndone, targetOf, type Choices } from '../editor/chatEdit';
 import { EDGE } from '../editor/chatWindow';
 import { buildReelScene, createReelDrawer } from '../editor/drawReel';
-import { hitBox, type Box, type Point } from '../editor/geometry';
+import { hitBox, underReels, type Box, type Point } from '../editor/geometry';
 import { applyEdit, createHistory, redo, undo, type History } from '../editor/history';
 import type { Effect } from '../editor/effects';
 import { freezeFrame, pickPhoto } from '../editor/importMedia';
@@ -69,6 +69,7 @@ import {
   canCut,
   canSplit,
   captionAt,
+  captionBeside,
   captionRanges,
   clampTime,
   clipIndexAt,
@@ -81,6 +82,7 @@ import {
   duplicateClip,
   editCaption,
   FRAME_SECONDS,
+  joinCaption,
   mergeClip,
   moveClip,
   placeClip,
@@ -88,10 +90,10 @@ import {
   replaceClip,
   sceneAt,
   sourceTime,
+  splitCaption,
   splitClip,
   spotTime,
   timeForSelection,
-  toggleMute,
   totalDuration,
   trimCaption,
   trimClip,
@@ -144,7 +146,7 @@ const startOf = (project: Project, clipId: string) => clipRanges(project).find((
 // 손가락을 떼기 전의 릴스. trim은 손잡이로 자르기, move는 미리보기에서 옮기기, value는 값 막대
 type Draft = { kind: 'trim' | 'move' | 'value'; base: Project; next: Project };
 // id가 없으면 새로 쓰는 글이다
-type Writing = { kind: 'caption' | 'text'; id: string | null; text: string };
+type Writing = { kind: 'caption' | 'text'; id: string | null; text: string; version: number };
 type Target = NonNullable<Selection>;
 
 // 채팅 한 번. sent는 보낼 때의 릴스, made는 답으로 바꾼 릴스
@@ -442,7 +444,10 @@ export default function EditorScreen({ initial, deal, onExported, onBack }: Prop
     pausePreview();
     choose(next);
     const t = timeForSelection(block, timeRef.current);
-    if (t !== timeRef.current) moveTo(t);
+    // 재생선이 컷의 끝에 있으면 다음 컷에 놓인 것이다
+    const beyond = next.type === 'clip' && project.clips[clipIndexAt(project, t)].id !== next.id;
+    if (beyond) moveTo(block.start);
+    else if (t !== timeRef.current) moveTo(t);
   };
 
   // 길이나 순서가 바뀌어도 보던 장면에 머문다
@@ -566,8 +571,8 @@ export default function EditorScreen({ initial, deal, onExported, onBack }: Prop
   // 고른 것이 화면에 있으면 그것을, 없으면 손가락이 닿은 것을 옮긴다
   const grab = (point: Point) => {
     const touched = targetAt(point);
-    // 첫 화면에서는 고른 컷을 옮기지 않고 민다
-    const rest = mode === 'home' && selection?.type === 'clip' ? null : selection;
+    // 컷 화면이 아니면 고른 컷을 옮기지 않는다
+    const rest = mode !== 'cut' && selection?.type === 'clip' ? null : selection;
     const target = selection && selection.type !== 'clip' && placeOf(selection) ? selection : (touched ?? rest);
     const grip = target && placeOf(target);
     if (!target || !grip) return null;
@@ -745,8 +750,12 @@ export default function EditorScreen({ initial, deal, onExported, onBack }: Prop
     if (id !== captionId) setSelection(id === undefined ? null : { type: 'caption', id });
   }
 
-  // 컷 화면에서는 늘 재생선이 놓인 컷이라도 고르고 있다
-  if (mode === 'cut' && !selection) setSelection({ type: 'clip', id: project.clips[clipIndexAt(project, time)].id });
+  // 컷 화면과 화면 도구에서는 재생선이 놓인 컷을 고른다
+  const timeClip = project.clips[clipIndexAt(project, time)].id;
+  const followsClip =
+    (mode === 'cut' && (!selection || (selection.type === 'clip' && !panel))) ||
+    (mode === 'screen' && selection?.type === 'clip');
+  if (followsClip && !draft && selection?.id !== timeClip) setSelection({ type: 'clip', id: timeClip });
 
   const selectCaption = (range: Range) => select({ type: 'caption', id: range.id }, range);
   const closeTiming = () => {
@@ -758,6 +767,9 @@ export default function EditorScreen({ initial, deal, onExported, onBack }: Prop
   const closePanel = () => {
     if (tray === 'screen') choose(null);
     else setPanel(null);
+    // 전환을 보느라 재생선이 다음 컷에 가 있어도 고치던 컷에 머문다
+    const range = mode === 'cut' ? clipRanges(project).find((one) => one.id === selection?.id) : undefined;
+    if (range && range.id !== timeClip) moveTo(Math.max(range.start, range.end - FRAME_SECONDS));
   };
 
   const openPanel = (key: PanelKey) => {
@@ -799,9 +811,44 @@ export default function EditorScreen({ initial, deal, onExported, onBack }: Prop
     if (caption) choose({ type: 'caption', id: caption.id });
     startCaption(caption?.id ?? null, caption?.text ?? '');
   };
-  const startCaption = (id: string | null, text: string) => {
-    beginDraft('value');
-    setWriting({ kind: 'caption', id, text });
+  const startCaption = (id: string | null, text: string, base = project) => {
+    pausePreview();
+    draftRef.current = { kind: 'value', base, next: base };
+    setDraft(draftRef.current);
+    setWriting((was) => ({ kind: 'caption', id, text, version: (was?.version ?? 0) + 1 }));
+  };
+  // 고치는 자막이 시작하는 시각
+  const writingAt = () =>
+    captionRanges(project).find((range) => range.id === writing?.id)?.start ?? timeRef.current;
+  // 지금 문구를 남기고 창을 연 채 옆 자막으로 간다
+  const stepCaption = (step: -1 | 1, text: string) => {
+    if (!writing) return;
+    const at = writingAt();
+    const next = writing.id
+      ? editCaption(project, writing.id, { text })
+      : addCaption(project, timeRef.current, text).project;
+    const range = captionBeside(next, at, step);
+    if (!range) return;
+    commit(next);
+    setSelection({ type: 'caption', id: range.id });
+    moveTo(range.start);
+    startCaption(range.id, next.captions.find((c) => c.id === range.id)!.text, next);
+  };
+  const reshapeCaption = (id: string, made: { project: Project; text: string }) => {
+    commit(made.project);
+    moveTo(writingAt());
+    startCaption(id, made.text, made.project);
+    return null;
+  };
+  const splitWriting = (id: string) => (text: string, cursor: number) => {
+    const made = splitCaption(project, id, text, cursor);
+    if (made === 'word') return '나눌 띄어쓰기가 없어요.';
+    if (made === 'short') return '자막이 나오는 시간이 너무 짧아 나눌 수 없어요.';
+    return reshapeCaption(id, made);
+  };
+  const joinWriting = (id: string) => (text: string) => {
+    const made = joinCaption(project, id, text);
+    return made ? reshapeCaption(id, made) : '이 컷에는 뒤에 이어 붙일 자막이 없어요.';
   };
   // 치는 글을 영상에 바로 보인다
   const previewCaption = (text: string) => {
@@ -852,7 +899,7 @@ export default function EditorScreen({ initial, deal, onExported, onBack }: Prop
     if (tool === 'silence') return openTray('pauses');
     if (tool === 'addCaption') return writeCaption();
     if (tool === 'autoCaption') return setAutoOpen(true);
-    if (tool === 'addText') return setWriting({ kind: 'text', id: null, text: '' });
+    if (tool === 'addText') return setWriting({ kind: 'text', id: null, text: '', version: 0 });
     if (tool === 'addSticker') return setStickerOpen(true);
     if (tool === 'addPhoto') return void addPhoto();
     if (tool === 'addBlur') return add({ kind: 'blur', shape: 'circle' });
@@ -921,7 +968,7 @@ export default function EditorScreen({ initial, deal, onExported, onBack }: Prop
     }
     if (selection.type === 'overlay') {
       const { content } = project.overlays.find((o) => o.id === id)!;
-      if (tool === 'text' && content.kind === 'text') setWriting({ kind: 'text', id, text: content.text });
+      if (tool === 'text' && content.kind === 'text') setWriting({ kind: 'text', id, text: content.text, version: 0 });
       if (tool === 'raise') commit(raiseOverlay(project, id));
       if (tool === 'duplicate') {
         const copied = duplicateOverlay(project, id);
@@ -941,7 +988,6 @@ export default function EditorScreen({ initial, deal, onExported, onBack }: Prop
       choose({ type: 'clip', id: copied.id });
       moveTo(startOf(copied.project, copied.id));
     }
-    if (tool === 'mute') commit(toggleMute(project, id));
     if (tool === 'forward' || tool === 'backward') {
       const next = moveClip(project, id, tool === 'forward' ? -1 : 1);
       commit(next);
@@ -1035,7 +1081,7 @@ export default function EditorScreen({ initial, deal, onExported, onBack }: Prop
     const range = clipRanges(project).find((one) => one.id === id)!;
     const here = project.clips[clipIndexAt(project, time)].id === id;
     if (mode === 'home') return here ? openCut() : select({ type: 'clip', id }, range);
-    if (here) return select({ type: 'clip', id }, range);
+    if (here) return;
     pausePreview();
     moveTo(range.start);
   };
@@ -1193,6 +1239,16 @@ export default function EditorScreen({ initial, deal, onExported, onBack }: Prop
     };
   };
 
+  const stepCut = (step: -1 | 1) => {
+    const near = project.clips[currentIndex + step];
+    if (!near) return null;
+    return () => {
+      pausePreview();
+      choose({ type: 'clip', id: near.id });
+      moveTo(startOf(project, near.id));
+    };
+  };
+
   const canUndo = history.past.length > 0;
   const canRedo = history.future.length > 0;
   const tools = toolsOf({
@@ -1223,9 +1279,13 @@ export default function EditorScreen({ initial, deal, onExported, onBack }: Prop
   const hereSaved = savedOf(hereChosen);
   const overlay = selection?.type === 'overlay' ? project.overlays.find((o) => o.id === selection.id) : undefined;
   const sound = selection?.type === 'sound' ? project.sounds.find((item) => item.id === selection.id) : undefined;
-  const heading: Record<Exclude<Mode, 'home'>, { title: string; sub?: string }> = {
+  const heading: Record<Exclude<Mode, 'home'>, Pick<Parameters<typeof ToolTopBar>[0], 'title' | 'sub' | 'steps'>> = {
     pauses: { title: '쉬는 곳', sub: found > 0 ? `${found}군데 찾음` : undefined },
-    cut: { title: `${currentIndex + 1}번째 컷`, sub: `모두 ${project.clips.length}개` },
+    cut: {
+      title: `${currentIndex + 1}번째 컷`,
+      sub: `모두 ${project.clips.length}개`,
+      steps: project.clips.length > 1 ? { name: '컷', before: stepCut(-1), after: stepCut(1) } : undefined,
+    },
     captions: { title: '자막', sub: project.captions.length > 0 ? `${project.captions.length}개` : undefined },
     sound: { title: sound ? SOUND_NAME[sound.kind] : '소리' },
     deco: { title: overlay ? OVERLAY_NAME[overlay.content.kind] : '꾸미기' },
@@ -1244,6 +1304,14 @@ export default function EditorScreen({ initial, deal, onExported, onBack }: Prop
     const middle = clipTop + stageArea.y + stageArea.height / 2;
     lift = Math.max(0, middle + (bottom - 1 / 2) * videoHeight + space.lg - sheetTop);
   }
+
+  // 글자와 스티커를 옮기는 동안 릴스 버튼에 가리는지 보인다
+  const covers = selection?.type === 'caption' || (overlay !== undefined && overlay.content.kind !== 'blur');
+  const placing = draft?.kind === 'move' || panel === 'position' || panel === 'place';
+  const reels = project.ratio === '9:16' && covers && placing && frame ? { under: underReels(frame, canvas) } : null;
+
+  const inOrder = captionRanges(project).map(({ id }) => id);
+  const captionOrder = inOrder.indexOf(writing?.id ?? '') + 1;
 
   const canChat = mode === 'home' || mode === 'cut' || besideChat;
   // 첫 화면은 컷 카드 줄의 가운데에, 도구 화면은 영상의 아래쪽 끝에 맞춘다. 컷 화면은 옆의 세로 도구와 줄을 맞춘다
@@ -1373,6 +1441,7 @@ export default function EditorScreen({ initial, deal, onExported, onBack }: Prop
                   }}
                   selected={frame}
                   centered={centered}
+                  reels={reels}
                   before={mode === 'home' ? neighborOf(-1) : null}
                   after={mode === 'home' ? neighborOf(1) : null}
                   covered={stageCovered}
@@ -1555,7 +1624,9 @@ export default function EditorScreen({ initial, deal, onExported, onBack }: Prop
       {moreFrom !== null && mode === 'cut' && (
         <MoreSheet
           title={`${currentIndex + 1}번째 컷 도구`}
-          tools={[...cutTools.main.slice(moreFrom), ...cutTools.more]}
+          groups={[{ name: '자주 쓰는 도구', tools: cutTools.main.slice(moreFrom) }, ...cutTools.more].filter(
+            ({ tools }) => tools.length > 0,
+          )}
           onClose={() => setMoreFrom(null)}
         />
       )}
@@ -1590,12 +1661,23 @@ export default function EditorScreen({ initial, deal, onExported, onBack }: Prop
 
       {writing && (
         <TextSheet
-          key={writing.id ?? 'new'}
-          title={writing.kind === 'text' ? '텍스트' : '자막 문구'}
+          title={writing.kind === 'text' ? '텍스트' : captionOrder > 0 ? `자막 ${captionOrder}/${inOrder.length}` : '새 자막'}
           placeholder={writing.kind === 'text' ? '화면에 놓을 글을 입력해요' : '자막 문구를 입력해요'}
           multiline
           initialText={writing.text}
           clear={writing.kind === 'caption'}
+          steps={
+            writing.kind === 'caption'
+              ? {
+                  version: writing.version,
+                  before: captionBeside(project, writingAt(), -1) !== undefined,
+                  after: captionBeside(project, writingAt(), 1) !== undefined,
+                  onStep: stepCaption,
+                  onSplit: writing.id ? splitWriting(writing.id) : undefined,
+                  onJoin: writing.id ? joinWriting(writing.id) : undefined,
+                }
+              : undefined
+          }
           onChange={writing.kind === 'caption' ? previewCaption : undefined}
           onTop={setSheetTop}
           onDone={finishWriting}

@@ -36,8 +36,6 @@ import {
   TrendingUp,
   Type,
   Volume1,
-  Volume2,
-  VolumeX,
   WandSparkles,
   ZoomIn,
   type LucideIcon,
@@ -64,7 +62,6 @@ export type ToolKey =
   | 'record'
   | 'freeze'
   | 'cover'
-  | 'mute'
   | 'replace'
   | 'duplicate'
   | 'raise'
@@ -77,6 +74,7 @@ export type ToolKey =
   | 'autoCaption';
 
 export type Tool = { label: string; icon: LucideIcon; disabled?: boolean; onPress: () => void };
+export type ToolGroup = { name: string; tools: Tool[] };
 
 type Options = {
   project: Project;
@@ -104,37 +102,48 @@ export function toolsOf({ project, selection, can, onTool, onPanel }: Options) {
   });
 
   const single = project.clips.length === 1;
-  const freeze = tool('freeze', '정지 화면', Snowflake);
 
-  // main은 컷 화면 옆에, more는 더 보기에 둔다
+  // main은 컷 화면 옆에, more는 더 보기에 묶어서 둔다
   const cut = (id: string) => {
     const index = project.clips.findIndex((c) => c.id === id);
     const clip = project.clips[index];
     const still = project.media.find((m) => m.id === clip.mediaId)!.kind === 'image';
     const last = index === project.clips.length - 1;
-    const filter = panel('filter', '필터', Blend);
     const replace = tool('replace', '교체', Replace);
     const place = panel('place', '크기', Move);
     const motion = panel('motion', '움직임', ZoomIn);
     const main = still
-      ? [place, motion, filter, replace]
-      : [panel('speed', '속도', Gauge), panel('volume', '소리', Volume1), filter, replace];
-    const more = some([
-      !still && tool('silence', '쉬는 곳', ScissorsLineDashed, !can.silence),
-      tool('cutStart', '앞 지우기', ArrowLeftToLine, !can.cutStart),
-      tool('cutEnd', '뒤 지우기', ArrowRightToLine, !can.cutEnd),
-      // 이어지지 않는 클립이면 누를 때 이유를 알린다
-      tool('merge', '합치기', FoldHorizontal, single),
-      panel('adjust', '보정', SunMedium),
-      !still && place,
-      !still && motion,
-      panel('transition', '전환', SlidersHorizontal, last),
-      !still && tool('mute', clip.muted ? '소리 켜기' : '소리 끄기', clip.muted ? Volume2 : VolumeX),
-      freeze,
-      tool('duplicate', '복제', Copy),
-      tool('forward', '앞으로', ArrowLeft, index === 0),
-      tool('backward', '뒤로', ArrowRight, last),
-    ]);
+      ? [place, motion, replace]
+      : [panel('speed', '속도', Gauge), panel('volume', '소리', Volume1), replace];
+    const more: ToolGroup[] = [
+      {
+        name: '자르기',
+        tools: some([
+          !still && tool('silence', '쉬는 곳', ScissorsLineDashed, !can.silence),
+          tool('cutStart', '앞 지우기', ArrowLeftToLine, !can.cutStart),
+          tool('cutEnd', '뒤 지우기', ArrowRightToLine, !can.cutEnd),
+          // 이어지지 않는 클립이면 누를 때 이유를 알린다
+          tool('merge', '합치기', FoldHorizontal, single),
+        ]),
+      },
+      {
+        name: '모양',
+        tools: some([
+          !still && place,
+          !still && motion,
+          panel('transition', '전환', SlidersHorizontal, last),
+          tool('freeze', '정지 화면', Snowflake),
+        ]),
+      },
+      {
+        name: '순서',
+        tools: [
+          tool('duplicate', '복제', Copy),
+          tool('forward', '앞으로', ArrowLeft, index === 0),
+          tool('backward', '뒤로', ArrowRight, last),
+        ],
+      },
+    ];
     return { main, more };
   };
 
@@ -182,7 +191,6 @@ export function toolsOf({ project, selection, can, onTool, onPanel }: Options) {
     panel('ratio', '비율', Proportions),
     panel('filter', '필터', Blend),
     panel('adjust', '보정', SunMedium),
-    freeze,
     tool('cover', '커버', GalleryHorizontal),
   ];
   const chosen = selection?.type === 'overlay' && project.overlays.find((o) => o.id === selection.id);

@@ -11,6 +11,7 @@ import {
 import type { Box, Point } from '../../editor/geometry';
 import type { Place } from '../../editor/overlays';
 import { colors, fonts, fontSize, hand, hitArea, radius, space } from '../../theme';
+import ReelsFrame from './ReelsFrame';
 import StageGestures, { type Grip } from './StageGestures';
 
 export type ReelPlayerController = NonNullable<ReturnType<typeof useVideoCompositionPlayer>['player']>;
@@ -93,6 +94,8 @@ type Props = {
   onRetry: () => void;
   selected: Box | null;
   centered: { x: boolean; y: boolean } | null;
+  // 릴스 버튼 자리를 보일 때 고른 것이 거기에 겹치는지
+  reels: { under: boolean } | null;
   // 양옆에 조금 보이는 앞뒤 컷
   before?: Neighbor | null;
   after?: Neighbor | null;
@@ -121,6 +124,7 @@ export default function Preview({
   onRetry,
   selected,
   centered,
+  reels,
   before,
   after,
   covered,
@@ -210,6 +214,7 @@ export default function Preview({
               {coverScene && (
                 <NativeImage source={{ uri: scene }} style={{ position: 'absolute', width, height }} resizeMode="cover" />
               )}
+              {reels && <ReelsFrame width={width} under={reels.under} />}
             </StageGestures>
             {failed && (
               <View style={styles.overlay}>
