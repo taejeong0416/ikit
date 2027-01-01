@@ -1,4 +1,5 @@
 import type { Guide } from '../data/guide';
+import { captionCenter } from './caption';
 import type { History } from './history';
 import { wordsOf } from './labels';
 import {
@@ -11,9 +12,11 @@ import {
   editCaption,
   MIN_CLIP_SECONDS,
   placeClip,
+  RATIO_SIZE,
   trimClip,
   type Caption,
   type Project,
+  type Ratio,
   type Selection,
 } from './project';
 
@@ -33,8 +36,9 @@ export type ChatEdit = {
 export type Choices = { caption: number; texts: string[] };
 export type Answer = { reply: string; edits: ChatEdit[]; choices: Choices | null };
 
-const HEIGHT = { top: 0.15, middle: 0.5, bottom: 0.85 };
-const heightOf = ({ position }: Caption) => (typeof position === 'number' ? position : HEIGHT[position]);
+// 중간 크기 자막 한 줄의 높이
+const LINE_HEIGHT = 80;
+const heightOf = ({ position }: Caption, ratio: Ratio) => captionCenter(position, LINE_HEIGHT, RATIO_SIZE[ratio].height);
 const round = (value: number) => Math.round(value * 100) / 100;
 
 // 영상에 나오는 차례대로 센 자막
@@ -64,7 +68,7 @@ export function chatInput(project: Project, selection: Selection, time: number, 
         cut: project.clips.findIndex((c) => c.id === caption.clipId) + 1,
         text: caption.text,
         emphasized: caption.marks.map((mark) => words[mark]),
-        height: round(heightOf(caption)),
+        height: round(heightOf(caption, project.ratio)),
       };
     }),
     guide: guide && { phrases: guide.phrases, banned: guide.banned },
@@ -99,7 +103,7 @@ function applyOne(project: Project, clipId: string | undefined, captions: string
   if (edit.do === 'move_caption') {
     if (by === undefined) return null;
     return found.reduce(
-      (next, c) => editCaption(next, c.id, { position: Math.min(0.95, Math.max(0.05, round(heightOf(c) + by))) }),
+      (next, c) => editCaption(next, c.id, { position: Math.min(0.95, Math.max(0.05, round(heightOf(c, project.ratio) + by))) }),
       project,
     );
   }

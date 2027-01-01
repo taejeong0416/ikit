@@ -44,7 +44,7 @@ test('자막의 문구, 강조, 위치, 삭제를 바꾼다', () => {
   expect(run({ do: 'set_text', caption: 1, text: '하체 끝' }).project.captions[0].text).toBe('하체 끝');
   expect(run({ do: 'emphasize', caption: 1, words: ['하체'] }).project.captions[0].marks).toEqual([1]);
   const moved = run({ do: 'move_caption', caption: 0, by: -0.1 }).project.captions;
-  expect(moved.map((caption) => caption.position)).toEqual([0.75, 0.75]);
+  expect(moved.map((caption) => caption.position)).toEqual([0.63, 0.63]);
   expect(run({ do: 'delete_caption', caption: 2 }).project.captions).toHaveLength(1);
 });
 

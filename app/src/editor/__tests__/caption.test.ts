@@ -1,10 +1,11 @@
 import { captionCenter, captionFrame } from '../caption';
+import { underReels } from '../geometry';
 
 const reel = { width: 1080, height: 1920 };
 
 describe('captionFrame', () => {
   test.each([
-    ['bottom' as const, 1540],
+    ['bottom' as const, 1306],
     ['middle' as const, 890],
     ['top' as const, 240],
     [0.25, 410],
@@ -19,6 +20,13 @@ describe('captionFrame', () => {
     const { paragraph, box } = captionFrame('bottom', { width: 300, height: 70 }, reel);
     expect(paragraph.x).toBe(60);
     expect(box).toMatchObject({ x: 366, width: 348 });
+  });
+
+  test('아래에 둔 짧은 자막은 릴스 버튼에 가리지 않는다', () => {
+    const { box } = captionFrame('bottom', { width: 600, height: 140 }, reel);
+    const placed = { ...box, id: 'a', x: box.x + box.width / 2, y: box.y + box.height / 2, scale: 1, rotation: 0 };
+    expect(underReels(placed, reel)).toBe(false);
+    expect(underReels({ ...placed, y: placed.y + 1 }, reel)).toBe(true);
   });
 
   test('정사각 화면에서도 위아래로 화면 높이의 1/8을 비운다', () => {
