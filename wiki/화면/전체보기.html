@@ -11,12 +11,33 @@
 html { scrollbar-width: none; background: #F4F4F5 }
 body { --gap: 40px; position: relative; color: #111113; font: 400 15px/1.45 Pretendard, sans-serif; word-break: keep-all; cursor: grab; user-select: none }
 body:active { cursor: grabbing }
-main { position: absolute; left: 2000px; top: 2000px; width: 7040px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 160px; transform-origin: 0 0 }
+main { position: absolute; left: 2000px; top: 2000px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 160px; transform-origin: 0 0 }
 section { width: calc(var(--n) * 320px - var(--gap)) }
-nav { position: fixed; z-index: 1; left: 16px; top: 16px; max-width: calc(100vw - 32px); display: flex; flex-wrap: wrap; padding: 4px; background: #FFF; border: 1px solid #D4D4D8; border-radius: 12px; cursor: default }
-nav button { padding: 7px 11px; border: 0; border-radius: 8px; background: none; color: #111113; font: 600 14px/1.4 Pretendard, sans-serif; cursor: pointer }
-nav button:hover { background: #F4F4F5 }
-.help { position: fixed; z-index: 1; right: 16px; bottom: 16px; padding: 6px 12px; background: #FFF; border: 1px solid #D4D4D8; border-radius: 12px; color: #606067; font-size: 13px; pointer-events: none }
+nav, .bar, .help, .editor { position: fixed; z-index: 2; background: #FFF; border: 1px solid #D4D4D8; border-radius: 12px; cursor: default }
+nav { left: 16px; top: 16px; max-width: calc(100vw - 32px); display: flex; flex-wrap: wrap; padding: 4px }
+button { padding: 7px 11px; border: 0; border-radius: 8px; background: none; color: #111113; font: 600 14px/1.4 Pretendard, sans-serif; white-space: nowrap; cursor: pointer }
+button:hover { background: #F4F4F5 }
+button:disabled { color: #A1A1AA; background: none; cursor: default }
+button[aria-pressed=true] { background: #7A2CF5; color: #FFF }
+input, textarea { border: 0; border-radius: 8px; background: #F4F4F5; color: #111113; font: 400 14px/1.45 Pretendard, sans-serif; user-select: text; cursor: text }
+::placeholder { color: #606067 }
+.bar { left: 50%; bottom: 16px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; padding: 4px }
+.bar div { display: flex; align-items: center }
+.bar input { width: 150px; padding: 7px 11px }
+#rate { width: 60px; padding-inline: 0 }
+#now { width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: 14px }
+#found { min-width: 44px; padding-left: 8px; color: #606067; font-size: 14px }
+.help { right: 16px; bottom: 76px; padding: 14px 18px; display: grid; grid-template-columns: auto auto; gap: 6px 20px; font-size: 14px }
+.help dt { font-weight: 600 }
+.help dd { color: #3F3F46 }
+.editor { width: 260px; padding: 8px }
+.editor textarea { display: block; width: 100%; height: 84px; padding: 8px 10px; resize: none }
+.editor div { display: flex; justify-content: space-between; margin-top: 4px }
+[hidden] { display: none !important }
+.dim { opacity: .12 }
+.writing article img { cursor: crosshair }
+.pin { position: absolute; width: 20px; height: 20px; padding: 0; border: 3px solid #FFF; border-radius: 50% 50% 50% 0; background: #7A2CF5; box-shadow: 0 1px 4px #0006; transform: translateY(-100%) scale(var(--pin, 1)); transform-origin: 0 100% }
+.pin:hover { background: #7A2CF5 }
 h2 { font: 700 34px/1.2 Wanted, Pretendard, sans-serif; letter-spacing: -.02em; margin-bottom: 20px; white-space: nowrap; transform: scale(var(--title, 1)); transform-origin: 0 100% }
 .row { display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: var(--gap) }
 article { position: relative; min-width: 0 }
@@ -29,7 +50,23 @@ li { list-style: none; color: #3F3F46 }
 li + li { margin-top: 3px }
 </style>
 <nav><button>전체</button></nav>
-<p class="help">끌면 이동, 휠로 확대와 축소, 화면을 더블클릭하면 크게, 0이나 Esc로 전체</p>
+<dl class="help" hidden>
+<dt>끌기</dt><dd>이동</dd>
+<dt>휠, +, -</dt><dd>확대와 축소</dd>
+<dt>더블클릭</dt><dd>그 화면을 크게</dd>
+<dt>←, →</dt><dd>이전 화면, 다음 화면</dd>
+<dt>/</dt><dd>찾기, Enter로 찾은 화면 넘기기</dd>
+<dt>M</dt><dd>메모 켜고 끄기</dd>
+<dt>0, Esc</dt><dd>전체</dd>
+</dl>
+<div class="bar">
+<div><button id="out" aria-label="축소">−</button><button id="rate" title="100%와 전체를 오간다"></button><button id="in" aria-label="확대">+</button></div>
+<div><button id="prev" aria-label="이전 화면">‹</button><span id="now"></span><button id="next" aria-label="다음 화면">›</button></div>
+<div><input id="find" type="search" placeholder="화면 찾기" aria-label="화면 찾기"><span id="found" role="status"></span></div>
+<div><button id="write" aria-pressed="false">메모</button><button id="copy" hidden></button><button id="clear" hidden>모두 지우기</button></div>
+<div><button id="help" aria-label="조작 방법" aria-expanded="false">?</button></div>
+</div>
+<div class="editor" hidden><textarea aria-label="메모" placeholder="고칠 점을 적는다"></textarea><div><button id="remove">지우기</button><button id="done">완료</button></div></div>
 <main>
 <section style="--n:6"><h2>시작과 홈</h2><div class="row">
 <article class=""><p class="how">앱을 켜면</p><img src="이미지/스플래시.jpg" alt="스플래시 화면" draggable="false"><h3>스플래시</h3><ul><li>1초 남짓 나왔다가 로그인이나 홈으로 이어진다</li><li>누르면 건너뛴다</li></ul></article>
@@ -120,43 +157,205 @@ li + li { margin-top: 3px }
 <article class=""><p class="how">목록에서 한 줄을 누르면</p><img src="이미지/라이선스-원문.jpg" alt="라이선스 원문 화면" draggable="false"><h3>라이선스 원문</h3><ul><li>저작권 표시와 라이선스 본문을 원문 그대로 보여 준다</li></ul></article>
 </div></section>
 </main>
-<script>
-const EDGE = 2000, TOP = 64, PAD = 28
+<script type="module">
+const EDGE = 2000, TOP = 64, BOTTOM = 64, PAD = 20
 const board = document.querySelector('main'), nav = document.querySelector('nav')
-let scale = 1, drag = null
+const $ = id => document.getElementById(id)
+const articles = [...document.querySelectorAll('article')]
+const nameOf = article => article.querySelector('h3').textContent
+const imageOf = article => decodeURI(article.querySelector('img').getAttribute('src')).match(/([^/]+)\.jpg$/)[1]
+let scale = 1, drag = null, start = null
 
 // 캔버스의 (x, y)를 창의 (cx, cy)에 맞춤
 function show(next, x, y, cx, cy) {
   scale = Math.min(4, Math.max(.05, next))
   board.style.transform = `scale(${scale})`
   board.style.setProperty('--title', Math.min(3, Math.max(1, .6 / scale)))
+  board.style.setProperty('--pin', 1 / scale)
+  $('rate').textContent = Math.round(scale * 100) + '%'
   document.body.style.width = board.offsetWidth * scale + EDGE * 2 + 'px'
   document.body.style.height = board.offsetHeight * scale + EDGE * 2 + 'px'
   scrollTo(x * scale + EDGE - cx, y * scale + EDGE - cy)
+  place()
 }
 function zoom(ratio, cx = innerWidth / 2, cy = innerHeight / 2) {
   show(scale * ratio, (scrollX + cx - EDGE) / scale, (scrollY + cy - EDGE) / scale, cx, cy)
 }
 function fit(el) {
-  const r = el.getBoundingClientRect(), w = innerWidth - PAD * 2, h = innerHeight - TOP - PAD * 2
+  const r = el.getBoundingClientRect(), w = innerWidth - PAD * 2, h = innerHeight - TOP - BOTTOM - PAD * 2
   show(Math.min(w * scale / r.width, h * scale / r.height),
     (r.left + r.width / 2 + scrollX - EDGE) / scale, (r.top + r.height / 2 + scrollY - EDGE) / scale,
     innerWidth / 2, TOP + PAD + h / 2)
 }
 
-nav.firstChild.onclick = () => fit(board)
+// 전체가 창에 가장 크게 들어가는 캔버스 폭
+function arrange() {
+  const sizes = Array.from({ length: 30 }, (_, i) => {
+    const width = 2520 + i * 320
+    board.style.width = width + 'px'
+    return { width, fits: Math.min((innerWidth - PAD * 2) / width, (innerHeight - TOP - BOTTOM - PAD * 2) / board.offsetHeight) }
+  })
+  board.style.width = sizes.reduce((a, b) => b.fits > a.fits ? b : a).width + 'px'
+}
+
+// 화면 넘기기: at은 지금 화면의 번호, 묶음만 골랐으면 그 묶음의 바로 앞 번호
+let at = -1
+function label(text) {
+  $('now').textContent = text
+  $('prev').disabled = !follow(-1)
+  $('next').disabled = !follow(1)
+}
+function follow(way) {
+  for (let i = at + way; i >= 0 && i < articles.length; i += way)
+    if (!articles[i].classList.contains('dim')) return articles[i]
+}
+function open(article) {
+  if (!article) return
+  at = articles.indexOf(article)
+  const group = [...article.closest('section').querySelectorAll('article')]
+  fit(article.querySelector('img'))
+  label(`${nameOf(article)} ${group.indexOf(article) + 1}/${group.length}`)
+}
+function openAll() {
+  at = -1
+  fit(board)
+  label('화면 넘기기')
+}
+$('prev').onclick = () => open(follow(-1))
+$('next').onclick = () => open(follow(1))
+
+nav.firstChild.onclick = openAll
 for (const section of document.querySelectorAll('section')) {
   const button = document.createElement('button')
   button.textContent = section.querySelector('h2').textContent
-  button.onclick = () => fit(section)
+  button.onclick = () => {
+    at = articles.indexOf(section.querySelector('article')) - 1
+    fit(section)
+    label(button.textContent)
+  }
   nav.append(button)
 }
+
+$('out').onclick = () => zoom(.8)
+$('in').onclick = () => zoom(1.25)
+$('rate').onclick = () => Math.abs(scale - 1) < .001 ? openAll() : zoom(1 / scale)
+$('help').onclick = () => {
+  const box = document.querySelector('.help')
+  box.hidden = !box.hidden
+  $('help').setAttribute('aria-expanded', !box.hidden)
+}
+
+const plain = text => text.normalize('NFC').toLowerCase().replace(/\s/g, '')
+function find() {
+  const word = plain($('find').value)
+  for (const article of articles) article.classList.toggle('dim', !plain(article.textContent).includes(word))
+  $('found').textContent = word && articles.filter(a => !a.classList.contains('dim')).length + '장'
+  openAll()
+}
+$('find').oninput = find
+
+// 메모: 이 브라우저의 localStorage에만 저장
+const KEY = 'ikit-screen-memos', editor = document.querySelector('.editor'), text = editor.querySelector('textarea')
+let memos = [], editing = null
+function draw() {
+  document.querySelectorAll('.pin').forEach(pin => pin.remove())
+  memos = JSON.parse(localStorage.getItem(KEY) || '[]')
+  memos.forEach(pinUp)
+  count()
+}
+function pinUp(memo) {
+  const article = articles.find(a => imageOf(a) === memo.image)
+  if (!article) return
+  const img = article.querySelector('img'), pin = document.createElement('button')
+  pin.className = 'pin'
+  pin.title = memo.text
+  pin.setAttribute('aria-label', '메모: ' + memo.text)
+  pin.style.left = memo.x + '%'
+  pin.style.top = img.offsetTop + img.offsetHeight * memo.y / 100 + 'px'
+  pin.onclick = () => edit(memo, pin)
+  article.append(pin)
+  return pin
+}
+function save() {
+  localStorage.setItem(KEY, JSON.stringify(memos))
+  count()
+}
+function count() {
+  $('copy').hidden = $('clear').hidden = !memos.length
+  $('copy').textContent = `${memos.length}개 복사`
+}
+function edit(memo, pin) {
+  close()
+  editing = { memo, pin }
+  text.value = memo.text
+  editor.hidden = false
+  place()
+  text.focus({ preventScroll: true })
+}
+function place() {
+  if (!editing) return
+  const r = editing.pin.getBoundingClientRect()
+  editor.style.left = Math.max(16, Math.min(innerWidth - editor.offsetWidth - 16, r.right + 8)) + 'px'
+  editor.style.top = Math.max(TOP, Math.min(innerHeight - editor.offsetHeight - BOTTOM - 16, r.top)) + 'px'
+}
+function close() {
+  if (!editing) return
+  const { memo, pin } = editing
+  editing = null
+  editor.hidden = true
+  if (memo.text.trim()) return
+  memos.splice(memos.indexOf(memo), 1)
+  pin.remove()
+  save()
+}
+function write(on) {
+  document.body.classList.toggle('writing', on)
+  $('write').setAttribute('aria-pressed', on)
+}
+const writing = () => document.body.classList.contains('writing')
+text.oninput = () => {
+  editing.memo.text = editing.pin.title = text.value
+  editing.pin.setAttribute('aria-label', '메모: ' + text.value)
+  save()
+}
+$('done').onclick = close
+$('remove').onclick = () => { editing.memo.text = ''; close() }
+$('write').onclick = () => write(!writing())
+$('copy').onclick = async () => {
+  const lines = articles.flatMap(article => memos.filter(m => m.image === imageOf(article)).map(m =>
+    `- ${article.closest('section').querySelector('h2').textContent} > ${nameOf(article)} 화면(${m.image}.jpg), 왼쪽에서 ${m.x}%, 위에서 ${m.y}%: ${m.text.trim().replace(/\s*\n\s*/g, ' / ')}`))
+  const lost = memos.filter(m => !articles.some(a => imageOf(a) === m.image)).map(m => `- 없어진 화면(${m.image}.jpg): ${m.text.trim()}`)
+  try {
+    await navigator.clipboard.writeText([...lines, ...lost].join('\n'))
+    $('copy').textContent = '복사했다'
+  } catch {
+    $('copy').textContent = '복사하지 못했다'
+  }
+  setTimeout(count, 1500)
+}
+$('clear').onclick = () => {
+  if (!confirm(`메모 ${memos.length}개를 모두 지울까요?`)) return
+  localStorage.removeItem(KEY)
+  draw()
+}
+addEventListener('storage', () => { if (!editing) draw() })
+addEventListener('scroll', place)
+
+const PANEL = 'nav, .bar, .help, .editor'
 addEventListener('wheel', e => {
+  if (e.target.closest('.editor') && !e.ctrlKey) return
   e.preventDefault()
   zoom(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015)), e.clientX, e.clientY)
 }, { passive: false })
 addEventListener('pointerdown', e => {
-  if (e.pointerType === 'mouse' && e.button === 0 && !nav.contains(e.target)) drag = e
+  start = null
+  if (e.target.closest('.editor')) return
+  const closing = !!editing
+  close()
+  if (e.button !== 0 || e.target.closest(PANEL)) return
+  document.activeElement.blur()
+  if (!closing) start = e
+  if (e.pointerType === 'mouse') drag = e
 })
 addEventListener('pointermove', e => {
   if (!drag) return
@@ -165,17 +364,40 @@ addEventListener('pointermove', e => {
   drag = e
 })
 addEventListener('pointerup', () => drag = null)
-addEventListener('dblclick', e => {
+addEventListener('click', e => {
   const article = e.target.closest('article')
-  if (article) fit(article.querySelector('img'))
+  if (!writing() || !start || !article || e.target.tagName !== 'IMG') return
+  if (Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > 4) return
+  const r = e.target.getBoundingClientRect()
+  const memo = { image: imageOf(article), x: Math.round((e.clientX - r.left) / r.width * 100), y: Math.round((e.clientY - r.top) / r.height * 100), text: '' }
+  memos.push(memo)
+  edit(memo, pinUp(memo))
+})
+addEventListener('dblclick', e => {
+  if (!writing() && !e.target.closest('.pin')) open(e.target.closest('article'))
 })
 addEventListener('keydown', e => {
-  if (e.ctrlKey || e.metaKey || e.altKey) return
-  if (e.key === '0' || e.key === 'Escape') fit(board)
+  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return
+  if (e.key === 'Escape') {
+    if (editing) close()
+    else if (writing()) write(false)
+    else if ($('find').value) { $('find').value = ''; $('find').blur(); find() }
+    else openAll()
+    return
+  }
+  if (e.target === $('find') && e.key === 'Enter') return open(follow(1))
+  if (e.target.matches('input, textarea')) return
+  if (e.key === '0') openAll()
   if (e.key === '+' || e.key === '=') zoom(1.25)
   if (e.key === '-') zoom(.8)
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    e.preventDefault()
+    open(follow(e.key === 'ArrowLeft' ? -1 : 1))
+  }
+  if (e.key === '/') { e.preventDefault(); $('find').focus() }
+  if (e.code === 'KeyM') write(!writing())
 })
 history.scrollRestoration = 'manual'
-addEventListener('load', () => fit(board))
+addEventListener('load', () => { arrange(); openAll(); draw() })
 </script>
 </html>
