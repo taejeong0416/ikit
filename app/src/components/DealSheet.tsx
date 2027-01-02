@@ -3,6 +3,7 @@ import { StyleSheet, Switch, Text, View, type TextInput } from 'react-native';
 
 import { datesOf, STAGES, tidyDeal, type SavedDeal } from '../data/deals';
 import type { Stage } from '../data/example';
+import { feeText, readFee } from '../data/tax';
 import { colors, size, space } from '../theme';
 import Button from './Button';
 import { DatePick, dateText, Field, FieldInput, FormSheet, Options, TitleInput } from './Form';
@@ -27,6 +28,8 @@ const STAGE_NAME: Record<Stage, string> = {
 export default function DealSheet({ deal, onSave, onDelete, onClose }: Props) {
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const [draft, setDraft] = useState(deal);
+  // "27."처럼 적는 중인 글을 지키려고 숫자와 따로 둔다
+  const [fee, setFee] = useState(deal.amount === null ? '' : String(deal.amount));
   const [open, setOpen] = useState<string | null>(null);
   const { brand, work, amount, product, stage } = draft;
   const set = (part: Partial<SavedDeal>) => setDraft((old) => ({ ...old, ...part }));
@@ -40,6 +43,7 @@ export default function DealSheet({ deal, onSave, onDelete, onClose }: Props) {
     <FormSheet
       title={onDelete ? '협찬 고치기' : '직접 적기'}
       blank={brand.trim() === ''}
+      changed={JSON.stringify(draft) !== JSON.stringify(deal)}
       onDone={() => onSave(tidyDeal(draft, deal))}
       onClose={onClose}
       onShow={() => {
@@ -51,10 +55,14 @@ export default function DealSheet({ deal, onSave, onDelete, onClose }: Props) {
       <FieldInput label="할 일" value={work} placeholder="예: 릴스 1편" onChange={(text) => set({ work: text })} />
       <FieldInput
         label="금액(만 원)"
-        value={amount === null ? '' : String(amount)}
+        value={fee}
         placeholder="모르면 비워 두세요"
         numeric
-        onChange={(text) => set({ amount: Number(text.replace(/\D/g, '')) || null })}
+        note={amount === null ? undefined : feeText(amount)}
+        onChange={(text) => {
+          setFee(text);
+          set({ amount: readFee(text) });
+        }}
       />
       {amount === null && (
         <View style={styles.product}>

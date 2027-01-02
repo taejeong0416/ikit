@@ -1,6 +1,7 @@
 import { useRef, useState, type ComponentRef } from 'react';
 import { Pressable, StyleSheet, Text, View, type TextInput } from 'react-native';
 
+import { kindName } from '../data/calendar';
 import type { Deal } from '../data/example';
 import { PLAN_KINDS, timeKey, type Plan } from '../data/plans';
 import { colors, disabledOpacity, hand, hitArea, space } from '../theme';
@@ -56,6 +57,7 @@ export default function PlanSheet({ plan, deals, onSave, onDelete, onClose }: Pr
     <FormSheet
       title={onDelete ? '일정 고치기' : '일정 추가'}
       blank={title.trim() === ''}
+      changed={JSON.stringify(draft) !== JSON.stringify(plan)}
       onDone={() => onSave({ ...draft, title: title.trim() })}
       onClose={onClose}
       onShow={() => {
@@ -89,9 +91,9 @@ export default function PlanSheet({ plan, deals, onSave, onDelete, onClose }: Pr
         </View>
         {time && <Button small kind="secondary" label="시간 빼기" onPress={() => pick({ time: null })} />}
       </Field>
-      <Field label="종류" value={kind ?? NONE} {...field('kind')}>
+      <Field label="종류" value={kind ? kindName(kind) : NONE} {...field('kind')}>
         <Options
-          items={[...PLAN_KINDS.map((one) => ({ value: one, label: one })), { value: null, label: '정하지 않기' }]}
+          items={[...PLAN_KINDS.map((one) => ({ value: one, label: kindName(one) })), { value: null, label: '정하지 않기' }]}
           value={kind}
           onPick={(next) => pick({ kind: next })}
         />

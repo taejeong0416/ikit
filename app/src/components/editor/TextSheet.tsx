@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BackHandler, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ChevronLeft, ChevronRight, type LucideIcon } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, disabledOpacity, fonts, fontSize, hitArea, radius, size, space } from '../../theme';
 import Button from '../Button';
+import { DialogView, discardDialog } from '../Dialog';
 
 // 창을 닫지 않고 옆 글로 가거나 글을 나누고 합친다
 export type TextSteps = {
@@ -45,6 +46,31 @@ export default function TextSheet(props: Props) {
   const [reason, setReason] = useState<string | null>(null);
   const keyboardTop = useRef<number | null>(null);
   const [bottom, setBottom] = useState(0);
+  // 적던 것을 버릴지 묻는 중인지. 키보드가 내려가도 완료로 보지 않는다
+  const askingRef = useRef(false);
+  const [asking, setAsking] = useState(false);
+  const ask = (on: boolean) => {
+    askingRef.current = on;
+    setAsking(on);
+  };
+  const cancel = () => {
+    if (textRef.current === initialText) return onClose();
+    ask(true);
+    Keyboard.dismiss();
+  };
+  const keepWriting = () => {
+    ask(false);
+    // 버리기를 눌러도 먼저 불리므로 창이 남아 있을 때만 다시 쓰게 한다
+    setTimeout(() => inputRef.current?.focus());
+  };
+  useEffect(() => {
+    if (!asking) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      keepWriting();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [asking]);
 
   // 입력 칸을 다시 만들면 키보드가 닫히므로 글만 바꾼다. 한 번 그린 뒤에는 value를 비워 한글 조합을 막지 않는다
   const version = steps?.version;
@@ -81,7 +107,11 @@ export default function TextSheet(props: Props) {
       place();
     });
     // 키보드가 열려 있을 때의 시스템 뒤로 가기는 키보드만 닫고 앱에 오지 않는다
-    const hide = Keyboard.addListener('keyboardDidHide', () => hiddenRef.current());
+    const hide = Keyboard.addListener('keyboardDidHide', () => {
+      if (!askingRef.current) return hiddenRef.current();
+      keyboardTop.current = null;
+      place();
+    });
     const timer = setTimeout(() => inputRef.current?.setSelection(initialText.length, initialText.length), 100);
     return () => {
       show.remove();
@@ -110,8 +140,8 @@ export default function TextSheet(props: Props) {
         onLayout={(e) => onTop?.(e.nativeEvent.layout.y)}
       >
         <View style={styles.header}>
-          <Pressable style={styles.close} onPress={onClose} accessibilityRole="button">
-            <Text style={styles.closeText}>닫기</Text>
+          <Pressable style={styles.close} onPress={cancel} accessibilityRole="button">
+            <Text style={styles.closeText}>취소</Text>
           </Pressable>
           {steps && arrow('이전 자막', ChevronLeft, steps.before, -1)}
           <Text style={styles.title}>{title}</Text>
@@ -167,6 +197,11 @@ export default function TextSheet(props: Props) {
           </Text>
         )}
       </View>
+      {asking && (
+        <View style={StyleSheet.absoluteFill}>
+          <DialogView dialog={discardDialog(onClose)} onClose={keepWriting} />
+        </View>
+      )}
     </View>
   );
 }

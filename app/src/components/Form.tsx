@@ -7,7 +7,7 @@ import { dayTitle } from '../data/calendar';
 import { dayKey, dayOf } from '../data/plans';
 import { colors, disabledOpacity, fonts, fontSize, hand, hitArea, size, space } from '../theme';
 import Button from './Button';
-import { DialogView, useHostedDialog } from './Dialog';
+import { DialogView, discardDialog, useHostedDialog } from './Dialog';
 import { kit } from './kit';
 import MonthView from './MonthView';
 
@@ -15,6 +15,8 @@ type SheetProps = {
   title: string;
   // 꼭 적어야 할 것이 비어 있는지
   blank: boolean;
+  // 닫으면 사라지는 것이 있는지
+  changed: boolean;
   onDone: () => void;
   onClose: () => void;
   onShow?: () => void;
@@ -24,22 +26,27 @@ type SheetProps = {
 };
 
 // 일정이나 협찬을 적는 창
-export function FormSheet({ title, blank, onDone, onClose, onShow, remove, children }: SheetProps) {
+export function FormSheet({ title, blank, changed, onDone, onClose, onShow, remove, children }: SheetProps) {
   const insets = useSafeAreaInsets();
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<'remove' | 'close' | null>(null);
   const hosted = useHostedDialog();
+  const close = () => {
+    if (!changed) return onClose();
+    Keyboard.dismiss();
+    setAsking('close');
+  };
   return (
     <Modal
       animationType="slide"
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={hosted.dialog ? hosted.close : asking ? () => setAsking(false) : onClose}
+      onRequestClose={hosted.dialog ? hosted.close : asking ? () => setAsking(null) : close}
       onShow={onShow}
     >
       <View style={[styles.root, { paddingTop: insets.top }]}>
         <View style={styles.header}>
-          <Pressable style={hitArea} onPress={onClose} accessibilityRole="button">
-            <Text style={kit.strong} maxFontSizeMultiplier={1.4}>닫기</Text>
+          <Pressable style={hitArea} onPress={close} accessibilityRole="button">
+            <Text style={kit.strong} maxFontSizeMultiplier={1.4}>취소</Text>
           </Pressable>
           <Text style={[kit.title, styles.name]} maxFontSizeMultiplier={1.4} accessibilityRole="header">
             {title}
@@ -68,18 +75,23 @@ export function FormSheet({ title, blank, onDone, onClose, onShow, remove, child
                 label={remove.label}
                 onPress={() => {
                   Keyboard.dismiss();
-                  setAsking(true);
+                  setAsking('remove');
                 }}
               />
             </View>
           )}
         </ScrollView>
       </View>
-      {asking && remove && (
+      {asking === 'close' && (
+        <View style={StyleSheet.absoluteFill}>
+          <DialogView dialog={discardDialog(onClose)} onClose={() => setAsking(null)} />
+        </View>
+      )}
+      {asking === 'remove' && remove && (
         <View style={StyleSheet.absoluteFill}>
           <DialogView
             dialog={{ title: remove.title, body: remove.body, action: { label: '지우기', onPress: remove.onPress } }}
-            onClose={() => setAsking(false)}
+            onClose={() => setAsking(null)}
           />
         </View>
       )}
@@ -133,22 +145,26 @@ export const Field = ({ label, value, open, onPress, children }: FieldProps) => 
   );
 };
 
-type InputProps = { label: string; value: string; placeholder: string; numeric?: boolean; onChange: (text: string) => void };
+type InputProps = { label: string; value: string; placeholder: string; numeric?: boolean; note?: string; onChange: (text: string) => void };
 
-export const FieldInput = ({ label, value, placeholder, numeric = false, onChange }: InputProps) => (
-  <View style={styles.field}>
-    <Text style={kit.text}>{label}</Text>
-    <TextInput
-      style={[styles.value, styles.input]}
-      value={value}
-      onChangeText={onChange}
-      keyboardType={numeric ? 'number-pad' : undefined}
-      returnKeyType="done"
-      placeholder={placeholder}
-      placeholderTextColor={colors.sub}
-      accessibilityLabel={label}
-    />
-  </View>
+// note는 적은 것을 어떻게 읽었는지 칸 아래에 적는 말이다
+export const FieldInput = ({ label, value, placeholder, numeric = false, note, onChange }: InputProps) => (
+  <>
+    <View style={styles.field}>
+      <Text style={kit.text}>{label}</Text>
+      <TextInput
+        style={[styles.value, styles.input]}
+        value={value}
+        onChangeText={onChange}
+        keyboardType={numeric ? 'decimal-pad' : undefined}
+        returnKeyType="done"
+        placeholder={placeholder}
+        placeholderTextColor={colors.sub}
+        accessibilityLabel={label}
+      />
+    </View>
+    {note && <Text style={[kit.sub, kit.right]} accessibilityLiveRegion="polite">{note}</Text>}
+  </>
 );
 
 type OptionsProps<T> = { items: readonly { value: T; label: string }[]; value: T; onPick: (value: T) => void };

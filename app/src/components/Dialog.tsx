@@ -18,6 +18,14 @@ export type Dialog = {
   action?: Act;
 };
 
+// 적던 것이 있을 때 취소하면 묻는 말
+export const discardDialog = (onDiscard: () => void): Dialog => ({
+  title: '적던 것을 버릴까요?',
+  body: '버리면 방금 적은 내용이 사라져요.',
+  close: '계속 적기',
+  action: { label: '버리기', onPress: onDiscard },
+});
+
 const DialogContext = createContext<(dialog: Dialog) => void>(() => {});
 // 떠 있는 물음과, 열려 있는 적는 창의 수를 바꾸는 함수
 type Host = { dialog: Dialog | null; close: () => void; enter: (step: 1 | -1) => void };
