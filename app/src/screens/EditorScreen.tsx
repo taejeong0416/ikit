@@ -32,6 +32,7 @@ import TopBar, { ToolTopBar } from '../components/editor/TopBar';
 import TrimBar from '../components/editor/TrimBar';
 import { useDialog } from '../components/Dialog';
 import ImportOverlay from '../components/ImportOverlay';
+import { Arrived } from '../components/Rise';
 import { useToast } from '../components/Toast';
 import type { Deal } from '../data/example';
 import { confirmScenes, missingOf, scenesLeft, skipMissing, skipScenes } from '../data/guide';
@@ -1367,7 +1368,11 @@ export default function EditorScreen({ initial, deal, onExported, onSave, onBack
   const cover = exporter.cover ?? thumbUri(sceneAt(project, coverTime(project)));
   const aspect = canvas.width / canvas.height;
   if (finishing && exporter.state.status === 'done') {
-    return <FinishScreen path={exporter.state.path} cover={cover} aspect={aspect} onNext={leave} />;
+    return (
+      <Arrived.Provider value>
+        <FinishScreen path={exporter.state.path} cover={cover} aspect={aspect} onNext={leave} />
+      </Arrived.Provider>
+    );
   }
 
   return (

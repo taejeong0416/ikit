@@ -106,6 +106,8 @@ test('오늘이나 내일까지인 답장은 주제 제안보다 먼저, 지난 
 test('넘긴 조건이 있으면 협찬 조건을 다 지켰다고 하지 않는다', () => {
   const why = (skipped: number) => first(mine({ postOn: '2026-12-28' }), { leftOf: () => 0, skippedOf: () => skipped })[0].why;
   expect([why(0), why(1)]).toEqual(['협찬 조건을 다 지켰어요.', '협찬 조건 한 가지를 넘겼어요.']);
+  const madeWhy = (skipped: number) => first(mine({ postOn: '2026-12-28' }), { isMade: () => true, leftOf: () => 0, skippedOf: () => skipped })[0].why;
+  expect([madeWhy(0), madeWhy(1)]).toEqual(['캡션을 쓰고 협찬 조건을 확인해요.', '협찬 조건 한 가지를 넘겼어요.']);
 });
 
 test('가장 잘된 릴스를 이어서 찍게 하고, 없으면 주제를 고르게 한다', () => {

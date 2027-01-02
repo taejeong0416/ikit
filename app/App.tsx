@@ -366,7 +366,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
       return;
     }
     const takeBack = { label: '되돌리기', onPress: () => changeDeal(id, (one) => ({ ...one, ...undo })) };
-    if (!message && after.stage === '정산' && after.payOn !== before.payOn) {
+    if (before.stage === '게시' && after.stage === '정산' && after.payOn !== null) {
       toast('오늘 입금된 것으로 적었어요.', { label: '날짜 고치기', onPress: () => push({ kind: 'payday', id, undo }) }, takeBack);
     } else toast(message ?? MOVED[after.stage]!, takeBack);
     offerNotices([after], []);

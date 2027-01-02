@@ -167,9 +167,10 @@ function dealList(props: Props) {
     const post = deal.postIn === undefined ? '올릴 날 모름' : deal.postIn < 0 ? `올릴 날이 ${-deal.postIn}일 지났어요` : `${dayWord(deal.postIn)} 올리기`;
     const when = deal.draftIn === undefined || deal.draftSent ? post : `${dayWord(deal.draftIn)} 초안, ${post}`;
     const left = leftOf(deal.id);
-    if (isMade(deal.id)) return `${when}, 완성본이 있어요`;
+    const skipped = skippedOf(deal.id);
+    if (isMade(deal.id)) return `${when}, 완성본이 있어요${skipped > 0 ? `, ${keptText(skipped)}` : ''}`;
     if (left === null) return `${when}, ${deal.work}`;
-    return `${when}, ${left > 0 ? `${countWord(left)} 가지 남음` : keptText(skippedOf(deal.id))}`;
+    return `${when}, ${left > 0 ? `${countWord(left)} 가지 남음` : keptText(skipped)}`;
   };
   const groups: [string, Deal[]][] = [
     ['답을 기다리는 중', offers.filter((deal) => isDone(deal.id))],

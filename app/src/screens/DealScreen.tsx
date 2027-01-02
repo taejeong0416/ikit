@@ -92,7 +92,7 @@ export default function DealScreen(props: Props) {
         ? `입금이\n*${late}일* 늦었어요`
       : !making
         ? deal.due.replace(/^(\d+월 \d+일|오늘|내일)/, '*$1*')
-        : finished
+        : finished && skipped === 0
           ? '완성본을\n만들었어요'
           : !cover && shooting
             ? '찍은 영상을\n넣어 주세요'

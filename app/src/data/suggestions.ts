@@ -128,7 +128,7 @@ function makingSuggestion(deal: Deal, { isMade, leftOf, skippedOf, shoots }: Now
     return { id, title: `${short} 초안을 보낼까요?`, why: '보냈으면 협찬에서 초안 보냈어요를 눌러 주세요.', due: draftDue, open: { kind: 'deal', dealId: id } };
   }
   if (made && left !== null) {
-    return { id, title: `만들어 둔 ${short} ${withEul(reel)} 올릴까요?`, why: '캡션을 쓰고 협찬 조건을 확인해요.', due: postDue, open: { kind: 'publish', dealId: id } };
+    return { id, title: `만들어 둔 ${short} ${withEul(reel)} 올릴까요?`, why: skippedOf(id) > 0 ? `협찬 ${keptText(skippedOf(id))}.` : '캡션을 쓰고 협찬 조건을 확인해요.', due: postDue, open: { kind: 'publish', dealId: id } };
   }
   if (made || !video) {
     return { id, title: `${short} ${withEul(postName(deal))} ${postIn !== undefined && postIn > 1 ? '준비할까요?' : '올릴까요?'}`, why: '올렸으면 협찬에서 올렸어요를 눌러 주세요.', due: postDue, open: { kind: 'deal', dealId: id } };
