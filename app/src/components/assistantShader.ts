@@ -19,7 +19,7 @@ const float2 mid = float2(262, 239);
 const float2 rad = float2(196, 193);
 
 float near(float2 p, float cx) {
-  return 1 - smoothstep(0.9, 1.0, length((p - float2(cx, 228)) / float2(56, 64)));
+  return 1 - smoothstep(0.9, 1.0, length((p - float2(cx, 228)) / float2(54, 78)));
 }
 
 half4 main(float2 at) {
@@ -32,7 +32,7 @@ half4 main(float2 at) {
   p = float2x2(cos(a), -sin(a), sin(a), cos(a)) * p + base;
   float2 q = (p - mid) / rad;
   p -= float2(yaw, nod) * max(0.0, 1 - dot(q, q)) * 110;
-  float shut = max(near(p, 185), near(p, 283)) * (1 - smoothstep(0.3, 0.6, eye));
+  float shut = max(near(p, 187), near(p, 281)) * (1 - smoothstep(0.3, 0.6, eye));
   half4 body = mix(face.eval(p), lids.eval(p), half(shut));
 
   // 바닥 그림자
