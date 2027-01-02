@@ -49,6 +49,8 @@ type Props = {
 // 붙여 넣은 제안이 길면 말풍선에는 앞부분만 보여 준다
 const SHOWN_CHARS = 240;
 const SHOWN_USED = 3;
+// 서버가 한 번에 받는 크기를 넘지 않는 글자 수
+const MAX_CHARS = 10000;
 const shorten = (text: string) => (text.length > SHOWN_CHARS ? `${text.slice(0, SHOWN_CHARS)}…` : text);
 
 export default function AssistantScreen(props: Props) {
@@ -125,8 +127,9 @@ export default function AssistantScreen(props: Props) {
   const change = (part: Partial<Reply>) =>
     setLines((old) => old.map((line, i) => (i === lastAt && 'reply' in line ? { reply: { ...line.reply, ...part } } : line)));
 
+  const over = draft.trim().length - MAX_CHARS;
   const send = () => {
-    const text = draft.trim();
+    const text = draft.trim().slice(0, MAX_CHARS);
     if (text === '' || thinking) return;
     setDraft('');
     say(text);
@@ -380,6 +383,9 @@ export default function AssistantScreen(props: Props) {
         )}
       </ScrollView>
       {latest && latest.next.length > 0 && <Hints items={latest.next.map((text) => ({ text }))} onPress={say} />}
+      {over > 0 && (
+        <Body style={[kit.sub, styles.over]}>{`글이 길어서 뒤의 ${over.toLocaleString('ko-KR')}자는 빼고 보내요. 마감이나 조건이 뒤에 있으면 나눠 보내 주세요.`}</Body>
+      )}
       <View style={styles.ask}>
         <TextInput
           style={styles.input}
@@ -392,7 +398,6 @@ export default function AssistantScreen(props: Props) {
           multiline
           submitBehavior="submit"
           returnKeyType="send"
-          maxLength={3000}
           placeholder="메시지"
           placeholderTextColor={colors.sub}
           accessibilityLabel="비서에게 말하기"
@@ -430,6 +435,7 @@ const styles = StyleSheet.create({
   topic: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   pic: { width: 56, height: 72 },
   dim: { opacity: disabledOpacity },
+  over: { marginHorizontal: space.lg, marginVertical: space.xs },
   ask: {
     flexDirection: 'row',
     alignItems: 'center',
