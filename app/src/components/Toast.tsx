@@ -9,20 +9,20 @@ const SHOW_MS = 2500;
 const ACTION_MS = 6000;
 
 type Action = { label: string; onPress: () => void };
-type Show = (message: string, action?: Action) => void;
+type Show = (message: string, ...actions: Action[]) => void;
 
 const ToastContext = createContext<Show>(() => {});
 
 export const useToast = () => useContext(ToastContext);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [toast, setToast] = useState<{ message: string; action?: Action } | null>(null);
+  const [toast, setToast] = useState<{ message: string; actions: Action[] } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const show = useCallback<Show>((message, action) => {
+  const show = useCallback<Show>((message, ...actions) => {
     if (timer.current) clearTimeout(timer.current);
-    setToast({ message, action });
-    timer.current = setTimeout(() => setToast(null), action ? ACTION_MS : SHOW_MS);
+    setToast({ message, actions });
+    timer.current = setTimeout(() => setToast(null), actions.length > 0 ? ACTION_MS : SHOW_MS);
   }, []);
   useEffect(
     () => () => {
@@ -35,21 +35,26 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={show}>
       {children}
       {toast && (
-        <View style={styles.toast} pointerEvents={toast.action ? 'auto' : 'none'} accessibilityLiveRegion="polite">
+        <View style={styles.toast} pointerEvents={toast.actions.length > 0 ? 'auto' : 'none'} accessibilityLiveRegion="polite">
           <Text style={styles.text}>{toast.message}</Text>
-          {toast.action && (
-            <Press
-              style={styles.action}
-              hitSlop={space.md}
-              onPress={() => {
-                setToast(null);
-                toast.action?.onPress();
-              }}
-              accessibilityRole="button"
-            >
-              <Text style={styles.text}>{toast.action.label}</Text>
-              <ChevronRight size={18} color={colors.bg} />
-            </Press>
+          {toast.actions.length > 0 && (
+            <View style={styles.actions}>
+              {toast.actions.map(({ label, onPress }) => (
+                <Press
+                  key={label}
+                  style={styles.action}
+                  hitSlop={space.md}
+                  onPress={() => {
+                    setToast(null);
+                    onPress();
+                  }}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.text}>{label}</Text>
+                  <ChevronRight size={18} color={colors.bg} />
+                </Press>
+              ))}
+            </View>
           )}
         </View>
       )}
@@ -67,6 +72,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     backgroundColor: colors.text,
   },
-  action: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: space.sm },
+  actions: { flexDirection: 'row', gap: space.xl, marginTop: space.sm },
+  action: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   text: { color: colors.bg, fontFamily: fonts.semibold, fontSize: fontSize.body, lineHeight: 22 },
 });

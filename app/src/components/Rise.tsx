@@ -9,6 +9,9 @@ export const EASE_OUT = Easing.bezier(0.22, 1, 0.36, 1);
 
 const Opened = createContext<RefObject<boolean>>({ current: false });
 
+// 새로 연 화면인지. 뒤로 가거나 탭을 옮겨 온 화면은 움직이지 않는다
+export const Arrived = createContext(true);
+
 // 화면 하나. 처음 그린 뒤에 생긴 덩어리는 움직이지 않는다
 export function Entrance({ children }: { children: ReactNode }) {
   const opened = useRef(false);
@@ -23,7 +26,8 @@ type Props = { order?: number; delay?: number; style?: StyleProp<ViewStyle>; chi
 // 아래에서 올라오며 나타나는 덩어리
 export function Rise({ order = 0, delay = riseDelay(order), style, children }: Props) {
   const opened = useContext(Opened);
-  const [moves] = useState(() => !isStill() && !opened.current);
+  const arrived = useContext(Arrived);
+  const [moves] = useState(() => arrived && !isStill() && !opened.current);
   const shown = useSharedValue(moves ? 0 : 1);
   useEffect(() => {
     if (!moves) return;

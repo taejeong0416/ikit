@@ -27,8 +27,8 @@ test('크기와 강조 없이 저장된 자막은 기본값으로 채운다', ()
   expect(saved?.project).toEqual(withCaption);
 });
 
-test('속도와 전환, 얹은 요소, 소리, 가이드 체크가 없던 릴스는 기본값으로 채운다', () => {
-  const { ratio: _r, cover: _c, overlays: _o, sounds: _s, checked: _k, ...rest } = project;
+test('속도와 전환, 얹은 요소, 소리, 가이드 체크, 캡션이 없던 릴스는 기본값으로 채운다', () => {
+  const { ratio: _r, cover: _c, overlays: _o, sounds: _s, checked: _k, post: _p, ...rest } = project;
   const media = project.media.map(({ kind: _, ...m }) => m);
   const clips = project.clips.map(({ id, mediaId, start, end, muted }) => ({ id, mediaId, start, end, muted }));
   const saved = parse(JSON.stringify({ version: 1, updatedAt: 5, project: { ...rest, media, clips } }));

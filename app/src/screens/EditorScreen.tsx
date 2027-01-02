@@ -119,7 +119,7 @@ import {
   type SoundKind,
   type Source,
 } from '../editor/sounds';
-import { reelFile, saveReel } from '../editor/store';
+import { reelFile } from '../editor/store';
 import type { Put } from '../editor/titles';
 import { useCaptionFont } from '../editor/useCaptionFont';
 import { useKeyboardInset } from '../editor/useKeyboardInset';
@@ -177,10 +177,12 @@ type Props = {
   deal: Deal | null;
   // 완성본을 만들었을 때 부른다
   onExported: () => void;
+  // 저장하지 못하면 알리고 다시 저장할 수 있게 기억한다
+  onSave: (project: Project) => void;
   onBack: () => void;
 };
 
-export default function EditorScreen({ initial, deal, onExported, onBack }: Props) {
+export default function EditorScreen({ initial, deal, onExported, onSave, onBack }: Props) {
   const [history, setHistory] = useState<History<Project>>(() => createHistory(initial));
   const [selection, setSelection] = useState<Selection>(null);
   const [time, setTime] = useState(0);
@@ -286,7 +288,7 @@ export default function EditorScreen({ initial, deal, onExported, onBack }: Prop
   const savedProject = useRef(initial);
   useEffect(() => {
     if (history.present === savedProject.current) return;
-    saveReel(history.present);
+    onSave(history.present);
     savedProject.current = history.present;
   }, [history.present]);
 
@@ -731,7 +733,7 @@ export default function EditorScreen({ initial, deal, onExported, onBack }: Prop
     const left = here ? savedOf(pauses!.filter((one) => one !== here)).count : 0;
     toast(
       `쉬는 곳 ${savedOf(chosen).count}군데를 지웠어요`,
-      left > 0 ? { label: `다른 컷에 ${left}군데 더 있어요`, onPress: () => openTray('pauses') } : undefined,
+      ...(left > 0 ? [{ label: `다른 컷에 ${left}군데 더 있어요`, onPress: () => openTray('pauses') }] : []),
     );
   };
   const playFrom = (t: number) => {
@@ -1767,7 +1769,7 @@ export default function EditorScreen({ initial, deal, onExported, onBack }: Prop
           cover={cover}
           aspect={aspect}
           canSaveCover={exporter.cover !== null}
-          note={deal && '게시할 때 캡션 첫 줄에\n#광고를 적어 주세요'}
+          note={deal && '올릴 때 캡션 첫 줄에\n#광고를 적어 주세요'}
           onSave={exporter.save}
           onSaveCover={exporter.saveCover}
           onShare={exporter.share}

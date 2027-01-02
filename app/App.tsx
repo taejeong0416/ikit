@@ -12,6 +12,7 @@ import NotReady from './src/components/NotReady';
 import Splash from './src/components/Splash';
 import TabBar from './src/components/TabBar';
 import type { Tab } from './src/components/TabIcon';
+import { Arrived } from './src/components/Rise';
 import { ToastProvider, useToast } from './src/components/Toast';
 import TextSheet from './src/components/editor/TextSheet';
 import { useAccount, type Account } from './src/data/account';
@@ -21,10 +22,11 @@ import { askPay, DECLINE, dealIdOf, WHY, WRITE_SCRIPT, type Letter, type Script,
 import { DEALS, type Deal, type Stage } from './src/data/example';
 import { addExampleReels, isExampleReel } from './src/data/exampleReels';
 import { bestOf } from './src/data/insights';
+import { createKeeper } from './src/data/keeper';
 import { PRIVACY, TERMS } from './src/data/legal';
 import type { License } from './src/data/licenses';
 import { noticesOf, openKeys, type NoticeOpen } from './src/data/notices';
-import { dayOf, listPlans, type Plan } from './src/data/plans';
+import { dayOf, listPlans, savePlans, type Plan } from './src/data/plans';
 import {
   addMedia,
   closeShoot,
@@ -37,7 +39,7 @@ import {
   type Shoot,
 } from './src/data/shoot';
 import { loadPay } from './src/data/storage';
-import { dealChecks, firstSuggestions, isLeft, suggest, type Suggestion } from './src/data/suggestions';
+import { dealChecks, firstSuggestions, isLeft, skippedIn, suggest, type Suggestion } from './src/data/suggestions';
 import { useChannel } from './src/data/useChannel';
 import { useExample } from './src/data/useExample';
 import { useNotices } from './src/data/useNotices';
@@ -73,7 +75,7 @@ LogBox.ignoreAllLogs();
 // 탭 위에 쌓이는 화면. 뒤로 가면 맨 위의 것부터 닫힌다
 type Page =
   | { kind: 'chat'; subject: Subject; said?: string; typing?: boolean }
-  // undo는 게시하기 전으로 되돌릴 칸이고, 입금일만 고칠 때는 없다
+  // undo는 올리거나 입금되기 전으로 되돌릴 칸이고, 입금일만 고칠 때는 없다
   | { kind: 'payday'; id: string; undo?: Partial<SavedDeal> }
   | { kind: 'deal' | 'drop' | 'shoot' | 'publish' | 'reel'; id: string }
   | { kind: 'income' | 'talk' | 'new' | 'addDeal' }
@@ -96,7 +98,9 @@ function Main({ account, onImporting, onErased }: MainProps) {
   const dialog = useDialog();
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<Tab>('home');
-  const [pages, setPages] = useState<Page[]>(OPEN_TALK ? [{ kind: 'talk' }] : []);
+  const [pages, putPages] = useState<Page[]>(OPEN_TALK ? [{ kind: 'talk' }] : []);
+  // 새 화면을 연 것인지. 뒤로 가거나 탭을 옮기면 화면이 움직이지 않는다
+  const [arrived, setArrived] = useState(true);
   const [example, setExample] = useExample();
   const { connection, refresh: receive, pull } = useChannel(example);
   const channel = connection.state === 'on' ? connection.channel : null;
@@ -126,12 +130,41 @@ function Main({ account, onImporting, onErased }: MainProps) {
 
   const page = pages.at(-1);
   const refresh = () => setWorks(readWorks());
-  const push = (next: Page) => setPages((old) => [...old, next]);
+  const setPages = (change: Page[] | ((old: Page[]) => Page[]), opened = false) => {
+    putPages(change);
+    setArrived(opened);
+  };
+  const push = (next: Page) => setPages((old) => [...old, next], true);
   const back = () => setPages((old) => old.slice(0, -1));
   const go = (next: Tab, ...onTop: Page[]) => {
     setTab(next);
-    setPages(onTop);
+    setPages(onTop, onTop.length > 0);
   };
+
+  // 저장하지 못한 것. 화면에는 남기고 자리가 나면 다시 저장한다
+  const [keeper] = useState(createKeeper);
+  const keep = (key: string, save: () => void) =>
+    keeper.keep(key, save, () =>
+      dialog({
+        title: '저장하지 못했어요',
+        body: '휴대폰의 저장 공간이 모자란 것 같아요. 릴스를 지우면 못한 저장을 다시 해요. 그 전에 앱을 끄면 방금 고친 것이 사라져요.',
+        close: '나중에',
+        action: { label: '공간 비우기', onPress: openStorage },
+      }),
+    );
+  const openStorage = () => {
+    setReel(null);
+    setTyped(null);
+    setWriting(null);
+    setDoc(null);
+    refresh();
+    push({ kind: 'storage' });
+  };
+  useEffect(() => {
+    if (!keeper.retry()) return;
+    refresh();
+    toast('저장하지 못했던 것을 저장했어요.');
+  }, [pages, reels, shoots]);
 
   useEffect(() => {
     if (example) addExampleReels(reels).then((added) => added && refresh());
@@ -151,7 +184,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
       if (writing) setWriting(null);
       else if (doc) setDoc(null);
       else if (page) back();
-      else if (tab !== 'home') setTab('home');
+      else if (tab !== 'home') go('home');
       else return false;
       return true;
     });
@@ -167,8 +200,9 @@ function Main({ account, onImporting, onErased }: MainProps) {
   const changeSaved = (change: (old: SavedDeal[]) => SavedDeal[]) => {
     const before = latest.current;
     latest.current = change(before);
-    saveDeals(latest.current);
-    followDeals(before, latest.current);
+    const after = latest.current;
+    keep('deals', () => saveDeals(latest.current));
+    keep('memory', () => followDeals(before, after));
     setSaved(latest.current);
   };
   const changeDeal = (id: string, change: (deal: SavedDeal) => SavedDeal) =>
@@ -195,7 +229,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
   };
   // 적거나 대화하던 것이 있으면 먼저 묻는다. 편집하던 릴스는 고칠 때마다 저장되어 있다
   const openNotice = (to: NoticeOpen) => {
-    const busy = reel || typed || writing || planning.current || page?.kind === 'chat' || page?.kind === 'publish';
+    const busy = reel || typed || writing || planning.current || page?.kind === 'chat';
     if (!busy) return goNotice(to);
     Keyboard.dismiss();
     dialog({
@@ -210,12 +244,15 @@ function Main({ account, onImporting, onErased }: MainProps) {
   const notices = useNotices(noticesOf(noticeDeals, plans, isReplied), openKeys(noticeDeals, plans, isReplied), openNotice, dialog);
   // 방금 저장한 것에 알릴 때가 있으면 알림을 켤지 묻는다
   const offerNotices = (changed: SavedDeal[], added: Plan[]) => {
+    // 저장하지 못했다고 알리는 창을 덮지 않는다
+    if (keeper.hasUnsaved()) return;
     const isWaiting = (id: string) => changed.find((one) => one.id === id)?.answered ?? isReplied(id);
     const about = [...changed.map((one) => toDeal(one)), ...(added.length > 0 ? noticeDeals : [])];
     const keys = [...changed, ...added].map(({ id }) => id);
     if (noticesOf(about, added, isWaiting).some((one) => one.keys.some((key) => keys.some((id) => key.startsWith(`${id} `))))) notices.offer();
   };
   const changePlans = (next: Plan[]) => {
+    keep('plans', () => savePlans(next));
     setPlans(next);
     offerNotices([], next.filter((one) => !plans.includes(one)));
   };
@@ -238,6 +275,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
       ),
     [reels, saved],
   );
+  const skippedOf = (dealId: string) => skippedIn(checks[dealId] ?? []);
   const leftOf = (dealId: string) => (reelOf(dealId) ? (checks[dealId] ?? []).filter(isLeft).length : null);
   const mediaCover = (shoot: Shoot, media: Media) => reelFile(shoot.id, media.thumbs[0]).uri;
   const shootCover = (shoot: Shoot) => (shoot.media.length > 0 ? mediaCover(shoot, shoot.media[0]) : undefined);
@@ -255,7 +293,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
       return;
     }
     const project = createProject(reelId, media, from, reels.map(({ name }) => name));
-    saveReel(project);
+    keep(project.id, () => saveReel(project));
     setPages([]);
     openEditor(project);
   };
@@ -269,11 +307,12 @@ function Main({ account, onImporting, onErased }: MainProps) {
 
   const deleteWork = (id: string) => {
     deleteReel(id);
+    keeper.drop(id);
     refresh();
   };
   const startShoot = ({ topic, scenes }: Script, dealId: string | null) => {
     const shoot = createShoot(newId('r'), freeName(topic, [...reels, ...shoots].map(({ name }) => name)), scenes, Date.now(), dealId);
-    saveShoot(shoot);
+    keep(shoot.id, () => saveShoot(shoot));
     refresh();
     if (dealId === null) setFinished((ids) => [...ids, 'plan']);
     go('create', { kind: 'shoot', id: shoot.id });
@@ -281,19 +320,28 @@ function Main({ account, onImporting, onErased }: MainProps) {
   const addShots = async (shoot: Shoot) => {
     const media = await pick(shoot.id);
     if (!media || media.length === 0) return;
-    saveShoot({ ...addMedia(shoot, media), updatedAt: Date.now() });
+    const next = { ...addMedia(shoot, media), updatedAt: Date.now() };
+    keep(shoot.id, () => saveShoot(next));
     refresh();
   };
   const dropShot = (shoot: Shoot, media: Media) => {
-    saveShoot(dropMedia(shoot, media.id));
-    deleteMedia(shoot.id, media);
+    const next = dropMedia(shoot, media.id);
+    const drop = () => {
+      saveShoot(next);
+      deleteMedia(shoot.id, media);
+    };
+    keep(shoot.id, drop);
     refresh();
   };
   const editShoot = (shoot: Shoot) => {
     const taken = reels.map(({ name }) => name);
     const project = { ...createProject(shoot.id, shoot.media, dealOf(shoot.dealId)), name: freeName(shoot.name, taken) };
-    saveReel(project);
-    closeShoot(shoot.id);
+    // 릴스를 저장한 뒤에만 대본을 지운다
+    const start = () => {
+      saveReel(project);
+      closeShoot(shoot.id);
+    };
+    if (!keep(shoot.id, start)) return;
     setPages([]);
     openEditor(project);
   };
@@ -317,7 +365,10 @@ function Main({ account, onImporting, onErased }: MainProps) {
       push({ kind: 'payday', id, undo });
       return;
     }
-    toast(message ?? MOVED[after.stage]!, { label: '되돌리기', onPress: () => changeDeal(id, (one) => ({ ...one, ...undo })) });
+    const takeBack = { label: '되돌리기', onPress: () => changeDeal(id, (one) => ({ ...one, ...undo })) };
+    if (!message && after.stage === '정산' && after.payOn !== before.payOn) {
+      toast('오늘 입금된 것으로 적었어요.', { label: '날짜 고치기', onPress: () => push({ kind: 'payday', id, undo }) }, takeBack);
+    } else toast(message ?? MOVED[after.stage]!, takeBack);
     offerNotices([after], []);
   };
   const savePayday = (id: string, date: string | null) => {
@@ -370,7 +421,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
     const told = isReplied(id) || dealOf(id)?.stage !== '제안';
     changeDeal(id, (one) => ({ ...one, dropped: why }));
     go('deals');
-    if (told) {
+    if (told || keeper.hasUnsaved()) {
       toast('안 하기로 한 협찬으로 옮겼어요.');
       return;
     }
@@ -448,8 +499,10 @@ function Main({ account, onImporting, onErased }: MainProps) {
           setFinished((ids) => [...ids, reel.dealId!]);
           changeDeal(reel.dealId, (one) => ({ ...one, made: true }));
         }}
+        onSave={(project) => keep(project.id, () => saveReel(project))}
         onBack={() => {
           setReel(null);
+          setArrived(false);
           refresh();
           if (exported.current) push({ kind: 'publish', id: reel.id });
         }}
@@ -465,7 +518,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
     const deal = dealOf(dealId);
     if (!deal) return null;
     if (deal.dropped !== undefined) return '안 하기로 한 협찬이에요';
-    if (deal.stage === '게시' || deal.stage === '정산') return '게시했어요';
+    if (deal.stage === '게시' || deal.stage === '정산') return '올렸어요';
     return isMade(dealId) ? `완성본이 있어요, ${deal.due}` : deal.due;
   };
 
@@ -547,7 +600,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
             cover={reels.find(({ id }) => id === page.id)?.cover}
             deal={deal}
             onSave={(next) => {
-              saveReel(next);
+              keep(next.id, () => saveReel(next));
               refresh();
             }}
             onWrite={setWriting}
@@ -607,7 +660,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
         <AssistantScreen
           key={pages.length}
           {...page}
-          desk={{ deals: allDeals, isDone, sentOf, posts: channel?.posts ?? [], plans: listPlans(), shoots, reels }}
+          desk={{ deals: allDeals, isDone, sentOf, posts: channel?.posts ?? [], plans, shoots, reels }}
           covers={channel?.covers ?? {}}
           onWrite={setWriting}
           onSendReply={sendReply}
@@ -663,8 +716,8 @@ function Main({ account, onImporting, onErased }: MainProps) {
         <HomeScreen
           suggestions={
             channel
-              ? suggest({ deals, isDone, isMade, leftOf, shoots, best, talkLeft: replies.left })
-              : firstSuggestions({ deals, isDone, isMade, leftOf, shoots }, started).filter(({ id }) => id !== 'connect' || connection.state === 'off')
+              ? suggest({ deals, isDone, isMade, leftOf, skippedOf, shoots, best, talkLeft: replies.left })
+              : firstSuggestions({ deals, isDone, isMade, leftOf, skippedOf, shoots }, started).filter(({ id }) => id !== 'connect' || connection.state === 'off')
           }
           example={example}
           connected={channel !== null}
@@ -713,8 +766,10 @@ function Main({ account, onImporting, onErased }: MainProps) {
           isMade={isMade}
           coverOf={coverOf}
           leftOf={leftOf}
+          skippedOf={skippedOf}
           day={day}
           onDay={setDay}
+          plans={plans}
           onPlans={changePlans}
           onPlanning={(on) => {
             planning.current = on;
@@ -745,7 +800,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
   };
 
   return (
-    <>
+    <Arrived.Provider value={arrived}>
       {full() ?? (
         <>
           <View style={styles.fill}>{body()}</View>
@@ -789,7 +844,7 @@ function Main({ account, onImporting, onErased }: MainProps) {
           onClose={() => setWriting(null)}
         />
       )}
-    </>
+    </Arrived.Provider>
   );
 }
 

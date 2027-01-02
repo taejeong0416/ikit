@@ -29,7 +29,9 @@ test('마감은 오늘부터 센 날짜로 적는다', () => {
   expect(due({ replyOn: '2026-12-24', replyAt: '18:00' })).toBe('오늘 18:00까지 답장');
   expect(due({ replyOn: '2026-12-25' })).toBe('내일까지 답장');
   expect(due({})).toBe('답장 기한이 안 적혀 있어요');
-  expect(due({ stage: '제작', postOn: '2027-01-02' })).toBe('1월 2일까지 게시');
+  expect(due({ stage: '제작', postOn: '2027-01-02' })).toBe('1월 2일까지 올리기');
+  expect(due({ replyOn: '2026-12-23', replyAt: '18:00' })).toBe('답장 기한이 1일 지났어요');
+  expect(due({ stage: '제작', postOn: '2026-12-21' })).toBe('올릴 날이 3일 지났어요');
   expect(due({ stage: '게시', payOn: '2027-01-15' })).toBe('1월 15일 입금 예정');
   expect(toDeal(found({ stage: '제작', postOn: '2027-01-02' }), now).postIn).toBe(9);
   expect(toDeal(found({ stage: '제작', postOn: '2026-12-23' }), now).postIn).toBe(-1);
@@ -101,7 +103,7 @@ test('직접 적은 협찬은 단계에 맞는 날짜로 들어간다', () => {
     expect(parseSaved(JSON.stringify([deal]))).toEqual([deal]);
     return toDeal(deal, now).due;
   });
-  expect(due).toEqual(['내일까지 답장', '내일 방문', '내일까지 게시', '내일 입금 예정', '내일 입금']);
+  expect(due).toEqual(['내일까지 답장', '내일 방문', '내일까지 올리기', '내일 입금 예정', '내일 입금']);
   const written = toDeal(tidyDeal({ ...blank, brand: ' 소소리 ', amount: 35, work: '릴스 1편' }, blank), now);
   expect(written).toMatchObject({ brand: '소소리', short: '소소리', source: '직접 적음', amount: 35, work: '릴스 1편' });
   // 비워 둔 칸에는 안내를 보여 주고 저장하지는 않는다
@@ -133,7 +135,7 @@ test('다시 온 글은 적힌 것만 고치고 없는 조건은 지킨다', () 
     rows: [
       { name: '금액', from: '50만 원', to: '60만 원' },
       { name: '초안', from: '아직 몰라요', to: '1월 5일' },
-      { name: '게시', from: '1월 4일', to: '1월 8일' },
+      { name: '올리기', from: '1월 4일', to: '1월 8일' },
       { name: '단계', from: '답을 기다리는 중', to: '답할 제안' },
     ],
     added: ['광고에 3개월 사용'],
@@ -155,7 +157,7 @@ test('다시 온 글에 브랜드와 단계가 없으면 그 협찬의 것으로
   expect([isSameBrand('그린데이', '그린데이 선케어'), isSameBrand('소소리', '그린데이')]).toEqual([true, false]);
 });
 
-test('게시하면 게시한 날을 적고, 받을 돈이 없으면 바로 끝난다', () => {
+test('올리면 올린 날을 적고, 받을 돈이 없으면 바로 끝난다', () => {
   const deal = saved({ stage: '제작', amount: 35, postOn: '2026-12-25' });
   expect(moveOn(deal, now)).toMatchObject({ stage: '게시', postedOn: '2026-12-24' });
   expect(moveOn({ ...deal, amount: null, product: true }, now)).toMatchObject({ stage: '정산', payOn: null });

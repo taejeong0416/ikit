@@ -1,4 +1,4 @@
-import { dealEvents, type DealEvent } from './calendar';
+import { dealEvents, kindName, type DealEvent, type EventKind } from './calendar';
 import { dateFrom, feeOf, isFree, isVideo, postName, type Deal } from './example';
 import { dayKey, dayOf, timeKey, type Plan } from './plans';
 
@@ -36,11 +36,11 @@ function replyTimes(date: Date, replyAt: string) {
 const onWeekday = (date: Date) => at(date, [1, 0, 0, 0, 0, 0, 2][date.getDay()], 10);
 const PAY_DAYS = [1, 4, 8, 15];
 
-const withDeal = ({ id, short }: Deal, kind: string, date: Date) => (when: Date, title: string, body = ''): Item => ({
+const withDeal = ({ id, short }: Deal, kind: EventKind | '입금일 확인', date: Date) => (when: Date, title: string, body = ''): Item => ({
   at: when,
   title,
   body,
-  name: `${short} ${kind}`,
+  name: `${short} ${kind === '입금일 확인' ? kind : kindName(kind)}`,
   key: `${id} ${kind} ${dayKey(date)}`,
   open: { kind: 'deal', id },
 });
@@ -83,12 +83,12 @@ function dealItems({ deal, kind, date }: DealEvent): Item[] {
   });
 }
 
-// 입금일을 모르는 채로 게시했으면 두 주 뒤에 한 번 묻는다
+// 입금일을 모르는 채로 올렸으면 두 주 뒤에 한 번 묻는다
 function noPayday(deal: Deal, now: Date): Item[] {
   const posted = deal.postedIn ?? deal.postIn;
   if (deal.stage !== '게시' || deal.payIn !== undefined || isFree(deal) || posted === undefined) return [];
   const date = dateFrom(posted, now);
-  return [withDeal(deal, '입금일 확인', date)(at(date, 14, 10), `${deal.short} 입금일을 확인해 보세요`, '게시한 지 두 주가 지났는데 입금일이 안 적혀 있어요.')];
+  return [withDeal(deal, '입금일 확인', date)(at(date, 14, 10), `${deal.short} 입금일을 확인해 보세요`, '올린 지 두 주가 지났는데 입금일이 안 적혀 있어요.')];
 }
 
 // 지워졌거나 안 하기로 한 협찬에 묶은 일정은 알리지 않는다

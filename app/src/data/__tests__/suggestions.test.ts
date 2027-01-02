@@ -5,18 +5,18 @@ import { DEALS, POSTS } from '../example';
 import { createShoot } from '../shoot';
 import { skip } from '../guide';
 import { bestOf } from '../insights';
-import { dealChecks, firstSuggestions, isLeft, isUrgent, publishChecks, suggest } from '../suggestions';
+import { dealChecks, firstSuggestions, isLeft, isUrgent, keptText, publishChecks, skippedIn, suggest } from '../suggestions';
 
 jest.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: {} }));
 
 const shoot = createShoot('r', '3분 오믈렛', [{ title: '가', seconds: 3, guide: '', line: '' }], 5);
-const now = { deals: DEALS, isDone: () => false, isMade: () => false, leftOf: () => null, shoots: [] };
+const now = { deals: DEALS, isDone: () => false, isMade: () => false, leftOf: () => null, skippedOf: () => 0, shoots: [] };
 const ids = (done: string[], shoots = [] as (typeof shoot)[]) =>
   suggest({ ...now, isDone: (id) => done.includes(id), isMade: (id) => done.includes(id), shoots, best: bestOf(POSTS), talkLeft: !done.includes('talk') }).map(({ id }) => id);
 
 test('제안은 세 개까지 나오고 끝낸 일이 빠지면 다음 일이 올라온다', () => {
-  expect(ids([])).toEqual(['greenday', 'dailyfit', 'plan']);
-  expect(ids(['dailyfit'])).toEqual(['greenday', 'plan', 'monoroom']);
+  expect(ids([])).toEqual(['greenday', 'monoroom', 'dailyfit']);
+  expect(ids(['dailyfit'])).toEqual(['greenday', 'monoroom', 'plan']);
   expect(ids(['dailyfit', 'greenday', 'plan'])).toEqual(['monoroom', 'talk']);
 });
 
@@ -26,7 +26,7 @@ test('오늘과 내일까지인 제안만 급하다', () => {
   expect([0, 1, 2].map(dueIn)).toEqual([true, true, false]);
   expect(isUrgent(first)).toBe(false);
   const all = suggest({ ...now, best: bestOf(POSTS), talkLeft: true });
-  expect(all.filter(isUrgent).map(({ id }) => id)).toEqual(['greenday', 'dailyfit']);
+  expect(all.filter(isUrgent).map(({ id }) => id)).toEqual(['greenday', 'monoroom', 'dailyfit']);
 });
 
 test('모두 끝내면 제안이 없다', () => {
@@ -34,7 +34,7 @@ test('모두 끝내면 제안이 없다', () => {
 });
 
 test('찍던 릴스가 있으면 새 주제 대신 나온다', () => {
-  expect(ids([], [shoot])).toEqual(['greenday', 'dailyfit', 'r']);
+  expect(ids(['monoroom'], [shoot])).toEqual(['greenday', 'dailyfit', 'r']);
   expect(firstSuggestions({ ...now, deals: [], shoots: [shoot] }).map(({ id }) => id)).toEqual(['r', 'pick', 'paste']);
 });
 
@@ -89,6 +89,23 @@ test('넘긴 조건은 남은 조건으로 세지 않는다', () => {
   expect(checks.filter(isLeft)).toEqual([]);
   expect(checks.every(({ done, skipped }) => !done && skipped)).toBe(true);
   expect(dealChecks(guide, passed).filter(isLeft)).toEqual([]);
+  expect(keptText(skippedIn(dealChecks(guide, passed)))).toBe('조건 네 가지를 넘겼어요');
+  const withAd = { ...passed, post: { ...passed.post, text: '#광고 운동해요' } };
+  expect(skippedIn(dealChecks(guide, withAd))).toBe(3);
+  expect(keptText(0)).toBe('조건을 다 지켰어요');
+});
+
+test('오늘이나 내일까지인 답장은 주제 제안보다 먼저, 지난 답장은 그 뒤에 나온다', () => {
+  const offer = (id: string, replyIn: number | undefined) => ({ ...DEALS[0], id, replyIn });
+  const order = (...deals: ReturnType<typeof offer>[]) => suggest({ ...now, deals, best: null, talkLeft: false }).map(({ id }) => id);
+  expect(order(offer('late', -2), offer('soon', 1), offer('today', 0))).toEqual(['today', 'soon', 'plan']);
+  expect(order(offer('later', 3), offer('late', -2))).toEqual(['late', 'plan', 'later']);
+  expect(order(offer('none', undefined), offer('later', 3))).toEqual(['later', 'plan', 'none']);
+});
+
+test('넘긴 조건이 있으면 협찬 조건을 다 지켰다고 하지 않는다', () => {
+  const why = (skipped: number) => first(mine({ postOn: '2026-12-28' }), { leftOf: () => 0, skippedOf: () => skipped })[0].why;
+  expect([why(0), why(1)]).toEqual(['협찬 조건을 다 지켰어요.', '협찬 조건 한 가지를 넘겼어요.']);
 });
 
 test('가장 잘된 릴스를 이어서 찍게 하고, 없으면 주제를 고르게 한다', () => {

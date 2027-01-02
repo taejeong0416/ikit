@@ -7,7 +7,8 @@ import { DatePick } from '../components/Form';
 import { Bubble, CheckLine, Flow, kit, Pic, Row, Screen, Section } from '../components/kit';
 import { actsOf, conditionsOf, dropReasons, nextLabel, pastText, type Act } from '../data/deals';
 import { dayFrom, feeOf, isFree, isVideo, lateDays, type Deal } from '../data/example';
-import { countWord, isLeft, type Check } from '../data/suggestions';
+import { dayKey } from '../data/plans';
+import { countWord, isLeft, keptText, skippedIn, type Check } from '../data/suggestions';
 import { colors, hand, size, space } from '../theme';
 
 type Props = {
@@ -31,8 +32,9 @@ type Props = {
   onBack: () => void;
 };
 
-const STEPS = ['답장', '만들기', '게시', '입금'];
-const STEP_OF = { 제안: 0, 방문: 1, 제작: 1, 게시: 3, 정산: 3 } as const;
+const STEPS = ['답장', '만들기', '올리기', '입금'];
+// 지금 단계. 모두 끝났으면 단계의 수와 같다
+const STEP_OF = { 제안: 0, 방문: 1, 제작: 1, 게시: 3, 정산: 4 } as const;
 // 누른 뒤 단계가 바뀌면 같은 자리에 다른 버튼이 온다. 두 번 눌러 두 단계를 넘기지 않게 한다
 const TAP_MS = 600;
 
@@ -40,6 +42,7 @@ export default function DealScreen(props: Props) {
   const { deal, sent, replied, cover, checks, finished, shooting, past, onAct, onUndrop, onChange, onBack } = props;
   const [reading, setReading] = useState(false);
   const left = checks.filter(isLeft);
+  const skipped = skippedIn(checks);
   const making = deal.stage === '제작';
   const dropped = deal.dropped !== undefined;
   const deciding = deal.stage === '제안' && !dropped;
@@ -99,7 +102,7 @@ export default function DealScreen(props: Props) {
             ? '영상을 고르면\n바로 만들어요'
             : left.length > 0
               ? `*${countWord(left.length)} 가지*만\n더 지키면 돼요`
-              : '조건을 다\n지켰어요';
+              : keptText(skipped, '\n');
 
   return (
     <Screen
@@ -109,7 +112,7 @@ export default function DealScreen(props: Props) {
       above={
         <View style={styles.head}>
           <Text style={kit.strong}>{deal.brand}</Text>
-          <Text style={kit.sub}>{making ? `${feeOf(deal)}, ${deal.due}` : asking ? deal.due : `${feeOf(deal)}, ${deal.work}`}</Text>
+          <Text style={kit.sub}>{`${feeOf(deal)}, ${making || asking ? deal.due : deal.work}`}</Text>
           {drafting && (
             <Text style={kit.sub}>{deal.draftSent ? '초안을 보냈어요' : `${deal.draftIn === 0 ? '오늘' : deal.draftIn === 1 ? '내일' : dayFrom(deal.draftIn!)}까지 초안 보내기`}</Text>
           )}
@@ -144,7 +147,7 @@ export default function DealScreen(props: Props) {
       {cover && <Pic cover={cover} style={styles.cover} />}
       {deal.stage !== '제안' && (
         <View style={styles.flow}>
-          <Flow steps={steps} now={Math.min(STEP_OF[deal.stage], steps.length - 1)} />
+          <Flow steps={steps} now={Math.min(STEP_OF[deal.stage], steps.length)} />
         </View>
       )}
       {sent !== null && (
@@ -167,19 +170,19 @@ export default function DealScreen(props: Props) {
           </CheckLine>
         ))}
         {checks.map((check) => (
-          <CheckLine key={check.text} icon={check.done ? SquareCheck : Square} strong={isLeft(check)} dim={!isLeft(check)}>
+          <CheckLine key={check.text} icon={check.done ? SquareCheck : Square} strong={isLeft(check)} dim={check.skipped} end={check.skipped ? '넘김' : undefined}>
             {check.text}
           </CheckLine>
         ))}
       </View>
-      {deciding && past.length > 0 && <Section>비슷한 협찬은 이렇게 정했어요</Section>}
-      {deciding && past.map((one) => <Row key={one.id} title={one.brand} sub={pastText(one)} right={feeOf(one)} />)}
       {conditions.length > 0 && <Section>{deal.original ? '받은 글에서 확인했어요' : '조건'}</Section>}
       {conditions.map((text) => (
         <CheckLine key={text} icon={CheckIcon}>
           {text}
         </CheckLine>
       ))}
+      {deciding && past.length > 0 && <Section>비슷한 협찬은 이렇게 정했어요</Section>}
+      {deciding && past.map((one) => <Row key={one.id} title={one.brand} sub={pastText(one)} right={feeOf(one)} />)}
       {more.length > 0 && <View style={styles.others}>{more.map((act) => button(act, 'secondary', true))}</View>}
     </Screen>
   );
@@ -187,23 +190,25 @@ export default function DealScreen(props: Props) {
 
 type PaydayProps = { deal: Deal; date: string | null; onPick: (date: string | null) => void; onUndo?: () => void; onBack: () => void };
 
-// 게시한 뒤에 입금 예정일을 묻는다. onUndo는 게시한 것을 되돌린다
+// 올린 뒤에 입금 예정일을 묻고, 입금된 뒤에는 들어온 날을 고친다. onUndo는 앞 단계로 되돌린다
 export function PaydayScreen({ deal, date, onPick, onUndo, onBack }: PaydayProps) {
   const [picked, setPicked] = useState(date);
+  const paid = deal.stage === '정산';
+  const early = paid && picked !== null && picked > dayKey(new Date());
   return (
     <Screen
       onBack={onBack}
-      headline={'협찬비는 언제\n들어오나요?'}
+      headline={paid ? '협찬비가 언제\n들어왔나요?' : '협찬비는 언제\n들어오나요?'}
       above={<Text style={kit.strong}>{`${deal.brand}, ${feeOf(deal)}`}</Text>}
-      footer={<Button label="이 날로 적기" disabled={picked === null} onPress={() => picked && onPick(picked)} />}
+      footer={<Button label="이 날로 적기" disabled={picked === null || early} onPress={() => picked && onPick(picked)} />}
     >
-      <Text style={kit.sub}>그날이 지나도 안 들어오면 알려 줄게요.</Text>
+      <Text style={kit.sub}>{paid ? '오늘이나 지난 날을 골라 주세요.' : '그날이 지나도 안 들어오면 알려 줄게요.'}</Text>
       <View style={styles.list}>
         <DatePick date={picked} onPick={setPicked} />
       </View>
       <View style={styles.others}>
-        <Button label="아직 몰라요" kind="secondary" small onPress={() => onPick(null)} />
-        {onUndo && <Button label="아직 안 올렸어요" kind="secondary" small onPress={onUndo} />}
+        {!paid && <Button label="아직 몰라요" kind="secondary" small onPress={() => onPick(null)} />}
+        {onUndo && <Button label={paid ? '아직 안 들어왔어요' : '아직 안 올렸어요'} kind="secondary" small onPress={onUndo} />}
       </View>
     </Screen>
   );

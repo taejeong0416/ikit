@@ -140,21 +140,25 @@ export const RowIcon = ({ icon: Icon }: { icon: LucideIcon }) => (
   </View>
 );
 
-export const CheckLine = ({ icon: Icon, strong = false, dim = false, children }: { icon: LucideIcon; strong?: boolean; dim?: boolean; children: string }) => (
+// end는 줄 끝에 적는 짧은 말이다
+type CheckLineProps = { icon: LucideIcon; strong?: boolean; dim?: boolean; end?: string; children: string };
+
+export const CheckLine = ({ icon: Icon, strong = false, dim = false, end, children }: CheckLineProps) => (
   <View style={styles.check}>
     <Icon size={24} color={dim ? colors.sub : colors.text} />
     <View style={styles.fill}>
       <Body style={[strong && kit.strong, dim && styles.dimText]}>{children}</Body>
     </View>
+    {end && <Text style={[kit.sub, styles.checkEnd]}>{end}</Text>}
   </View>
 );
 
-// 일의 단계. now까지 칠한다
+// 일의 단계. 모두 끝났으면 now가 단계의 수와 같다
 export const Flow = ({ steps, now }: { steps: string[]; now: number }) => (
-  <View style={styles.flow} accessible accessibilityLabel={`${steps.length}단계 가운데 ${steps[now]}`}>
+  <View style={styles.flow} accessible accessibilityLabel={now < steps.length ? `${steps.length}단계 가운데 ${steps[now]}` : `${steps.length}단계를 모두 끝냄`}>
     {steps.map((step, i) => (
       <View key={step} style={styles.fill}>
-        <View style={[styles.flowBar, i <= now && styles.flowOn]} />
+        <View style={[styles.flowBar, i < now && styles.flowDone, i === now && styles.flowOn]} />
         <Text style={[kit.sub, i === now && styles.flowNow]}>{step}</Text>
       </View>
     ))}
@@ -214,9 +218,12 @@ const styles = StyleSheet.create({
   rowIcon: { width: 32, alignItems: 'center' },
   trash: { marginRight: -space.md },
   check: { flexDirection: 'row', gap: space.md, paddingVertical: space.sm },
+  // 첫 줄의 글과 높이를 맞춘다
+  checkEnd: { lineHeight: 23 },
   dimText: { color: colors.sub },
   flow: { flexDirection: 'row', gap: space.xs },
   flowBar: { height: 4, marginBottom: space.sm, borderRadius: 2, backgroundColor: colors.line },
+  flowDone: { backgroundColor: colors.text },
   flowOn: { backgroundColor: colors.accent },
   flowNow: { color: colors.text, fontFamily: fonts.semibold },
   slot: {

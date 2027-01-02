@@ -3,6 +3,7 @@ import { dayKey } from './plans';
 import { isEdited, isSent, KINDS, mask, sentOf, type Dropped, type Job, type Kind, type Paid, type Said, type Sent, type Source } from './sources';
 import { readJson, writeJson } from './storage';
 import { formatDay } from '../editor/timeline';
+import { feeText } from './tax';
 
 // 비서가 정리하고 크리에이터가 고치는 문서
 export type DocId = 'me' | 'rules' | 'refs' | `habit:${Kind}` | `brand:${string}`;
@@ -172,12 +173,12 @@ const NO_REASON = '다른 이유예요';
 export function factText(one: Dropped | Paid) {
   const work = one.work || '협찬';
   if (one.type === 'dropped') {
-    const fee = one.amount === null ? '' : ` ${one.amount}만 원`;
+    const fee = one.amount === null ? '' : ` ${feeText(one.amount)}`;
     return `${work}${fee} 제안은 안 하기로 했어요${one.why === NO_REASON ? '' : `. 이유: ${one.why}`}`;
   }
   if (one.amount === null) return `${work}, 끝낸 협찬이에요`;
   const late = one.late > 0 ? `. 약속보다 ${one.late}일 늦었어요` : '';
-  return `${work}, ${one.amount}만 원을 ${one.on ? `${dayText(one.on)}에 ` : ''}받았어요${late}`;
+  return `${work}, ${feeText(one.amount)}을 ${one.on ? `${dayText(one.on)}에 ` : ''}받았어요${late}`;
 }
 export const addFact = (wiki: Wiki, source: Source<Dropped | Paid>): Wiki =>
   put(wiki, {

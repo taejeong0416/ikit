@@ -1,7 +1,7 @@
 import { formatDay } from '../editor/timeline';
 import type { Guide } from './guide';
 import { daysSince, type Metrics, type Posted } from './insights';
-import { afterTax, rateText, wonText } from './tax';
+import { afterTax, feeText, rateText, roundMan, wonText } from './tax';
 
 // 연동하기 전까지 화면을 채우는 예시. 날짜는 오늘을 기준으로 만든다
 export const dateFrom = (offset: number, now = new Date()) =>
@@ -30,7 +30,7 @@ export type Deal = {
   // 브랜드에 초안을 보낼 날
   draftIn?: number;
   draftSent?: boolean;
-  // 실제로 게시한 날
+  // 실제로 올린 날
   postedIn?: number;
   // 원문에 없어서 물어볼 것
   asks: string[];
@@ -65,7 +65,7 @@ export const DEALS: Deal[] = [
     replyIn: 0,
     replyAt: '18:00',
     asks: ['영상을 광고에 쓰는 기간', '꼭 넣을 문구나 장면'],
-    facts: ['원고료 50만 원', '릴스 1편, 스토리 1개', `${dayFrom(11)}까지 게시`],
+    facts: ['원고료 50만 원', '릴스 1편, 스토리 1개', `${dayFrom(11)}까지 올리기`],
     original: `안녕하세요, 그린데이 선케어 마케팅팀입니다. 겨울 선케어 캠페인으로 릴스 1편과 스토리 1개를 제안드려요. 원고료는 50만 원이고 ${dayFrom(11)}까지 게시 부탁드립니다. 오늘 18시까지 가능 여부를 알려 주세요.`,
   },
   {
@@ -80,7 +80,7 @@ export const DEALS: Deal[] = [
     replyIn: 1,
     replyAt: '12:00',
     asks: ['꼭 넣을 문구나 장면'],
-    facts: ['원고료 80만 원', '릴스 2편', `${dayFrom(18)}까지 게시`, '광고에 3개월 동안 사용'],
+    facts: ['원고료 80만 원', '릴스 2편', `${dayFrom(18)}까지 올리기`, '광고에 3개월 동안 사용'],
     original: `안녕하세요, 모노룸 니트입니다. ${dayFrom(18)}까지 릴스 2편을 80만 원에 진행할 수 있을까요? 영상은 저희 광고에도 3개월 동안 쓰려고 합니다. 내일 12시까지 답을 부탁드려요.`,
   },
   {
@@ -105,10 +105,10 @@ export const DEALS: Deal[] = [
     amount: 60,
     work: '릴스 1편',
     source: '내 제안 폼',
-    due: '내일까지 게시',
+    due: '내일까지 올리기',
     postIn: 1,
     asks: [],
-    facts: ['원고료 60만 원', '릴스 1편', `${dayFrom(1)}까지 게시`],
+    facts: ['원고료 60만 원', '릴스 1편', `${dayFrom(1)}까지 올리기`],
     reelGuide: {
       phrases: ['데일리핏 앱'],
       banned: ['무조건', '100%'],
@@ -123,10 +123,10 @@ export const DEALS: Deal[] = [
     amount: null,
     work: '스토리 3장',
     source: '체험단 링크',
-    due: `${dayFrom(3)}까지 게시`,
+    due: `${dayFrom(3)}까지 올리기`,
     postIn: 3,
     asks: [],
-    facts: ['제품 제공', '스토리 3장', '@ondo_nail 멘션', `${dayFrom(3)}까지 게시`],
+    facts: ['제품 제공', '스토리 3장', '@ondo_nail 멘션', `${dayFrom(3)}까지 올리기`],
   },
   {
     id: 'lumi',
@@ -139,7 +139,7 @@ export const DEALS: Deal[] = [
     due: `${dayFrom(7)} 입금 예정`,
     payIn: 7,
     asks: [],
-    facts: ['원고료 120만 원', `${dayFrom(-7)}에 게시`, `${dayFrom(7)} 입금 예정`],
+    facts: ['원고료 120만 원', `${dayFrom(-7)}에 올림`, `${dayFrom(7)} 입금 예정`],
   },
   {
     id: 'orot',
@@ -158,7 +158,7 @@ export const DEALS: Deal[] = [
 
 export const dealOf = (id: string | null) => DEALS.find((deal) => deal.id === id) ?? null;
 export const feeOf = ({ amount, feeUnknown }: Pick<Deal, 'amount' | 'feeUnknown'>) =>
-  amount !== null ? `${amount}만 원` : feeUnknown ? '금액 모름' : '제품 제공';
+  amount !== null ? feeText(amount) : feeUnknown ? '금액 모름' : '제품 제공';
 
 // 돈 없이 제품이나 서비스만 받는지
 export const isFree = ({ amount, feeUnknown }: Pick<Deal, 'amount' | 'feeUnknown'>) => amount === null && !feeUnknown;
@@ -177,18 +177,15 @@ export const isVideo = ({ work }: Pick<Deal, 'work'>) => /릴스|쇼츠|틱톡|�
 export const waitingPay = (deals: Deal[]) =>
   deals.filter((deal) => (deal.stage === '방문' || deal.stage === '제작' || deal.stage === '게시') && deal.amount !== null);
 export const paid = (deals: Deal[]) => deals.filter((deal) => deal.stage === '정산' && !isFree(deal));
-export const sumOf = (deals: Deal[]) => deals.reduce((sum, { amount }) => sum + (amount ?? 0), 0);
+export const sumOf = (deals: Deal[]) => roundMan(deals.reduce((sum, { amount }) => sum + (amount ?? 0), 0));
 
 export function isThisMonth({ payIn }: Deal, now = new Date()) {
   if (payIn === undefined) return false;
   const day = dateFrom(payIn, now);
   return day.getMonth() === now.getMonth() && day.getFullYear() === now.getFullYear();
 }
-// 이번 달에 들어온 돈과 들어올 돈
-export function monthPay(deals: Deal[], now = new Date()) {
-  const thisMonth = (deal: Deal) => isThisMonth(deal, now);
-  return { came: sumOf(paid(deals).filter(thisMonth)), left: sumOf(waitingPay(deals).filter(thisMonth)) };
-}
+// 이번 달에 들어온 돈
+export const monthPay = (deals: Deal[], now = new Date()) => sumOf(paid(deals).filter((deal) => isThisMonth(deal, now)));
 
 // at은 쓴 때(ms). reel은 댓글이 달린 릴스의 이름이고, 그 릴스가 목록에 없으면 비어 있다
 export type Message = { id: string; name: string; text: string; at: number; reelId: string; reel?: string };

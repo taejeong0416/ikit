@@ -9,10 +9,11 @@ import MonthView, { kindColor, type DayLabel } from '../components/MonthView';
 import PlanSheet from '../components/PlanSheet';
 import Press from '../components/Press';
 import { CAN_CONNECT } from '../data/channel';
-import { dayTitle, dealEvents, entriesOn, firstDay, WEEKDAYS, type Entry } from '../data/calendar';
+import { dayTitle, dealEvents, entriesOn, firstDay, kindName, WEEKDAYS, type Entry } from '../data/calendar';
 import { dateFrom, dayFrom, feeOf, lateDays, latePay, sumOf, waitingPay, type Deal } from '../data/example';
-import { dayKey, dayOf, dropPlan, listPlans, putPlan, savePlans, type Plan } from '../data/plans';
-import { countWord } from '../data/suggestions';
+import { dayKey, dayOf, dropPlan, putPlan, type Plan } from '../data/plans';
+import { countWord, dayRank, keptText } from '../data/suggestions';
+import { feeText } from '../data/tax';
 import { newId } from '../editor/project';
 import { colors, fonts, fontSize, hand, hitArea, size, space } from '../theme';
 
@@ -27,10 +28,12 @@ type Props = {
   // 편집을 시작한 릴스의 표지와 남은 조건
   coverOf: (dealId: string) => string | undefined;
   leftOf: (dealId: string) => number | null;
+  skippedOf: (dealId: string) => number;
   // 달력에서 고른 날짜. 목록을 볼 때는 null이다
   day: Date | null;
   onDay: (day: Date | null) => void;
-  // 직접 추가한 일정을 저장한 뒤에 부른다
+  // 직접 추가한 일정
+  plans: Plan[];
   onPlans: (plans: Plan[]) => void;
   // 일정을 적는 창이 열리고 닫힐 때 부른다
   onPlanning: (on: boolean) => void;
@@ -74,12 +77,11 @@ export const AddDealScreen = ({ onBack, connected, ...ways }: AddProps & { conne
 const labelOf = ({ event, plan }: Entry): DayLabel =>
   plan
     ? { key: plan.id, text: plan.title, spoken: plan.title, kind: plan.kind }
-    : { key: event.deal.id + event.kind, text: event.deal.short, spoken: `${event.deal.short} ${event.kind}`, kind: event.kind };
+    : { key: event.deal.id + event.kind, text: event.deal.short, spoken: `${event.deal.short} ${kindName(event.kind)}`, kind: event.kind };
 
-function Calendar({ deals, isDone, onOpenDeal, day, onDay, onPlans, onPlanning }: Props & { day: Date }) {
+function Calendar({ deals, isDone, onOpenDeal, day, onDay, plans, onPlans, onPlanning }: Props & { day: Date }) {
   const now = new Date();
   const { height } = useWindowDimensions();
-  const [plans, setPlans] = useState(listPlans);
   const [editing, setEditing] = useState<Plan | null>(null);
   useEffect(() => {
     onPlanning(editing !== null);
@@ -88,14 +90,12 @@ function Calendar({ deals, isDone, onOpenDeal, day, onDay, onPlans, onPlanning }
   const events = dealEvents(deals, isDone, now);
   const entries = entriesOn(events, plans, day);
   const change = (next: Plan[]) => {
-    savePlans(next);
-    setPlans(next);
     onPlans(next);
     setEditing(null);
   };
   const add = () => setEditing({ id: newId('s'), title: '', date: dayKey(day), kind: null, time: null, dealId: null });
   const subOf = ({ time, kind, dealId }: Plan) =>
-    [time, kind, deals.find((deal) => deal.id === dealId)?.brand].filter(Boolean).join(', ') || '직접 추가한 일정';
+    [time, kind && kindName(kind), deals.find((deal) => deal.id === dealId)?.brand].filter(Boolean).join(', ') || '직접 추가한 일정';
 
   return (
     <>
@@ -108,7 +108,7 @@ function Calendar({ deals, isDone, onOpenDeal, day, onDay, onPlans, onPlanning }
         onSelect={onDay}
       />
       <View style={styles.keys}>
-        {([['답장', '답장'], ['게시', '게시'], ['그 밖의 일정', null]] as const).map(([name, kind]) => (
+        {([['답장', '답장'], ['올리기', '게시'], ['그 밖의 일정', null]] as const).map(([name, kind]) => (
           <View key={name} style={styles.key}>
             <View style={[styles.dot, { backgroundColor: kindColor(kind) }]} />
             <Text style={kit.sub}>{name}</Text>
@@ -129,7 +129,7 @@ function Calendar({ deals, isDone, onOpenDeal, day, onDay, onPlans, onPlanning }
         return (
           <Row
             key={key}
-            title={`${deal.brand} ${kind}`}
+            title={`${deal.brand} ${kindName(kind)}`}
             sub={kind === '답장' && deal.replyAt ? `${deal.replyAt}까지` : deal.work}
             onPress={() => onOpenDeal(deal.id)}
           />
@@ -154,22 +154,22 @@ function Calendar({ deals, isDone, onOpenDeal, day, onDay, onPlans, onPlanning }
 
 // 덩어리마다 나타나게 Screen 안에 바로 편다
 function dealList(props: Props) {
-  const { deals, dropped, isDone, isMade, coverOf, leftOf, connected, onOpenDeal, onOpenIncome, add } = props;
+  const { deals, dropped, isDone, isMade, coverOf, leftOf, skippedOf, connected, onOpenDeal, onOpenIncome, add } = props;
   const offers = deals.filter((deal) => deal.stage === '제안');
-  // 답할 날이 가까운 것부터
-  const waiting = offers.filter((deal) => !isDone(deal.id)).sort((a, b) => (a.replyIn ?? Infinity) - (b.replyIn ?? Infinity));
+  // 오늘, 내일, 지난 것, 그 뒤의 순서
+  const waiting = offers.filter((deal) => !isDone(deal.id)).sort((a, b) => dayRank(a.replyIn) - dayRank(b.replyIn));
   const pay = waitingPay(deals);
   const late = latePay(deals);
   const making = deals.filter((deal) => deal.stage === '제작');
   const untilOf = ({ replyIn, replyAt }: Deal) =>
-    replyIn === undefined ? '기한 모름' : `${dayWord(replyIn)}${replyAt ? ` ${replyAt}` : ''}까지`;
+    replyIn === undefined ? '기한 모름' : replyIn < 0 ? `기한이 ${-replyIn}일 지났어요` : `${dayWord(replyIn)}${replyAt ? ` ${replyAt}` : ''}까지`;
   const makingSub = (deal: Deal) => {
-    const post = deal.postIn === undefined ? '게시일 모름' : `${dayWord(deal.postIn)} 게시`;
+    const post = deal.postIn === undefined ? '올릴 날 모름' : deal.postIn < 0 ? `올릴 날이 ${-deal.postIn}일 지났어요` : `${dayWord(deal.postIn)} 올리기`;
     const when = deal.draftIn === undefined || deal.draftSent ? post : `${dayWord(deal.draftIn)} 초안, ${post}`;
     const left = leftOf(deal.id);
     if (isMade(deal.id)) return `${when}, 완성본이 있어요`;
     if (left === null) return `${when}, ${deal.work}`;
-    return `${when}, ${left > 0 ? `${countWord(left)} 가지 남음` : '조건을 다 지켰어요'}`;
+    return `${when}, ${left > 0 ? `${countWord(left)} 가지 남음` : keptText(skippedOf(deal.id))}`;
   };
   const groups: [string, Deal[]][] = [
     ['답을 기다리는 중', offers.filter((deal) => isDone(deal.id))],
@@ -186,7 +186,7 @@ function dealList(props: Props) {
             <Text style={kit.strong}>받을 돈</Text>
             {late.length > 0 && <Text style={kit.sub}>{`늦은 입금 ${late.length}건`}</Text>}
           </View>
-          <MarkedText style={styles.payText}>{pay.length > 0 ? `*${sumOf(pay)}만 원*` : '금액 모름'}</MarkedText>
+          <MarkedText style={styles.payText}>{pay.length > 0 ? `*${feeText(sumOf(pay))}*` : '금액 모름'}</MarkedText>
           <ChevronRight size={22} color={colors.text} />
         </Press>
       )}

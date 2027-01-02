@@ -23,7 +23,7 @@ function Round({ icon: Icon, label, disabled = false, onPress }: RoundProps) {
 
 type Props = {
   name: string;
-  // 협찬과 연결된 릴스면 게시 마감
+  // 협찬과 연결된 릴스면 올릴 날
   due: string | null;
   canExport: boolean;
   canUndo: boolean;

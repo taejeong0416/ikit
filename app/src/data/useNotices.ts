@@ -83,7 +83,7 @@ export function scheduleNotices(notices: Notice[], alive: string[] = []) {
 // 그냥 닫으면 고른 것을 적지 않아 다음에 저장할 때 다시 묻는다
 export const askNotices = (answer: (on: boolean) => void): Dialog => ({
   title: '마감 전에 알려 줄까요?',
-  body: '답장, 초안, 게시 마감과 방문하는 날, 입금이 늦어질 때 알려요. 마이페이지에서 언제든지 끌 수 있어요.',
+  body: '답장과 초안 마감, 올릴 날, 방문하는 날, 입금이 늦어질 때 알려요. 마이페이지에서 언제든지 끌 수 있어요.',
   close: '괜찮아요',
   onNo: () => answer(false),
   action: { label: '알려 주세요', onPress: () => answer(true) },

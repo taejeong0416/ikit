@@ -3,6 +3,7 @@ import { File, Paths } from 'expo-file-system';
 import { formatDay } from '../editor/timeline';
 import { dateFrom, dayFrom, isFree, isVideo, lateDays, type Deal, type Stage } from './example';
 import { dayKey, dayOf } from './plans';
+import { feeText } from './tax';
 
 // 붙여 넣은 글에서 AI가 찾은 협찬. 날짜는 2026-12-24, 시각은 18:00 모양이고 글에 없으면 null이다
 export type Found = {
@@ -39,7 +40,7 @@ export type SavedDeal = Found & {
   dropped: string | null;
   made: boolean;
   draftSent: boolean;
-  // "게시했어요"를 누른 날
+  // "올렸어요"를 누른 날
   postedOn: string | null;
   // 붙여 넣은 글이 내 협찬 기준과 다른 점
   against: string[];
@@ -112,7 +113,7 @@ export const tidyDeal = (draft: SavedDeal, before: SavedDeal, now = new Date()):
     product: draft.amount === null && draft.product,
     replyAt: draft.replyOn === before.replyOn ? before.replyAt : null,
     draftSent: draft.draftOn === before.draftOn && before.draftSent,
-    // 창에서 단계를 옮겨도 "게시했어요"를 누른 것과 같게 둔다
+    // 창에서 단계를 옮겨도 "올렸어요"를 누른 것과 같게 둔다
     postedOn: draft.stage !== '게시' && draft.stage !== '정산' ? null : (before.postedOn ?? (before.stage === '제작' ? dayKey(now) : null)),
   };
 };
@@ -154,10 +155,12 @@ function dueOf({ stage, replyAt, amount, product }: Found, days: Pick<Deal, 'rep
   const free = amount === null && product;
   const on = (offset: number) => (offset === 0 ? '오늘' : offset === 1 ? '내일' : dayFrom(offset, now));
   const { replyIn, postIn, visitIn, payIn } = days;
+  if (stage === '제안' && replyIn !== undefined && replyIn < 0) return `답장 기한이 ${-replyIn}일 지났어요`;
+  if (stage === '제작' && postIn !== undefined && postIn < 0) return `올릴 날이 ${-postIn}일 지났어요`;
   if (stage === '제안') return replyIn === undefined ? '답장 기한이 안 적혀 있어요' : `${on(replyIn)}${replyAt ? ` ${replyAt}` : ''}까지 답장`;
   if (stage === '방문') return visitIn === undefined ? '방문일을 아직 몰라요' : `${on(visitIn)} 방문`;
-  if (stage === '제작') return postIn === undefined ? '게시일을 아직 몰라요' : `${on(postIn)}까지 게시`;
-  if (free) return stage === '게시' ? '게시했어요' : '끝난 협찬이에요';
+  if (stage === '제작') return postIn === undefined ? '올릴 날을 아직 몰라요' : `${on(postIn)}까지 올리기`;
+  if (free) return stage === '게시' ? '올렸어요' : '끝난 협찬이에요';
   const late = lateDays({ stage, payIn, amount, feeUnknown: true });
   if (late > 0) return `입금이 ${late}일 늦었어요`;
   if (stage === '게시') return payIn === undefined ? '입금일을 아직 몰라요' : `${on(payIn)} 입금 예정`;
@@ -244,7 +247,7 @@ export const nextLabel = (deal: Deal): string =>
     : deal.stage === '방문'
       ? '방문했어요'
       : deal.stage === '제작'
-        ? '게시했어요'
+        ? '올렸어요'
         : isFree(deal)
           ? '끝난 협찬으로 옮기기'
           : '입금됐어요';
@@ -253,13 +256,13 @@ export function moveOn(deal: SavedDeal, now = new Date()): SavedDeal {
   const free = deal.amount === null && deal.product;
   if (deal.stage === '제안') return { ...deal, stage: deal.visitOn !== null && deal.visitOn >= today ? '방문' : '제작' };
   if (deal.stage === '방문') return { ...deal, stage: '제작' };
-  // 받을 돈이 없으면 게시하는 것으로 끝난다
+  // 받을 돈이 없으면 올리는 것으로 끝난다
   if (deal.stage === '제작') return { ...deal, stage: free ? '정산' : '게시', postedOn: today };
   // 입금일은 실제로 들어온 날로 적는다
   if (deal.stage === '게시') return { ...deal, stage: '정산', payOn: free ? deal.payOn : today };
   return deal;
 }
-// 올릴 준비 화면에서 올렸다고 답했을 때. 방문한 것을 따로 누르지 않았어도 게시한 것으로 둔다
+// 올릴 준비 화면에서 올렸다고 답했을 때. 방문한 것을 따로 누르지 않았어도 올린 것으로 둔다
 export const markPosted = (deal: SavedDeal, now = new Date()) => moveOn({ ...deal, stage: '제작' }, now);
 
 export type Act = 'reply' | 'answered' | 'next' | 'again' | 'edit' | 'script' | 'shoot' | 'publish' | 'draft' | 'payday' | 'askPay' | 'drop';
@@ -367,19 +370,19 @@ export function conditionsOf({ facts, guide }: Deal) {
 }
 
 const UNKNOWN = '아직 몰라요';
-const DATE_NAMES = { replyOn: '답장', visitOn: '방문', draftOn: '초안', postOn: '게시', payOn: '입금' };
+const DATE_NAMES = { replyOn: '답장', visitOn: '방문', draftOn: '초안', postOn: '올리기', payOn: '입금' };
 export type Changes = { rows: { name: string; from: string; to: string }[]; added: string[]; gone: string[]; heard: string[] };
 
 // 반영하기 전에 보여 줄 달라지는 점
 export function changesOf(before: SavedDeal, after: SavedDeal): Changes {
-  const feeText = ({ amount, product }: SavedDeal) => (amount !== null ? `${amount}만 원` : product ? '제품 제공' : UNKNOWN);
+  const fee = ({ amount, product }: SavedDeal) => (amount !== null ? feeText(amount) : product ? '제품 제공' : UNKNOWN);
   const dayText = (deal: SavedDeal, key: (typeof DATES)[number]) => {
     const day = deal[key];
     return day === null ? UNKNOWN : `${formatDay(dayOf(day))}${key === 'replyOn' && deal.replyAt ? ` ${deal.replyAt}` : ''}`;
   };
   const turn = (deal: SavedDeal) => (deal.stage === '제안' ? (deal.answered ? '답을 기다리는 중' : '답할 제안') : deal.stage === '방문' ? '방문할 곳' : '만드는 중');
   const rows = [
-    { name: '금액', from: feeText(before), to: feeText(after) },
+    { name: '금액', from: fee(before), to: fee(after) },
     { name: '할 일', from: before.work || UNKNOWN, to: after.work || UNKNOWN },
     ...DATES.map((key) => ({ name: DATE_NAMES[key], from: dayText(before, key), to: dayText(after, key) })),
     { name: '단계', from: turn(before), to: turn(after) },

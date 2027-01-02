@@ -1,6 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system';
 
-import { CAPTION_DEFAULTS, CLIP_DEFAULTS, coverTime, sceneAt, totalDuration, type Project } from './project';
+import { CAPTION_DEFAULTS, CLIP_DEFAULTS, coverTime, NO_POST, sceneAt, totalDuration, type Project } from './project';
 
 type Saved = { version: 1; updatedAt: number; project: Project };
 export type ReelSummary = {
@@ -13,7 +13,7 @@ export type ReelSummary = {
 };
 
 const FILE_NAME = 'reel.json';
-const EMPTY = { dealId: null, ratio: '9:16', cover: null, overlays: [], sounds: [], checked: [] } satisfies Partial<Project>;
+const EMPTY = { dealId: null, ratio: '9:16', cover: null, overlays: [], sounds: [], checked: [], post: NO_POST } satisfies Partial<Project>;
 const root = () => new Directory(Paths.document, 'reels');
 
 export const reelDir = (id: string) => new Directory(root(), id);

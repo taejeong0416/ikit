@@ -66,6 +66,9 @@ export type Caption = {
 export type CaptionLook = Omit<Caption, 'id' | 'clipId' | 'start' | 'end' | 'text' | 'marks'>;
 // 클립의 원본 시각. 클립을 옮겨도 같은 장면을 가리킨다
 export type Spot = { clipId: string; at: number };
+// 인스타그램에 붙일 캡션. ai는 AI가 처음 쓴 글이고 used는 그때 참고한 줄이다
+export type Post = { text: string; ai: string; used: string[] };
+export const NO_POST: Post = { text: '', ai: '', used: [] };
 export type Project = {
   id: string;
   name: string;
@@ -81,6 +84,7 @@ export type Project = {
   sounds: Sound[];
   // 편집 가이드에서 직접 체크한 항목
   checked: string[];
+  post: Post;
 };
 
 export type Selection = null | { type: 'clip' | 'caption' | 'overlay' | 'sound'; id: string };
@@ -173,6 +177,7 @@ export function createProject(
     overlays: [],
     sounds: [],
     checked: [],
+    post: NO_POST,
   };
 }
 

@@ -84,7 +84,7 @@ test('게시는 전날 19시와 그날 10시, 18시에 알린다', () => {
   ]);
 });
 
-test('완성본이 없으면 사흘 전에도 알리고, 있으면 게시했어요를 누를 때까지 올릴 날을 알린다', () => {
+test('완성본이 없으면 사흘 전에도 알리고, 있으면 올렸어요를 누를 때까지 올릴 날을 알린다', () => {
   const deal = saved({ id: 'd1', brand: '데일리핏', stage: '제작', work: '릴스 1편', amount: 60, postOn: '2026-12-28' });
   const posts = (one: SavedDeal) => lines([one]).filter((line) => /올/.test(line));
   expect(posts(deal)[0]).toBe('2026-12-25 19:00 데일리핏 릴스를 올릴 날이 사흘 남았어요');
