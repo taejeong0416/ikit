@@ -6,7 +6,7 @@ const TIMEOUT_MS = 60000;
 export type Asked<T> = { answer: T } | { error: string };
 
 const ERRORS: Record<number, string> = {
-  401: 'AI 서버의 암호가 맞지 않아요. 앱을 새로 설치해 주세요.',
+  401: '지금 버전에서는 AI를 쓸 수 없어요. 앱을 지우지 말고 업데이트해 주세요.',
   413: '내용이 너무 길어서 보낼 수 없어요.',
   429: '앞의 요청을 처리하고 있어요. 잠시 뒤에 다시 보내 주세요.',
 };
